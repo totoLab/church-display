@@ -4,6 +4,10 @@ Newest first. One line of decision, one line of why.
 
 ## 2026-11-24
 
+- **innari.it integration is on the future plan** (PLAN.md "Later"). Its public pages describe a master/follower sync and built-in
+  projection but no API or file format, so scope and access are open questions. Why: user request; we don't design an
+  integration against an undocumented system.
+
 - **Operator columns are resizable** (drag the dividers or focus one and use ←/→; widths remembered in `localStorage`,
   separate left width for Songs and Bible; middle column never below 340 px).
   Why: user request; the Bible pickers need more room than the song list.

@@ -52,6 +52,19 @@ Each machine **appends** changes to its **own** log file in a Drive app folder:
   plain local folder (Syncthing, Dropbox, OneDrive) works too and is what the tests use.
 - Log compaction (snapshots) only if logs actually get big.
 
+### Later: innari.it integration
+innari.it is an Italian web app for worship teams (songs with chords, "innari" = hymnals, groups, setlists, Bible, built-in
+projection) with a real-time **master/follower** sync: a master leads and followers' devices show the same song.
+Its public pages document **no API, SDK or import/export format**, so the design is open until we know what we get access to.
+- Candidate scopes (pick later): (a) sync the song library with innari.it hymnals instead of or alongside Google Drive;
+  (b) ChurchDisplay as a follower or master of an innari.it session, so the song on screen follows the team's setlist;
+  (c) import songs from innari.it (a scraper of `/innari/?iddoc=` already exists in `batch_song_processor`; not suitable
+  as an integration).
+- Fits the architecture: the sync engine already talks to a small "folder" interface (list / read / append / upload), and the live
+  state already has one owner (the Rust core). An innari.it adapter would sit behind the same interfaces rather than change them.
+- Constraints to respect: lyrics only, no chords (see CLAUDE.md); local-first, never blocks a service; innari.it terms
+  of use and copyright for any content we pull.
+
 ## Bible input
 - Fast typing, Italian + English book names/abbreviations: `gv 3 16`, `gv 3:16-18`, `john 3 16`.
 - Bible.com-style pickers: Book → Chapter grid → Verse grid.
@@ -110,6 +123,9 @@ Each machine **appends** changes to its **own** log file in a Drive app folder:
 - OpenLP import.
 - PDF display (pdf.js → one page per slide).
 
+**Later**
+- innari.it integration (see "Later: innari.it integration").
+
 **M3**
 - PowerPoint: convert PPTX → PDF (LibreOffice headless if installed; PowerPoint via COM on Windows), then show it like a PDF.
 
@@ -122,4 +138,6 @@ Each machine **appends** changes to its **own** log file in a Drive app folder:
 - **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
 
 ## Open decisions
+- **innari.it integration**: what exactly to integrate (library sync, master/follower live sync, or import), and how we get access
+  (no public API documented; needs an agreement, credentials or an export format from the people who run it).
 - Meaning of VideoPsalm verse `Tag` values 2, 3, 4, 6, 7, 9.

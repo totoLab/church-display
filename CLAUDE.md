@@ -51,6 +51,8 @@ The Requirements section below is the source of truth.
 - Song library synced between PCs over the internet via Google Drive (other cloud storage possibly later).
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 
+- Later (post-MVP): integration with the innari.it sync system. Scope and access still to be defined (see PLAN.md).
+
 ### MVP (first Sunday)
 - Songs + one Bible, phone remote, Google Drive sync, VideoPsalm import.
 
