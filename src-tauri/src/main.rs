@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod bible;
+mod db;
 mod import;
 
 use axum::{
@@ -12,8 +13,8 @@ use axum::{
     routing::get,
     Json, Router,
 };
-use bible::{fold, BibleIndex};
-use import::Song;
+use bible::BibleIndex;
+use db::Db;
 use serde::{Deserialize, Serialize};
 use std::sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -62,9 +63,7 @@ enum Cmd {
 }
 
 struct Core {
-    songs: Vec<Song>,
-    /// Folded (title, lyrics) per song, same order as `songs`.
-    hay: Vec<(String, String)>,
+    db: Mutex<Db>,
     bible: Option<BibleIndex>,
     live: Mutex<Live>,
     phones: AtomicUsize,
@@ -129,7 +128,7 @@ impl Core {
                     l.logo = !l.logo;
                     l.blank = false;
                 }
-                Cmd::ShowSong { id } => match self.songs.iter().find(|s| s.id == id) {
+                Cmd::ShowSong { id } => match self.db.lock().unwrap().song(&id).ok().flatten() {
                     Some(s) => {
                         l.kind = "song".into();
                         l.title = s.title.clone();
@@ -207,14 +206,6 @@ async fn client(mut socket: WebSocket, core: Shared) {
     }
 }
 
-#[derive(Serialize)]
-struct SongRef<'a> {
-    id: &'a str,
-    title: &'a str,
-    book: &'a str,
-    number: u32,
-}
-
 #[derive(Deserialize)]
 struct SongQuery {
     q: Option<String>,
@@ -223,41 +214,17 @@ struct SongQuery {
     limit: Option<usize>,
 }
 
-/// Song search: every word must appear in the title or the lyrics (accent-insensitive); title matches first.
+/// Song search (see `Db::search`).
 async fn songs(State(core): State<Shared>, Query(sq): Query<SongQuery>) -> Response {
-    let words: Vec<String> = fold(sq.q.as_deref().unwrap_or("")).split_whitespace().map(String::from).collect();
     let book = sq.book.filter(|b| !b.is_empty());
-    let mut hits: Vec<(u8, usize)> = core
-        .songs
-        .iter()
-        .zip(&core.hay)
-        .enumerate()
-        .filter(|(_, (s, _))| book.as_ref().is_none_or(|b| &s.book == b))
-        .filter_map(|(i, (song, (title, body)))| {
-            let num = if song.number > 0 { song.number.to_string() } else { String::new() };
-            if words.iter().all(|w| title.contains(w) || *w == num) {
-                Some((0, i))
-            } else if words.iter().all(|w| title.contains(w) || body.contains(w) || *w == num) {
-                Some((1, i))
-            } else {
-                None
-            }
-        })
-        .collect();
-    hits.sort(); // rank, then library order (songbook, then song number)
-    let list: Vec<_> = hits.iter().take(sq.limit.unwrap_or(100).min(2000)).map(|&(_, i)| SongRef { id: &core.songs[i].id, title: &core.songs[i].title, book: &core.songs[i].book, number: core.songs[i].number }).collect();
-    Json(list).into_response()
+    match core.db.lock().unwrap().search(sq.q.as_deref().unwrap_or(""), book.as_deref(), sq.limit.unwrap_or(100).min(2000)) {
+        Ok(list) => Json(list).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
 }
 
 async fn songbooks(State(core): State<Shared>) -> Json<serde_json::Value> {
-    let mut books: Vec<(&str, usize)> = vec![];
-    for s in &core.songs {
-        match books.iter_mut().find(|(n, _)| *n == s.book) {
-            Some(b) => b.1 += 1,
-            None => books.push((&s.book, 1)),
-        }
-    }
-    books.sort();
+    let books = core.db.lock().unwrap().songbooks().unwrap_or_default();
     Json(books.iter().map(|(name, count)| serde_json::json!({ "name": name, "count": count })).collect())
 }
 
@@ -337,40 +304,55 @@ async fn asset(State(core): State<Shared>, uri: Uri) -> Response {
     }
 }
 
-// ponytail: spike loads every VideoPsalm *.json from $CHURCHDISPLAY_SONGS (default: ../samples).
-// Real import into SQLite lands in M1.
+// ponytail: until there is an import screen, an empty library is filled on first run from the VideoPsalm *.json
+// and `bible.json` in $CHURCHDISPLAY_SONGS (default: ../samples). Only when empty, so edits survive restarts.
 fn library_dir() -> String {
     std::env::var("CHURCHDISPLAY_SONGS").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../samples").into())
 }
 
-// ponytail: spike loads `bible.json` (plain JSON verse list) from the same folder. Real import lands in M1.
-fn load_bible() -> Option<BibleIndex> {
-    let path = std::path::Path::new(&library_dir()).join("bible.json");
-    let b = import::json_bible(&std::fs::read_to_string(&path).ok()?).map_err(|e| eprintln!("bad bible {path:?}: {e}")).ok()?;
-    eprintln!("loaded Bible {} ({} verses)", b.translation, b.verses.len());
-    Some(BibleIndex::new(b))
+fn first_run_import(db: &mut Db) -> db::Result<()> {
+    let dir = std::path::PathBuf::from(library_dir());
+    if db.song_count()? == 0 {
+        let songs: Vec<_> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json") && !p.ends_with("bible.json"))
+            .flat_map(|p| match std::fs::read_to_string(&p).map(|s| import::videopsalm_songs(&s)) {
+                Ok(Ok(s)) => s,
+                e => {
+                    eprintln!("skipping {p:?}: {e:?}");
+                    vec![]
+                }
+            })
+            .collect();
+        eprintln!("imported {} songs from {dir:?}", db.import_songs(&songs)?);
+    }
+    if db.bible()?.is_none() {
+        let path = dir.join("bible.json");
+        if let Ok(src) = std::fs::read_to_string(&path) {
+            match import::json_bible(&src) {
+                Ok(b) => {
+                    db.import_bible(&b)?;
+                    eprintln!("imported Bible {} ({} verses)", b.translation, b.verses.len());
+                }
+                Err(e) => eprintln!("bad bible {path:?}: {e}"),
+            }
+        }
+    }
+    Ok(())
 }
 
-fn load_songs() -> Vec<Song> {
-    let dir = library_dir();
-    let mut songs: Vec<Song> = std::fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json") && !p.ends_with("bible.json"))
-        .flat_map(|p| match std::fs::read_to_string(&p).map(|s| import::videopsalm_songs(&s)) {
-            Ok(Ok(s)) => s,
-            e => {
-                eprintln!("skipping {p:?}: {e:?}");
-                vec![]
-            }
-        })
-        .collect();
-    // Songbook order = by song number; unnumbered songs last, alphabetical.
-    songs.sort_by_key(|s| (s.book.clone(), s.number == 0, s.number, s.title.to_lowercase()));
-    eprintln!("loaded {} songs from {dir}", songs.len());
-    songs
+fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn std::error::Error>> {
+    let dir = app.path().app_data_dir()?;
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("library.sqlite");
+    let mut db = Db::open(&path)?;
+    first_run_import(&mut db)?;
+    let bible = db.bible()?.map(BibleIndex::new);
+    eprintln!("library {path:?}: {} songs, machine {}", db.song_count()?, db.machine());
+    Ok((db, bible))
 }
 
 /// Projector window: fullscreen on a monitor other than the operator's, else a small preview window.
@@ -402,9 +384,10 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let (tx, _) = broadcast::channel(16);
-            let library = load_songs();
-            let hay = library.iter().map(|s| (fold(&s.title), fold(&s.sections.iter().map(|x| x.text.as_str()).collect::<Vec<_>>().join(" ")))).collect();
-            let core = Arc::new(Core { songs: library, hay, bible: load_bible(), live: Default::default(), phones: AtomicUsize::new(0), tx, app: app.handle().clone() });
+            let t = std::time::Instant::now();
+            let (db, bible) = open_library(app)?;
+            eprintln!("library ready in {:?}", t.elapsed());
+            let core = Arc::new(Core { db: Mutex::new(db), bible, live: Default::default(), phones: AtomicUsize::new(0), tx, app: app.handle().clone() });
             let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs))
                 .route("/api/songbooks", get(songbooks))
                 .route("/api/bible", get(bible_books))

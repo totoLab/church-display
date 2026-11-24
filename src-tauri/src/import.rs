@@ -1,7 +1,7 @@
 //! Importers: VideoPsalm songbooks and the plain JSON verse-list Bible.
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Song {
     pub id: String,
     pub title: String,
@@ -11,7 +11,7 @@ pub struct Song {
     pub sections: Vec<Section>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Section {
     pub label: String,
     pub text: String,

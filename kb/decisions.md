@@ -4,6 +4,12 @@ Newest first. One line of decision, one line of why.
 
 ## 2026-11-24
 
+- **Library in SQLite; the `changes` table is the source of truth** (one row per song change, HLC-stamped; `songs` + FTS5 are a
+  view of the latest change). Why: PLAN.md "Sync": last edit wins and edit history come from the same log that sync will exchange.
+- **Song search matches word prefixes (FTS5), not substrings; numbers match exactly.** Why: indexed search; people type words from the start.
+- **First run imports `samples/` only when the library is empty.** Why: re-importing on every start would overwrite edits.
+- **Bibles are stored in SQLite but outside the change log.** Why: imported files, read-only; sync will upload them as blobs.
+
 - **innari.it integration is on the future plan** (PLAN.md "Later"). Its public pages describe a master/follower sync and built-in
   projection but no API or file format, so scope and access are open questions. Why: user request; we don't design an
   integration against an undocumented system.

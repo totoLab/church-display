@@ -1,0 +1,38 @@
+# Library database (SQLite)
+
+Code: `src-tauri/src/db.rs`. File: `<app data dir>/library.sqlite` (Linux: `~/.local/share/org.churchdisplay.app/`).
+Uses `rusqlite` with the `bundled` feature, so SQLite (with FTS5) is compiled in and no system library is needed on Windows.
+
+## Tables
+- `changes`: the source of truth and the edit history. One row per change to a song: full song JSON, or `NULL` = deleted.
+  Never updated or deleted; undo ("restore") appends the old version as a new change.
+- `songs` + `songs_fts`: a materialized view of the latest change per song. `record()` refreshes one song after each change.
+- `bible_verses` + `meta.bible` (active translation): Bibles are imported files, not part of the change log.
+- `meta.machine`: random id of this PC (`randomblob(8)`), created on first open. Used in HLCs and, later, the sync log file name.
+
+## Hybrid logical clock (HLC)
+Format `'<ms:13 digits>.<counter:5 digits>.<machine>'`, so plain string order = causal order, and the machine id breaks ties.
+`tick()` never goes behind the wall clock and is always after everything issued or seen; `merge()` advances the clock
+past incoming changes, so an edit made after a sync always wins over what was synced. On open, the clock resumes from `max(hlc)`.
+Last edit wins = `max(hlc)` per song. Merging is idempotent (`INSERT OR IGNORE` on the HLC primary key).
+
+## Search (FTS5)
+- Tokenizer `unicode61 remove_diacritics 2`: accent- and case-insensitive; typographic apostrophes split words (`l’amore` → `l`, `amore`).
+- Columns `title, body, number`. Each typed word becomes `"word"*` (prefix match); pure digits become `"12"` (exact, so `1` doesn't find 10–19).
+  Words are always quoted, so FTS syntax typed by the user (`"`, `*`, `:`) can't break a query.
+- Title-first ranking: a second `MATCH '{title number} : (…)'` subquery; then library order (songbook, numbered by number, unnumbered last).
+- Behaviour change from the old in-memory scan: matches the start of words, not the middle (`citt` finds `città`, `itta` doesn't).
+
+## First run
+An empty library imports the VideoPsalm `*.json` and `bible.json` from `$CHURCHDISPLAY_SONGS` (default `samples/`).
+Only when empty, so local edits survive restarts. Temporary until there is an import screen.
+
+## Startup time (debug build, 1,306 songs + 31,105 verses)
+First run (import) ≈ 1.3 s; normal start ≈ 250 ms. Logged as `library ready in …` on every start.
+Release build not measured yet.
+
+## Pitfalls
+- `rusqlite` 0.39 has no `ToSql`/`FromSql` for `usize`: go through `i64`.
+- Debugging with `tauri dev` running: it rebuilds on save and opens the real `library.sqlite`, and holds port 7777. A second instance
+  still opens the DB (WAL allows it) but its web server panics on the busy port. For a clean first-run test, point
+  `XDG_DATA_HOME` at a temporary folder and delete it afterwards.

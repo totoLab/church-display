@@ -108,7 +108,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - [ ] Try on a real phone (blocked so far by the laptop's Wi-Fi/firewall, not by the app).
 
 **M1. MVP (first Sunday)** — in progress: UI built to the design canvas; done = ✔, still to do = rest. Songbooks list in song-number order; operator columns are resizable.
-- Song library: search ✔ (title + lyrics, accent-insensitive, songbook filter; plain scan for now, FTS5/SQLite and the editor still to do).
+- Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter). Song editor and history UI still to do.
 - VideoPsalm song + Bible import.
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book). Long-verse splitting still to do.
 - Projector output: Blank ✔, Logo ✔ (text placeholder until the logo image setting); solid/image backgrounds still to do.
