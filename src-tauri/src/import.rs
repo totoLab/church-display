@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 pub struct Song {
     pub id: String,
     pub title: String,
+    pub book: String,
+    /// Song number in its songbook (VideoPsalm's song-level `ID`); 0 = unnumbered.
+    pub number: u32,
     pub sections: Vec<Section>,
 }
 
@@ -17,6 +20,8 @@ pub struct Section {
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct VpBook {
+    #[serde(default)]
+    text: String,
     songs: Vec<VpSong>,
 }
 
@@ -24,6 +29,10 @@ struct VpBook {
 #[serde(rename_all = "PascalCase")]
 struct VpSong {
     guid: String,
+    /// The song number in its songbook (what VideoPsalm and the old proiettore site show as "12. Title").
+    /// Negative or missing means the song has no number.
+    #[serde(rename = "ID", default)]
+    id: Option<i64>,
     #[serde(default)]
     text: String,
     #[serde(default)]
@@ -108,42 +117,48 @@ fn strip_markup(s: &str) -> String {
 
 pub fn videopsalm_songs(src: &str) -> Result<Vec<Song>, serde_json::Error> {
     let book: VpBook = serde_json::from_str(&relaxed_to_json(src))?;
+    let book_name = strip_markup(&book.text);
     Ok(book
         .songs
         .into_iter()
-        .map(|s| Song {
-            id: s.guid,
-            title: strip_markup(&s.text),
-            sections: s
-                .verses
-                .into_iter()
-                .map(|v| Section {
-                    label: match v.tag {
-                        None => "V".into(),
-                        Some(1) => "C".into(),
-                        Some(n) => format!("T{n}"), // meaning of 2..9 still unconfirmed (PLAN.md)
-                    },
-                    text: strip_markup(&v.text),
-                })
-                .filter(|s| !s.text.is_empty())
-                .collect(),
+        .map(|s| {
+            let mut verse_no = 0;
+            Song {
+                id: s.guid,
+                title: strip_markup(&s.text),
+                book: book_name.clone(),
+                number: s.id.and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
+                sections: s
+                    .verses
+                    .into_iter()
+                    .map(|v| Section {
+                        label: match v.tag {
+                            None => {
+                                verse_no += 1;
+                                format!("S{verse_no}")
+                            }
+                            Some(1) => "Rit.".into(),
+                            Some(n) => format!("T{n}"), // meaning of 2..9 still unconfirmed (PLAN.md)
+                        },
+                        text: strip_markup(&v.text),
+                    })
+                    .filter(|s| !s.text.is_empty())
+                    .collect(),
+            }
         })
         .filter(|s| !s.sections.is_empty()) // VideoPsalm books can hold empty placeholder songs
         .collect())
 }
 
-#[allow(dead_code)] // Bible display lands in M1
 #[derive(Debug, Deserialize)]
 pub struct Bible {
     pub translation: String,
     pub verses: Vec<Verse>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 pub struct Verse(pub u8, pub String, pub u16, pub u16, pub String); // book_no, book_name, chapter, verse, text
 
-#[allow(dead_code)]
 pub fn json_bible(src: &str) -> Result<Bible, serde_json::Error> {
     serde_json::from_str(src)
 }
@@ -154,13 +169,16 @@ mod tests {
 
     #[test]
     fn parses_relaxed_videopsalm() {
-        let src = "\u{feff}{Text:\"Book\",Guid:\"b1\",Songs:[{Guid:\"s1\",Text:\"Canto <b>uno</b>\",Verses:[\
+        let src = "\u{feff}{Text:\"Book\",Guid:\"b1\",Songs:[{Guid:\"s1\",ID:42,Text:\"Canto <b>uno</b>\",Verses:[\
             {ID:1,Text:\"riga a\u{1f}\nriga b\"},{ID:2,Tag:1,Text:\"<cFF0000>coro</c>\"},{ID:3,Tag:3,Text:\"x\"}]}],Live:true}";
         let songs = videopsalm_songs(src).unwrap();
         assert_eq!(songs[0].title, "Canto uno");
+        assert_eq!(songs[0].book, "Book");
+        assert_eq!(songs[0].number, 42);
+        assert_eq!(videopsalm_songs(&src.replace("ID:42", "ID:-1")).unwrap()[0].number, 0);
         let s = &songs[0].sections;
-        assert_eq!((s[0].label.as_str(), s[0].text.as_str()), ("V", "riga a\nriga b"));
-        assert_eq!((s[1].label.as_str(), s[1].text.as_str()), ("C", "coro"));
+        assert_eq!((s[0].label.as_str(), s[0].text.as_str()), ("S1", "riga a\nriga b"));
+        assert_eq!((s[1].label.as_str(), s[1].text.as_str()), ("Rit.", "coro"));
         assert_eq!(s[2].label, "T3");
     }
 
