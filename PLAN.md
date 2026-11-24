@@ -1,0 +1,120 @@
+# ChurchDisplay — Plan
+
+Open-source church projection software: songs + Bible, live-first, phone remote,
+library synced over the internet. Tauri (Rust core + web UI). Windows at church, Linux at home.
+
+## Principles
+- **Live-first, zero training.** No schedule. Search → click → it's on screen.
+  Every action reachable in ≤ 2 clicks or one shortcut. Big, obvious Blank / Logo buttons.
+- **One live state, many viewers.** The Rust core owns the live state. Operator window,
+  projector, confidence monitor and phone remote are all clients of the same WebSocket.
+- **Local-first.** Works fully offline; sync is background and never blocks a service.
+- **Italian + English** UI from day one (simple JSON dictionaries).
+
+## Architecture
+
+```
+┌──────────────── Rust core (Tauri) ────────────────┐
+│ Library: SQLite + FTS5 (materialized view)        │
+│ Change log (source of truth, = edit history)      │
+│ Live state (current item, slide, blank/logo, bg)  │
+│ HTTP + WebSocket server (axum) on LAN             │
+│ Sync engine: log files ↔ Google Drive             │
+│ Importers: VideoPsalm, OpenLP                     │
+└───────────────────────────────────────────────────┘
+      ▲ WS            ▲ WS             ▲ WS          ▲ WS (LAN)
+ Operator win    Projector win   Confidence win   Phone browser
+ (Tauri)         (Tauri, fullscr) (Tauri, fullscr) (served by core)
+```
+
+- **Frontend:** Svelte + Vite, one codebase with routes `/operator`, `/output`, `/stage`, `/remote`.
+  The phone remote is the same app served over HTTP — no second UI stack.
+- **Output windows:** one Tauri webview per output, fullscreen on a chosen monitor.
+  Text auto-fits with CSS; backgrounds are solid colour or image.
+- **Remote:** operator window shows a QR code with `http://<lan-ip>:<port>/remote`.
+  No PIN, per your choice. Anyone on the church wifi can open it; a PIN toggle can come later.
+
+## Data model
+- **Song:** id, title, author, copyright, sections `[{label: "V1"|"C"|…, lines}]`, order, tags.
+- **Bible:** translation → books → chapters → verses. Imported as files, read-only, not edited.
+- **Settings/themes:** font, size, colours, background (colour/image), logo image.
+
+## Sync (Google Drive, over the internet)
+Each machine **appends** changes to its **own** log file in a Drive app folder:
+`sync/<machine-id>.jsonl`, one line per change `{hlc_timestamp, song_id, full_song | deleted}`.
+
+- No two machines ever write the same file, so cloud storage can't produce conflicted copies.
+- Merge = read all logs, keep the latest change per song by hybrid logical clock (last edit wins).
+- **Edit history is free**: the logs *are* the history. "Restore previous version" re-appends an old entry.
+- Bibles, images and logos are uploaded as plain blobs (`assets/<sha256>`), referenced by hash.
+- Drive access: OAuth "desktop app" flow + `drive.file` scope (only files the app created).
+  The sync engine talks to a tiny "folder" interface (list / read / append / upload), so a
+  plain local folder (Syncthing, Dropbox, OneDrive) works too and is what the tests use.
+- Log compaction (snapshots) only if logs actually get big.
+
+## Bible input
+- Fast typing, Italian + English book names/abbreviations: `gv 3 16`, `gv 3:16-18`, `john 3 16`.
+- Bible.com-style pickers: Book → Chapter grid → Verse grid.
+- One verse per slide; very long verses split automatically. Next/previous verse continues
+  past the selected range (preachers go off-script).
+
+## Operator UI (one screen)
+```
+┌ Search [songs | bible] ─┬─ Slides of selected item ─┬─ Live ──────────┐
+│ type to filter…         │ [V1] [C] [V2] [C] …        │  ▣ live preview │
+│ results list            │ click = goes live          │  [BLANK] [LOGO] │
+│                         │ ↑/↓, PgUp/PgDn, B, L       │  background ▾   │
+└─────────────────────────┴────────────────────────────┴─────────────────┘
+```
+
+## Importers
+- **VideoPsalm songbooks** (verified against 5 real books, 1,309 songs, all parse; 3 are empty and skipped):
+  - Relaxed JSON: UTF-8 BOM, unquoted keys, raw newlines inside strings, and stray
+    control chars (0x1F after accented letters). Fix: strip control chars except `\n`,
+    quote the keys, escape newlines, then parse as normal JSON.
+  - Book `{Text: name, Guid, Songs:[…]}` → song `{Guid, Text: title, VersionDate, Verses:[…]}`
+    → verse `{ID: number, Tag?: type, Text}`. No author/copyright fields in practice.
+  - Verses are already in display order (choruses repeated inline), so import order as-is.
+  - `Tag`: missing = verse, 1 = chorus; 2, 3, 4, 6, 7, 9 are other section types (still to be confirmed).
+  - Inline markup `<s…> <c…> <k…> <f…> <b> <i> <u>` (size, colour, stroke, font, bold,
+    italic, underline): strip on import. Our theme decides the look.
+  - Per-song/per-verse `Style` and `Background` are ignored.
+- **Plain JSON Bible** (the user's `bible.json`): `{translation, verses: [[book_no, book_name, chapter, verse, text], …]}`,
+  66 books, 31,105 verses.
+- **VideoPsalm Bibles**: format still unverified (no sample yet).
+- **OpenLP:** `songs.sqlite` and bible `.sqlite` read directly (rusqlite).
+- Copyright: ship only public-domain Bibles (e.g. KJV, Diodati, Riveduta 1924). Users import their own licensed ones.
+
+## Milestones
+**M0. Spike (de-risk)**
+- [x] Parse your VideoPsalm song + Bible files (`cargo test -- --ignored` runs against `samples/`).
+- [ ] Tauri app opens a fullscreen window on the second monitor on Windows (code done, needs a test on the church PC).
+- [x] Phone opens `/remote` and moves a slide (verified over LAN with a WS client; still to try on a real phone).
+
+**M1. MVP (first Sunday)**
+- Song library: search (FTS5, accent-insensitive), simple editor.
+- VideoPsalm song + Bible import.
+- Bible: typing + pickers, next/prev verse.
+- Projector output: solid/image backgrounds, Blank, Logo.
+- Phone remote: search song, search verse, next/prev, Blank, Logo.
+- Google Drive sync + history/restore.
+- IT/EN UI.
+- Windows installer (MSI via Tauri) + Linux AppImage/.deb, built by GitHub Actions.
+
+**M2**
+- Confidence monitor (current + next slide, clock).
+- OpenLP import.
+- PDF display (pdf.js → one page per slide).
+
+**M3**
+- PowerPoint: convert PPTX → PDF (LibreOffice headless if installed; PowerPoint via COM on Windows), then show it like a PDF.
+
+## Risks
+- **VideoPsalm format is undocumented**: verify in M0 with real files.
+- **Google OAuth app**: `drive.file` is non-sensitive, but the consent screen still needs a
+  name, privacy policy URL and brand verification before public release. Testing mode
+  works for up to 100 named users meanwhile.
+- **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
+
+## Open decisions
+- Meaning of VideoPsalm verse `Tag` values 2, 3, 4, 6, 7, 9.

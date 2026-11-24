@@ -1,0 +1,194 @@
+//! Importers: VideoPsalm songbooks and the plain JSON verse-list Bible.
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Song {
+    pub id: String,
+    pub title: String,
+    pub sections: Vec<Section>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Section {
+    pub label: String,
+    pub text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct VpBook {
+    songs: Vec<VpSong>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct VpSong {
+    guid: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    verses: Vec<VpVerse>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct VpVerse {
+    tag: Option<u32>,
+    #[serde(default)]
+    text: String,
+}
+
+/// VideoPsalm writes relaxed JSON: BOM, unquoted keys, raw newlines and stray control chars inside strings.
+fn relaxed_to_json(src: &str) -> String {
+    let mut out = String::with_capacity(src.len() + src.len() / 8);
+    let mut chars = src.trim_start_matches('\u{feff}').chars().peekable();
+    let mut in_str = false;
+    while let Some(c) = chars.next() {
+        if in_str {
+            match c {
+                '\\' => {
+                    out.push(c);
+                    if let Some(n) = chars.next() {
+                        out.push(n);
+                    }
+                }
+                '"' => {
+                    in_str = false;
+                    out.push(c);
+                }
+                '\n' => out.push_str("\\n"),
+                '\t' => out.push(' '),
+                c if c < ' ' => {} // stray control chars (\r, 0x1F after accents, …)
+                c => out.push(c),
+            }
+        } else if c == '"' {
+            in_str = true;
+            out.push(c);
+        } else if c.is_ascii_alphabetic() || c == '_' {
+            let mut word = String::from(c);
+            while let Some(&n) = chars.peek().filter(|n| n.is_ascii_alphanumeric() || **n == '_') {
+                word.push(n);
+                chars.next();
+            }
+            while chars.peek().is_some_and(|n| n.is_whitespace()) {
+                chars.next();
+            }
+            if chars.peek() == Some(&':') {
+                out.push('"');
+                out.push_str(&word);
+                out.push('"');
+            } else {
+                out.push_str(&word); // true / false / null
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Strip VideoPsalm inline markup like `<b>`, `</i>`, `<cFF0000>`, `<s40>`.
+// ponytail: drops any `<…>` on one line; real lyrics never contain angle brackets in our samples.
+fn strip_markup(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        match rest[start..].find(['>', '\n']) {
+            Some(end) if rest.as_bytes()[start + end] == b'>' => rest = &rest[start + end + 1..],
+            _ => {
+                out.push('<');
+                rest = &rest[start + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
+pub fn videopsalm_songs(src: &str) -> Result<Vec<Song>, serde_json::Error> {
+    let book: VpBook = serde_json::from_str(&relaxed_to_json(src))?;
+    Ok(book
+        .songs
+        .into_iter()
+        .map(|s| Song {
+            id: s.guid,
+            title: strip_markup(&s.text),
+            sections: s
+                .verses
+                .into_iter()
+                .map(|v| Section {
+                    label: match v.tag {
+                        None => "V".into(),
+                        Some(1) => "C".into(),
+                        Some(n) => format!("T{n}"), // meaning of 2..9 still unconfirmed (PLAN.md)
+                    },
+                    text: strip_markup(&v.text),
+                })
+                .filter(|s| !s.text.is_empty())
+                .collect(),
+        })
+        .filter(|s| !s.sections.is_empty()) // VideoPsalm books can hold empty placeholder songs
+        .collect())
+}
+
+#[allow(dead_code)] // Bible display lands in M1
+#[derive(Debug, Deserialize)]
+pub struct Bible {
+    pub translation: String,
+    pub verses: Vec<Verse>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+pub struct Verse(pub u8, pub String, pub u16, pub u16, pub String); // book_no, book_name, chapter, verse, text
+
+#[allow(dead_code)]
+pub fn json_bible(src: &str) -> Result<Bible, serde_json::Error> {
+    serde_json::from_str(src)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_relaxed_videopsalm() {
+        let src = "\u{feff}{Text:\"Book\",Guid:\"b1\",Songs:[{Guid:\"s1\",Text:\"Canto <b>uno</b>\",Verses:[\
+            {ID:1,Text:\"riga a\u{1f}\nriga b\"},{ID:2,Tag:1,Text:\"<cFF0000>coro</c>\"},{ID:3,Tag:3,Text:\"x\"}]}],Live:true}";
+        let songs = videopsalm_songs(src).unwrap();
+        assert_eq!(songs[0].title, "Canto uno");
+        let s = &songs[0].sections;
+        assert_eq!((s[0].label.as_str(), s[0].text.as_str()), ("V", "riga a\nriga b"));
+        assert_eq!((s[1].label.as_str(), s[1].text.as_str()), ("C", "coro"));
+        assert_eq!(s[2].label, "T3");
+    }
+
+    #[test]
+    fn parses_json_bible() {
+        let b = json_bible(r#"{"translation":"T","verses":[[43,"Giovanni",3,16,"testo"]]}"#).unwrap();
+        assert_eq!((b.verses[0].0, b.verses[0].2, b.verses[0].3), (43, 3, 16));
+    }
+
+    /// Runs against the user's real files in `samples/` (gitignored). `cargo test -- --ignored`
+    #[test]
+    #[ignore]
+    fn parses_real_samples() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../samples");
+        let mut songs = 0;
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            let src = std::fs::read_to_string(&p).unwrap();
+            if p.ends_with("bible.json") {
+                let b = json_bible(&src).unwrap();
+                assert_eq!(b.verses.len(), 31_105);
+            } else {
+                let s = videopsalm_songs(&src).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+                let bad: Vec<_> = s.iter().filter(|s| s.title.is_empty() || s.sections.is_empty()).map(|s| (s.title.len(), s.sections.len())).collect();
+                assert!(bad.is_empty(), "{p:?} (title_len, sections): {bad:?}");
+                songs += s.len();
+            }
+        }
+        assert_eq!(songs, 1_306); // 1,309 in the files, 3 are empty
+    }
+}

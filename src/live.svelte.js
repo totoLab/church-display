@@ -1,0 +1,21 @@
+// One live state, owned by the Rust core. Every view is a WebSocket client of it.
+// Served over http with a port (Vite dev, or phone hitting the core) → same host.
+// Inside a packaged Tauri window (tauri://, http://tauri.localhost) → the local core.
+const CORE = location.port ? location.host : '127.0.0.1:7777';
+export const api = (path) => fetch(`${location.port ? '' : 'http://' + CORE}${path}`).then((r) => r.json());
+
+export const live = $state({ title: '', slides: [], index: 0, blank: false, connected: false });
+
+let ws;
+function connect() {
+  ws = new WebSocket(`ws://${CORE}/ws`);
+  ws.onopen = () => (live.connected = true);
+  ws.onmessage = (e) => Object.assign(live, JSON.parse(e.data));
+  ws.onclose = () => {
+    live.connected = false;
+    setTimeout(connect, 1000);
+  };
+}
+connect();
+
+export const send = (msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
