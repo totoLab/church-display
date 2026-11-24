@@ -72,8 +72,9 @@ Each machine **appends** changes to its **own** log file in a Drive app folder:
   - Relaxed JSON: UTF-8 BOM, unquoted keys, raw newlines inside strings, and stray
     control chars (0x1F after accented letters). Fix: strip control chars except `\n`,
     quote the keys, escape newlines, then parse as normal JSON.
-  - Book `{Text: name, Guid, Songs:[…]}` → song `{Guid, Text: title, VersionDate, Verses:[…]}`
+  - Book `{Text: name, Guid, Songs:[…]}` → song `{Guid, ID: song number, Text: title, VersionDate, Verses:[…]}`
     → verse `{ID: number, Tag?: type, Text}`. No author/copyright fields in practice.
+  - Song `ID` is the number in the songbook (Inni di Lode runs 1–700). It can be `-1` (Altri.json has unnumbered songs): treat negative as "no number". Parse it as a signed integer: an unsigned field made a whole book fail to load.
   - Verses are already in display order (choruses repeated inline), so import order as-is.
   - `Tag`: missing = verse, 1 = chorus; 2, 3, 4, 6, 7, 9 are other section types (still to be confirmed).
   - Inline markup `<s…> <c…> <k…> <f…> <b> <i> <u>` (size, colour, stroke, font, bold,
@@ -88,15 +89,18 @@ Each machine **appends** changes to its **own** log file in a Drive app folder:
 ## Milestones
 **M0. Spike (de-risk)**
 - [x] Parse your VideoPsalm song + Bible files (`cargo test -- --ignored` runs against `samples/`).
-- [ ] Tauri app opens a fullscreen window on the second monitor on Windows (code done, needs a test on the church PC).
-- [x] Phone opens `/remote` and moves a slide (verified over LAN with a WS client; still to try on a real phone).
+- [x] Tauri app opens a fullscreen window on the second monitor: verified on Linux/Wayland (GNOME, 2 monitors) via `GET /api/debug` (debug builds only).
+- [ ] Same on Windows (needs a test on the church PC).
+- [x] Remote moves a slide (verified over LAN with a WS client).
+- [ ] Try on a real phone (blocked so far by the laptop's Wi-Fi/firewall, not by the app).
 
-**M1. MVP (first Sunday)**
-- Song library: search (FTS5, accent-insensitive), simple editor.
+**M1. MVP (first Sunday)** — in progress: UI built to the design canvas; done = ✔, still to do = rest. Songbooks list in song-number order; operator columns are resizable.
+- Song library: search ✔ (title + lyrics, accent-insensitive, songbook filter; plain scan for now, FTS5/SQLite and the editor still to do).
 - VideoPsalm song + Bible import.
-- Bible: typing + pickers, next/prev verse.
-- Projector output: solid/image backgrounds, Blank, Logo.
-- Phone remote: search song, search verse, next/prev, Blank, Logo.
+- Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book). Long-verse splitting still to do.
+- Projector output: Blank ✔, Logo ✔ (text placeholder until the logo image setting); solid/image backgrounds still to do.
+- Settings: choose the output monitor (list monitors by name, remember the choice). Until then the output goes to the first monitor the operator window isn't on.
+- Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
 - Google Drive sync + history/restore.
 - IT/EN UI.
 - Windows installer (MSI via Tauri) + Linux AppImage/.deb, built by GitHub Actions.
@@ -114,6 +118,7 @@ Each machine **appends** changes to its **own** log file in a Drive app folder:
 - **Google OAuth app**: `drive.file` is non-sensitive, but the consent screen still needs a
   name, privacy policy URL and brand verification before public release. Testing mode
   works for up to 100 named users meanwhile.
+- **Output monitor on Wayland**: GNOME reports no primary monitor and ignores app-set window positions. Pick the monitor the operator window is *not* on, and use `set_fullscreen_on_monitor`, never `position()`. Behaviour on Windows is still untested.
 - **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
 
 ## Open decisions

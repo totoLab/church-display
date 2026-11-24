@@ -1,0 +1,50 @@
+# UI design
+
+Design canvas (private to the project owner): https://claude.ai/code/artifact/27a08d54-e899-4112-b2c3-0ab17470ee20
+Artboards: PC · Canti, PC · Bibbia, Telefono · In onda / Canti / Bibbia, Proiettore.
+The canvas uses invented placeholder lyrics; the app was built from it, then changed as listed below
+(the canvas was not updated for those later changes).
+
+## Principles
+
+- Built for a rotating crew with no training: big obvious controls, Italian labels (English with the IT/EN switch later).
+- High contrast, explicit colours on every control. Light and dark palettes in `src/theme.css`, picked per client by
+  `prefers-color-scheme`. The projector is always white text on black.
+- Touch targets ≥ 44 px on the phone.
+
+## PC operator (`src/Operator.svelte`)
+
+Header: name, **Canti | Bibbia** tabs, connection + "N telefoni connessi".
+Three resizable columns (drag the dividers or ←/→ on a focused divider; widths in `localStorage`):
+
+1. **Left: search.**
+   - Canti (`SongsPanel.svelte`): one search box (title, lyrics or song number); songbooks as expandable toggles with
+     their songs underneath in song-number order; searching keeps the same grouping with only matches.
+   - Bibbia (`BiblePanel.svelte`): typed reference resolved live ("→ Giovanni 3:16", Enter shows it), plus
+     Libro (Nuovo/Antico Testamento toggle) → Capitolo → Versetto grids. Clicking a verse sends it live.
+2. **Middle: the item on air** (`SlideList.svelte`): title + songbook·number (or translation), every slide stacked in
+   one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
+   Keyboard hints: ↑↓ slide, B blank, L logo, Ctrl K search.
+3. **Right: live.** On-air preview, next preview, **Schermo nero** and **Logo** buttons, QR code + URL for the phone.
+
+## Phone remote (`src/Remote.svelte`)
+
+Bottom tabs: **In onda | Canti | Bibbia**.
+- In onda: whole song (or chapter) as a scrollable list following the slide on air; tap a card to put it on air;
+  Indietro / Avanti and Schermo nero / Logo pinned at the bottom.
+- Canti: same songbook toggles as the PC, bigger rows. Choosing a song jumps back to In onda.
+- Bibbia: reference box + red **Mostra** button, then Libro → Capitolo → Versetto one step at a time.
+
+## Projector (`src/Output.svelte`)
+
+Large centred white text, font steps down for long texts; Bible reference under the verse. Logo is a text placeholder
+("ChurchDisplay") until a logo image setting exists. Backgrounds (colour/image) are still to do.
+
+## Changes after the canvas
+
+- Slides stack in one column on the PC too (canvas had two).
+- Songbook chips replaced by expandable songbook toggles; search grouped the same way.
+- Song numbers from the files' song `ID`; songbooks ordered by number.
+- Dark mode added (canvas is light only).
+- Columns resizable.
+- Header has no settings gear or "Uscita: schermo 2" yet (no settings screen).

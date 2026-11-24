@@ -3,6 +3,10 @@
 Open-source (MIT) church projection software. Tauri (Rust core + Svelte web UI).
 `samples/` holds the user's real VideoPsalm songbooks and Bible. They contain copyrighted lyrics and the Nuova Riveduta 2006, so they are gitignored: never commit them or copy their content into tests. Use synthetic fixtures instead.
 Architecture, milestones and risks: see [PLAN.md](PLAN.md).
+Learnings, decisions and how-tos (formats, platform quirks, debugging): see [kb/](kb/README.md).
+
+## Keep the knowledge base current (rule for Claude)
+When a session teaches something non-obvious (a bug's root cause, a file-format quirk, a decision and why, a debugging trick), write it into `kb/` in the same turn: update the matching page, add a line to `kb/decisions.md` for decisions, and add the session to `kb/sessions/`. Never put copyrighted lyrics or Bible text, or personal details (network names, device lists), in `kb/`.
 
 ## Keep requirements current (rule for Claude)
 The Requirements section below is the source of truth.
@@ -19,10 +23,11 @@ The Requirements section below is the source of truth.
 - Platforms: Windows (church), Linux (home). macOS not targeted but shouldn't be broken on purpose.
 
 ### Workflow
+- Operator window: the three columns are resizable (drag, remembered).
 - Live-first: no service schedule. Everything is searched and shown live.
 
 ### Content
-- Songs: lyrics only (no chords), single language, no CCLI reporting.
+- Songs: lyrics only (no chords), single language, no CCLI reporting. Songbooks are expandable toggles with their songs underneath (search keeps that grouping); searched by title, lyrics or song number. Songs inside a songbook are ordered by their VideoPsalm song number.
 - Bible: one translation at a time (no side-by-side).
 - Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse).
 - Backgrounds: solid colour and image.
@@ -34,12 +39,13 @@ The Requirements section below is the source of truth.
 - OpenLP: songs + Bibles (post-MVP).
 
 ### Outputs
-- Main projector.
+- Main projector. Monitor is auto-detected for now; choosing it in Settings comes with M1.
 - Confidence/stage monitor (post-MVP).
 
 ### Remote control
 - Phone browser, no app install, no PIN.
 - Can do: search and show a song, next/previous slide, search and show Bible verses, next/previous verse, blank, logo.
+- Live screen shows the whole song as a scrollable list (verse on air highlighted, list follows it) so the reader can see every verse.
 
 ### Sync
 - Song library synced between PCs over the internet via Google Drive (other cloud storage possibly later).

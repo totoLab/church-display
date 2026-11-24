@@ -1,0 +1,56 @@
+# Debugging without seeing the screen
+
+GNOME/Wayland blocks screenshots from terminal tools, so these are the ways to check the app independently
+(by a developer or by Claude).
+
+## 1. `GET /api/debug` (debug builds only)
+
+```
+curl -s localhost:7777/api/debug
+```
+Returns monitors (name, position, size, scale), `primary`, and every window with its real position, size, current monitor,
+fullscreen and visibility as the compositor placed it. This is how the Wayland monitor bug was found
+(`primary: null`, `output` on the laptop panel). Compiled out of release builds.
+
+## 2. Headless screenshots of the UI: `tools/ui-shot.mjs`
+
+Renders a view in headless Chromium against the running dev server and saves a PNG. It can click buttons by their label,
+type into the search field, drag (pointer events) and emulate dark mode:
+```
+node tools/ui-shot.mjs http://localhost:1420/ 1440 900 /tmp/op.png "click:Bibbia" "type:gv 3 16"
+DARK=1 node tools/ui-shot.mjs "http://localhost:1420/#/remote" 390 844 /tmp/phone.png
+node tools/ui-shot.mjs http://localhost:1420/ 1440 900 /tmp/resize.png "drag:403,450,560"
+```
+Set `CHROME=/path/to/chrome` (defaults to Playwright's headless shell in `~/.cache/ms-playwright`).
+Caveats: `click:` matches the first button whose text *starts with* the label (`click:3` can hit "3 Giovanni").
+Avoid clicking things that send commands (song rows, verse numbers) when someone is using the live app.
+It renders in Chromium, not WebKitGTK, so it checks layout and CSS, not the native window.
+
+## 3. Driving the live state: `tools/ws-flow.mjs`
+
+Connects as a viewer and as a phone, sends a sequence of commands and prints the resulting state
+(Bible chapter rollover, Blank/Logo, show song, phone counter). It changes what's on screen.
+```
+node tools/ws-flow.mjs
+```
+Gotcha: never send a command from inside `onmessage` unconditionally: every command triggers a broadcast,
+so that loops (it once toggled Blank hundreds of times).
+
+## 4. Logs
+
+`npm run tauri dev` prints `loaded N songs`, `loaded Bible …`, and `skipping <file>: <error>` for songbooks that fail to parse.
+Always check the song count after a parser change (expected 1,306).
+
+## Bugs found this way
+
+- **Output window over the operator window**: `/api/debug`, see [linux-wayland-output.md](linux-wayland-output.md).
+- **Black background and hidden cursor on the operator and phone**: `Output.svelte` had
+  `:global(body) { background: #000; cursor: none; overflow: hidden }`. Svelte bundles all components' CSS into one
+  stylesheet, so a `:global` rule in one view applies to every view. Found in a headless screenshot.
+  Fix: the projector view sets those body styles in an `$effect` while mounted and clears them on unmount.
+  Rule: no `:global(body)` rules in view components.
+- **Unreadable text under a dark GTK theme**: native buttons take their text colour from the OS theme, so a hard-coded
+  light background plus no explicit text colour gave light-on-light text. Fix: `src/theme.css` sets explicit colours
+  on every control, with light and dark palettes.
+- **Whole songbook missing**: `skipping Altri.json: invalid value: integer -1, expected u32` in the log
+  (see [videopsalm-format.md](videopsalm-format.md)).

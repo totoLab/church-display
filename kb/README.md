@@ -1,0 +1,18 @@
+# Knowledge base
+
+What we learned building ChurchDisplay: findings, decisions and how-tos that are not obvious from the code.
+`CLAUDE.md` holds the requirements and `PLAN.md` the architecture and milestones. This folder holds everything else.
+
+Rule: anything learned in a working session (a bug's root cause, a format quirk, a decision and its reason,
+a debugging trick) goes here in the same session. Prefer updating an existing page to adding a new one.
+
+| Page | What's in it |
+|---|---|
+| [decisions.md](decisions.md) | Dated decision log: what was decided and why |
+| [videopsalm-format.md](videopsalm-format.md) | VideoPsalm songbook + JSON Bible file formats, song numbers, section tags |
+| [bible-lookup.md](bible-lookup.md) | Typed references (`gv 3 16`), abbreviations, chapter navigation |
+| [linux-wayland-output.md](linux-wayland-output.md) | Putting the projector window on the right monitor (GNOME/Wayland) |
+| [phone-remote-access.md](phone-remote-access.md) | Getting a phone to reach the laptop: firewall, Wi-Fi isolation, Tailscale |
+| [debugging.md](debugging.md) | Debugging without seeing the screen: `/api/debug`, headless screenshots, WebSocket flows |
+| [ui-design.md](ui-design.md) | The UI design, the design canvas, and every UI decision made since |
+| [sessions/2026-11-24.md](sessions/2026-11-24.md) | Chronological log of the first build session |
