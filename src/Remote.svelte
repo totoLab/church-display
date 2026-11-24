@@ -1,23 +1,77 @@
 <script>
   import { live, send } from './live.svelte.js';
+  import SongsPanel from './SongsPanel.svelte';
+  import BiblePanel from './BiblePanel.svelte';
+  import SlideList from './SlideList.svelte';
+
+  let tab = $state('live'); // live | songs | bible
+  const tabs = [['live', 'In onda'], ['songs', 'Canti'], ['bible', 'Bibbia']];
 </script>
 
-<main>
-  <header>{live.connected ? live.title || '—' : '…'}</header>
-  <pre>{live.blank ? '(blank)' : (live.slides[live.index] ?? '')}</pre>
-  <div class="row">
-    <button onclick={() => send({ cmd: 'prev' })}>◀</button>
-    <button onclick={() => send({ cmd: 'next' })}>▶</button>
-  </div>
-  <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}>BLANK</button>
-</main>
+<div class="app">
+  {#if tab === 'live'}
+    <header>
+      <div class="titles">
+        <b>{live.title || 'Niente in onda'}</b>
+        <small>{live.subtitle}</small>
+      </div>
+      <span class="status"><i class="dot" class:ok={live.connected}></i>{live.connected ? 'Connesso' : 'Non connesso'}</span>
+    </header>
+    <main class="live">
+      <div class="scroll">
+        {#if live.slides.length}
+          <SlideList big />
+        {:else}
+          <p class="empty">Scegli un canto o un versetto dalle schede qui sotto.</p>
+        {/if}
+      </div>
+      <div class="controls">
+        <div class="pair">
+          <button aria-label="Diapositiva precedente" onclick={() => send({ cmd: 'prev' })}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>Indietro
+          </button>
+          <button class="primary" aria-label="Diapositiva successiva" onclick={() => send({ cmd: 'next' })}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" /></svg>Avanti
+          </button>
+        </div>
+        <div class="pair small">
+          <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}>Schermo nero</button>
+          <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}>Logo</button>
+        </div>
+      </div>
+    </main>
+  {:else if tab === 'songs'}
+    <main class="pad"><SongsPanel big onshown={() => (tab = 'live')} /></main>
+  {:else}
+    <main class="pad"><BiblePanel compact onshown={() => (tab = 'live')} /></main>
+  {/if}
+
+  <nav>
+    {#each tabs as [id, name]}
+      <button class:cur={tab === id} onclick={() => (tab = id)}>{name}</button>
+    {/each}
+  </nav>
+</div>
 
 <style>
-  :global(body) { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
-  main { display: flex; flex-direction: column; gap: 12px; padding: 16px; height: 100dvh; box-sizing: border-box; }
-  header { font-weight: 600; }
-  pre { flex: 1; white-space: pre-wrap; font: inherit; background: #222; padding: 12px; border-radius: 8px; overflow: auto; margin: 0; }
-  .row { display: flex; gap: 12px; }
-  button { flex: 1; font-size: 2rem; padding: 20px; border: 0; border-radius: 12px; background: #333; color: #fff; touch-action: manipulation; }
-  .on { background: #b33; }
+  .app { height: 100dvh; display: flex; flex-direction: column; }
+  header { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .titles b { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .titles small { color: var(--muted); }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
+  .dot.ok { background: var(--ok); }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  main.pad { padding: 14px 16px; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; }
+  .empty { color: var(--muted); text-align: center; margin-top: 3rem; }
+  .controls { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; background: var(--panel); border-top: 1px solid var(--border); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pair button { height: 72px; border-radius: 16px; font-weight: 600; font-size: 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .pair.small button { height: 52px; border-radius: 14px; font-size: 1.05rem; font-weight: 700; border-width: 2px; }
+  svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  nav { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 64px; background: var(--panel); border-top: 1px solid var(--border); }
+  nav button { border: 0; border-radius: 0; border-top: 3px solid transparent; background: transparent; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
+  nav button.cur { border-top-color: var(--accent); color: var(--accent); font-weight: 700; }
 </style>

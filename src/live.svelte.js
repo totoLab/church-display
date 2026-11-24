@@ -2,13 +2,24 @@
 // Served over http with a port (Vite dev, or phone hitting the core) → same host.
 // Inside a packaged Tauri window (tauri://, http://tauri.localhost) → the local core.
 const CORE = location.port ? location.host : '127.0.0.1:7777';
-export const api = (path) => fetch(`${location.port ? '' : 'http://' + CORE}${path}`).then((r) => r.json());
+const base = location.port ? '' : 'http://' + CORE;
 
-export const live = $state({ title: '', slides: [], index: 0, blank: false, connected: false });
+/** GET a core endpoint. Non-2xx responses resolve to `{ error }` instead of throwing. */
+export const api = (path, params) => {
+  const qs = params ? '?' + new URLSearchParams(params) : '';
+  return fetch(`${base}${path}${qs}`).then((r) => r.json());
+};
+
+export const live = $state({
+  kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, connected: false,
+});
+
+// The core counts phones by the role they announce.
+const role = location.hash === '#/remote' ? 'remote' : 'view';
 
 let ws;
 function connect() {
-  ws = new WebSocket(`ws://${CORE}/ws`);
+  ws = new WebSocket(`ws://${CORE}/ws?role=${role}`);
   ws.onopen = () => (live.connected = true);
   ws.onmessage = (e) => Object.assign(live, JSON.parse(e.data));
   ws.onclose = () => {

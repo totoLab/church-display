@@ -1,3 +1,4 @@
+import './theme.css';
 import { mount } from 'svelte';
 import Operator from './Operator.svelte';
 import Output from './Output.svelte';
