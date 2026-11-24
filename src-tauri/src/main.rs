@@ -131,6 +131,41 @@ async fn info() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "ip": ip, "port": PORT }))
 }
 
+/// Dev tool, compiled out of release builds (it would expose window info to the whole LAN).
+/// Debug snapshot: monitors and windows as the compositor actually placed them.
+/// `curl localhost:7777/api/debug` lets us verify window placement without seeing the screen.
+#[cfg(debug_assertions)]
+async fn debug(State(core): State<Shared>) -> Json<serde_json::Value> {
+    let app = &core.app;
+    let monitors: Vec<_> = app
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| {
+            serde_json::json!({
+                "name": m.name(), "pos": [m.position().x, m.position().y],
+                "size": [m.size().width, m.size().height], "scale": m.scale_factor(),
+            })
+        })
+        .collect();
+    let windows: Vec<_> = app
+        .webview_windows()
+        .iter()
+        .map(|(label, w)| {
+            let pos = w.outer_position().ok().map(|p| [p.x, p.y]);
+            let size = w.outer_size().ok().map(|s| [s.width, s.height]);
+            serde_json::json!({
+                "label": label, "url": w.url().map(|u| u.to_string()).ok(), "pos": pos, "size": size,
+                "monitor": w.current_monitor().ok().flatten().and_then(|m| m.name().cloned()),
+                "fullscreen": w.is_fullscreen().ok(), "visible": w.is_visible().ok(),
+                "scale": w.scale_factor().ok(),
+            })
+        })
+        .collect();
+    let primary = app.primary_monitor().ok().flatten().and_then(|m| m.name().cloned());
+    Json(serde_json::json!({ "primary": primary, "monitors": monitors, "windows": windows }))
+}
+
 /// Serves the built UI (embedded in the binary) to phones. In `tauri dev` use Vite on :1420 instead.
 async fn asset(State(core): State<Shared>, uri: Uri) -> Response {
     let path = match uri.path() {
@@ -167,18 +202,27 @@ fn load_songs() -> Vec<Song> {
     songs
 }
 
-/// Projector window: fullscreen on the first non-primary monitor, else a small preview window.
+/// Projector window: fullscreen on a monitor other than the operator's, else a small preview window.
 fn open_output(app: &tauri::App) -> tauri::Result<()> {
-    let primary = app.primary_monitor()?.map(|m| *m.position());
-    let second = app.available_monitors()?.into_iter().find(|m| Some(*m.position()) != primary);
+    // Wayland/GNOME reports no primary monitor, so compare against the monitor the operator window is on
+    // (falling back to the one at the origin).
+    let mine = app
+        .get_webview_window("main")
+        .and_then(|w| w.current_monitor().ok().flatten())
+        .map(|m| *m.position())
+        .unwrap_or_default();
+    let second = app.available_monitors()?.into_iter().find(|m| *m.position() != mine);
     let b = WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into()))
         .title("ChurchDisplay — Output");
     match second {
         Some(m) => {
-            let p = m.position().to_logical::<f64>(m.scale_factor());
-            b.position(p.x, p.y).decorations(false).fullscreen(true).build()?
+            // Wayland ignores app-set positions, so ask the compositor for fullscreen on that monitor.
+            let w = b.decorations(false).build()?;
+            w.set_fullscreen_on_monitor(m.position().cast::<f64>())?;
         }
-        None => b.inner_size(960.0, 540.0).build()?,
+        None => {
+            b.inner_size(960.0, 540.0).build()?;
+        }
     };
     Ok(())
 }
@@ -188,12 +232,10 @@ fn main() {
         .setup(|app| {
             let (tx, _) = broadcast::channel(16);
             let core = Arc::new(Core { songs: load_songs(), live: Default::default(), tx, app: app.handle().clone() });
-            let router = Router::new()
-                .route("/ws", get(ws))
-                .route("/api/songs", get(songs))
-                .route("/api/info", get(info))
-                .fallback(asset)
-                .with_state(core);
+            let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs)).route("/api/info", get(info));
+            #[cfg(debug_assertions)]
+            let router = router.route("/api/debug", get(debug));
+            let router = router.fallback(asset).with_state(core);
             tauri::async_runtime::spawn(async move {
                 let l = tokio::net::TcpListener::bind(("0.0.0.0", PORT)).await.expect("port 7777 is busy");
                 axum::serve(l, router).await.unwrap();
