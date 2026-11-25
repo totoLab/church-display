@@ -5,6 +5,8 @@ Artboards: PC · Canti, PC · Bibbia, Telefono · In onda / Canti / Bibbia, Proi
 The canvas uses invented placeholder lyrics; the app was built from it, then changed as listed below
 (the canvas was not updated for those later changes).
 
+Design system (extracted from the code at 22ab44a, private to the project owner): https://claude.ai/code/artifact/820630f7-647b-442f-8dbd-25d8f18054eb
+
 ## Principles
 
 - Built for a rotating crew with no training: big obvious controls, Italian labels (English with the IT/EN switch later).

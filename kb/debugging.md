@@ -28,6 +28,8 @@ needed when an overlay hides buttons with the same label underneath.
 Caveats: `click:` matches the first button whose text *starts with* the label (`click:3` can hit "3 Giovanni").
 Avoid clicking things that send commands (song rows, verse numbers) when someone is using the live app.
 It renders in Chromium, not WebKitGTK, so it checks layout and CSS, not the native window.
+Below 600px wide it turns on phone emulation: a page without a viewport meta (a static HTML file, a design-system preview)
+is laid out at 980px and shrunk, so everything looks about half size. Shoot such pages at 600px or wider.
 
 ## 3. Driving the live state: `tools/ws-flow.mjs`
 
