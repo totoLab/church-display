@@ -1,3 +1,5 @@
+// Inter ships with the app (OFL-1.1) so every PC, phone and the projector use the same face, offline too.
+import '@fontsource-variable/inter/wght.css';
 import './theme.css';
 import { mount } from 'svelte';
 import Operator from './Operator.svelte';

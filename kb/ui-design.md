@@ -10,7 +10,8 @@ Design system (extracted from the code at 22ab44a, private to the project owner)
 Contrast (fixed 2026-11-25): `--border` was 1.5:1 / 1.8:1 on `--panel`, too faint for the edge of a button. Clickable edges
 (buttons, selects, column splitters, monitor cards) now use `--control-border` (#848c99 light, #6b7280 dark: 3.2:1+ on panel and bg);
 `--border` stays for dividers and frames. The remote's active tab text moved from `--accent` (3.7:1 on the dark panel) to `--accent-ink`.
-Still open: Inter is named in the font stack but not bundled, so most machines render `system-ui`.
+Font: Inter ships with the app (`@fontsource-variable/inter`, weight axis only, family `Inter Variable`), imported once in
+`main.js`; both the UI and the projector's "Senza grazie" stack name it first. Before, most machines silently used `system-ui`.
 
 ## Principles
 

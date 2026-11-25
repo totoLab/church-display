@@ -50,7 +50,7 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+body { margin: 0; font-family: 'Inter Variable', Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
 button, input, select { font: inherit; color: var(--text); }
 button { cursor: pointer; touch-action: manipulation; background: var(--panel); border: 1px solid var(--control-border); border-radius: 10px; }
 button:hover { background: var(--hover); }

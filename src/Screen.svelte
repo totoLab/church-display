@@ -7,7 +7,7 @@
   let { theme = null, text = '', reference = '', blank = false, logo = false } = $props();
 
   const FONTS = {
-    sans: 'Inter, system-ui, "Segoe UI", Arial, sans-serif',
+    sans: '"Inter Variable", Inter, system-ui, "Segoe UI", Arial, sans-serif',
     serif: 'Georgia, Cambria, "Times New Roman", serif',
     condensed: '"Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", "Nimbus Sans Narrow", sans-serif',
   };
