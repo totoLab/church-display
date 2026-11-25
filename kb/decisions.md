@@ -53,3 +53,6 @@ Newest first. One line of decision, one line of why.
   of the unreadable UI was the output window covering the operator window plus a leaking global CSS rule
   (see [debugging.md](debugging.md)).
 - **No real lyrics or Bible text in mockups, tests or this KB.** The samples are copyrighted (see `CLAUDE.md`).
+- **2026-11-25: separate border colour for controls.** `--control-border` (3:1+) outlines anything clickable; `--border` stays
+  light for dividers. Why: WCAG 1.4.11 asks 3:1 for control edges, but darkening every divider made the UI heavy.
+  Text in the accent family always uses `--accent-ink`, never `--accent`.

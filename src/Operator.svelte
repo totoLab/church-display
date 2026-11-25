@@ -168,7 +168,7 @@
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
   .dot.ok { background: var(--ok); }
   .cols { flex: 1; min-height: 0; display: grid; }
-  .split { cursor: col-resize; touch-action: none; background: var(--border); background-clip: content-box; padding: 0 2px; }
+  .split { cursor: col-resize; touch-action: none; background: var(--control-border); background-clip: content-box; padding: 0 2px; }
   .split:hover, .split:focus-visible { background-color: var(--accent); outline: none; }
   section { padding: 16px; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
   .left { background: var(--panel); }

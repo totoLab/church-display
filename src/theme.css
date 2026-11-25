@@ -9,6 +9,8 @@
   --text: #111418;
   --muted: #4a5361;
   --border: #d0d5dd;
+  /* Edges of things you can click: at least 3:1 on panel and bg (WCAG 1.4.11). --border stays for dividers. */
+  --control-border: #848c99;
   --accent: #1d4ed8;
   --accent-soft: #e8eefc;
   --accent-ink: #1e3a8a;
@@ -31,6 +33,7 @@
     --text: #f3f4f6;
     --muted: #b0b8c5;
     --border: #3d4552;
+    --control-border: #6b7280;
     --accent: #3b6ee8;
     --accent-soft: #1e2d52;
     --accent-ink: #a5bdff;
@@ -49,11 +52,11 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
 button, input, select { font: inherit; color: var(--text); }
-button { cursor: pointer; touch-action: manipulation; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+button { cursor: pointer; touch-action: manipulation; background: var(--panel); border: 1px solid var(--control-border); border-radius: 10px; }
 button:hover { background: var(--hover); }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 input { background: var(--panel); border: 2px solid var(--accent); border-radius: 10px; padding: 0 14px; height: 48px; width: 100%; }
-select { background: var(--panel); border: 2px solid var(--border); border-radius: 10px; padding: 0 10px; height: 44px; width: 100%; }
+select { background: var(--panel); border: 2px solid var(--control-border); border-radius: 10px; padding: 0 10px; height: 44px; width: 100%; }
 select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 input::placeholder { color: var(--muted); }
 .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
