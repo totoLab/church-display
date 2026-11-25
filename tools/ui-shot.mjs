@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-// Usage: node tools/ui-shot.mjs <url> <width> <height> <out.png> [click:Label | type:text | drag:x1,y,x2 ...]  (DARK=1 for dark mode)
+// Usage: node tools/ui-shot.mjs <url> <width> <height> <out.png> [click:Label | sel:css-selector | type:text | drag:x1,y,x2 ...]  (DARK=1 for dark mode)
 const [,, url, w, h, out, ...steps] = process.argv;
 const B = process.env.CHROME || `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell`;
 const port = 9300 + Math.floor(Math.random() * 500);
@@ -20,6 +20,7 @@ await sleep(1500);
 const ev = (expression) => call('Runtime.evaluate', { expression, awaitPromise: true });
 for (const s of steps) {
   if (s.startsWith('click:')) await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith(${JSON.stringify(s.slice(6))}))?.click()`);
+  else if (s.startsWith('sel:')) await ev(`document.querySelector(${JSON.stringify(s.slice(4))})?.click()`);
   else if (s.startsWith('drag:')) { const [x1, y, x2] = s.slice(5).split(',').map(Number); const m = (type, x) => call('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); await m('mouseMoved', x1); await m('mousePressed', x1); for (let x = x1; Math.abs(x - x2) > 20; x += Math.sign(x2 - x1) * 20) await m('mouseMoved', x); await m('mouseMoved', x2); await m('mouseReleased', x2); }
   else if (s.startsWith('type:')) await ev(`(()=>{const i=document.querySelector('[data-search]');i.focus();i.value=${JSON.stringify(s.slice(5))};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
   await sleep(500);
