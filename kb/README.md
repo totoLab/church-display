@@ -13,9 +13,10 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [database.md](database.md) | SQLite library: change log, HLC, FTS5 search, first-run import, startup time |
 | [bible-lookup.md](bible-lookup.md) | Typed references (`gv 3 16`), abbreviations, chapter navigation |
 | [linux-wayland-output.md](linux-wayland-output.md) | Putting the projector window on the right monitor (GNOME/Wayland) |
+| [windows.md](windows.md) | Building and testing on Windows: setup, quirks, what is still unverified |
 | [phone-remote-access.md](phone-remote-access.md) | Getting a phone to reach the laptop: firewall, Wi-Fi isolation, Tailscale |
 | [debugging.md](debugging.md) | Debugging without seeing the screen: `/api/debug`, headless screenshots, WebSocket flows |
-| [themes-settings.md](themes-settings.md) | Themes, which theme applies, Settings screen, image assets |
+| [themes-settings.md](themes-settings.md) | Themes, which theme applies, Settings screen, image assets, output monitor picker |
 | [ui-design.md](ui-design.md) | The UI design, the design canvas, and every UI decision made since |
 | [sessions/2026-11-24.md](sessions/2026-11-24.md) | Chronological log of the first build session |
-| [sessions/2026-11-25.md](sessions/2026-11-25.md) | Themes and the Settings screen |
+| [sessions/2026-11-25.md](sessions/2026-11-25.md) | Themes, Settings screen, output monitor picker |

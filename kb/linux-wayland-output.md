@@ -22,7 +22,8 @@ Verified with `/api/debug` (see [debugging.md](debugging.md)) on a laptop panel 
 ## Still open
 
 - Windows behaviour is untested (needs the church PC). PLAN.md M0.
-- A monitor picker in Settings is planned for M1; until then placement is automatic.
+- Monitor picker in Settings (built 2026-11-25): `place_output` leaves fullscreen first, then `set_fullscreen_on_monitor`.
+  Moving between two real monitors at runtime is not yet verified (one monitor connected at the time).
 
 ## Useful facts
 

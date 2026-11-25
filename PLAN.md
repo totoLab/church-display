@@ -109,7 +109,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 **M0. Spike (de-risk)**
 - [x] Parse your VideoPsalm song + Bible files (`cargo test -- --ignored` runs against `samples/`).
 - [x] Tauri app opens a fullscreen window on the second monitor: verified on Linux/Wayland (GNOME, 2 monitors) via `GET /api/debug` (debug builds only).
-- [ ] Same on Windows (needs a test on the church PC).
+- [x] Same on Windows: verified with two monitors on a Windows 10 PC (see kb/windows.md); the church PC itself not yet tried.
 - [x] Remote moves a slide (verified over LAN with a WS client).
 - [ ] Try on a real phone (blocked so far by the laptop's Wi-Fi/firewall, not by the app).
 
@@ -119,7 +119,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
 - Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).
 - Global themes ✔ (font, size, colours, shadow, solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.
-- Settings: themes and their defaults ✔. Still to do: choose the output monitor (list monitors by name, remember the choice; until then the output goes to the first monitor the operator window isn't on). Further settings to be defined.
+- Settings ✔: output monitor (listed by name, remembered; automatic = first monitor the operator window isn't on; moving between two real monitors verified on Windows, still to verify on Linux; hot-plug not handled), themes and their defaults. Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
 - Google Drive sync + history/restore.
 - IT/EN UI.
@@ -141,7 +141,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - **Google OAuth app**: `drive.file` is non-sensitive, but the consent screen still needs a
   name, privacy policy URL and brand verification before public release. Testing mode
   works for up to 100 named users meanwhile.
-- **Output monitor on Wayland**: GNOME reports no primary monitor and ignores app-set window positions. Pick the monitor the operator window is *not* on, and use `set_fullscreen_on_monitor`, never `position()`. Behaviour on Windows is still untested.
+- **Output monitor on Wayland**: GNOME reports no primary monitor and ignores app-set window positions. Pick the monitor the operator window is *not* on, and use `set_fullscreen_on_monitor`, never `position()`. On Windows, verified with two monitors (see kb/windows.md).
 - **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
 
 ## Open decisions

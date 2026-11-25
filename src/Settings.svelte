@@ -6,14 +6,16 @@
   let { onclose = () => {} } = $props();
 
   let s = $state(null); // the whole settings object, as the core keeps it
+  let monitors = $state([]);
   let books = $state([]);
-  let tab = $state('themes'); // themes | defaults
+  let tab = $state('themes'); // themes | defaults | output
   let cur = $state(''); // theme being edited
   let status = $state(''); // '', 'saving', 'saved', or an error
   let confirmDelete = $state(false);
 
   api('/api/settings').then((r) => {
     s = r.settings;
+    monitors = r.monitors;
     cur = s.default_theme;
   });
   api('/api/songbooks').then((b) => (books = b));
@@ -80,6 +82,7 @@
     <div class="tabs">
       <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}>Temi</button>
       <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}>Tema per contenuto</button>
+      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}>Schermo</button>
     </div>
     <span class="grow"></span>
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
@@ -166,7 +169,7 @@
         </div>
       {/if}
     </div>
-  {:else}
+  {:else if tab === 'defaults'}
     <div class="page">
       <p class="hint">Quando un canto o un versetto va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.</p>
       <div class="grid">
@@ -186,6 +189,28 @@
             {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
           </select>
         {/each}
+      </div>
+    </div>
+  {:else}
+    <div class="page">
+      <p class="hint">Su quale schermo va il proiettore. Il cambio è immediato.</p>
+      <div class="monitors">
+        <label class="mon" class:cur={!s.output_monitor}>
+          <input type="radio" name="mon" value="" bind:group={s.output_monitor} onchange={save} />
+          <span><b>Automatico</b><small>Il primo schermo diverso da quello di questa finestra</small></span>
+        </label>
+        {#each monitors as m, i (m.name)}
+          <label class="mon" class:cur={s.output_monitor === m.name}>
+            <input type="radio" name="mon" value={m.name} bind:group={s.output_monitor} onchange={save} />
+            <span>
+              <b>Schermo {i + 1}</b>
+              <small>{m.name} · {m.width}×{m.height}{m.operator ? ' · questa finestra è qui: il proiettore la coprirebbe' : ''}</small>
+            </span>
+          </label>
+        {/each}
+        {#if s.output_monitor && !monitors.some((m) => m.name === s.output_monitor)}
+          <p class="hint">«{s.output_monitor}» non è collegato: finché non torna si usa la scelta automatica.</p>
+        {/if}
       </div>
     </div>
   {/if}
@@ -226,7 +251,7 @@
   .row { display: flex; flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
   input[type='range'] { height: 28px; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
   input[type='color'] { width: 56px; height: 40px; padding: 2px; }
-  input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent); }
+  input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; accent-color: var(--accent); }
   .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; }
   .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -234,4 +259,9 @@
   .page { overflow-y: auto; padding: 24px; max-width: 760px; }
   .hint { color: var(--muted); margin-top: 0; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px 16px; align-items: center; }
+  .monitors { display: flex; flex-direction: column; gap: 10px; }
+  .mon { flex-direction: row; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); cursor: pointer; }
+  .mon.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 13px; }
+  .mon span { display: flex; flex-direction: column; }
+  .mon small { color: var(--muted); }
 </style>

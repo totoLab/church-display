@@ -10,6 +10,8 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     host: true,
+    // Windows locks the .exe while Cargo writes it: watching src-tauri/target crashes Vite with EBUSY.
+    watch: { ignored: ['**/src-tauri/**'] },
     proxy: { '/api': core, '/ws': { target: core, ws: true } },
   },
 });

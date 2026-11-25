@@ -1,4 +1,4 @@
-//! Settings: global themes and which theme each kind of content uses by default.
+//! Settings: global themes, which theme each kind of content uses by default, and the output monitor.
 //!
 //! Themes are global (they style whole content, never one slide or one song). A songbook or the Bible can have its own
 //! default theme; everything else uses the global default. Saved as one JSON value in the library's `meta` table.
@@ -60,11 +60,13 @@ pub struct Settings {
     pub bible_theme: String,
     /// Songbook name → theme id.
     pub book_themes: BTreeMap<String, String>,
+    /// Monitor name for the projector; "" = automatic (first monitor the operator window is not on).
+    pub output_monitor: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { themes: vec![Theme::default()], default_theme: "default".into(), bible_theme: String::new(), book_themes: BTreeMap::new() }
+        Settings { themes: vec![Theme::default()], default_theme: "default".into(), bible_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new() }
     }
 }
 
