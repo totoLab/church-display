@@ -22,6 +22,8 @@ DARK=1 node tools/ui-shot.mjs "http://localhost:1420/#/remote" 390 844 /tmp/phon
 node tools/ui-shot.mjs http://localhost:1420/ 1440 900 /tmp/resize.png "drag:403,450,560"
 ```
 Set `CHROME=/path/to/chrome` (defaults to Playwright's headless shell in `~/.cache/ms-playwright`).
+`sel:<css>` clicks the first element matching a CSS selector (e.g. `"sel:.overlay .tabs button:nth-child(3)"`),
+needed when an overlay hides buttons with the same label underneath.
 Caveats: `click:` matches the first button whose text *starts with* the label (`click:3` can hit "3 Giovanni").
 Avoid clicking things that send commands (song rows, verse numbers) when someone is using the live app.
 It renders in Chromium, not WebKitGTK, so it checks layout and CSS, not the native window.

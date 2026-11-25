@@ -2,6 +2,20 @@
 
 Newest first. One line of decision, one line of why.
 
+## 2026-11-25
+
+- **A theme picked live lasts until new content goes on air**, then the song's songbook default (or the Bible's, or the global
+  default) applies again. Moving through slides or rolling into the next chapter keeps it. Why: defaults "apply automatically"
+  (PLAN.md), and a live pick shouldn't silently stick to every later song.
+- **Settings are per machine** (a JSON value in the library's `meta` table), not in the sync change log. Why: some settings (the output
+  monitor, coming next) are machine-specific; whether themes should sync is still open.
+- **Images (backgrounds, logos) are stored by SHA-256** in `<app data>/assets/<hash>` and served at `/api/assets/<hash>`; only
+  PNG/JPEG/WebP/GIF, checked by magic bytes. Why: matches the planned Drive layout `assets/<sha256>`; same name on every machine.
+- **Settings save as you change them** (debounced, no Save button). Why: rotating crew; nothing to forget.
+- **One `Screen.svelte` draws the projector and every preview**, sized in container units (`cqh`). Why: previews are exact
+  miniatures of the real screen, including theme, auto-fit and Logo.
+- **Fonts are system font stacks** (sans, serif, condensed), nothing downloaded. Why: offline-first.
+
 ## 2026-11-24
 
 - **Library in SQLite; the `changes` table is the source of truth** (one row per song change, HLC-stamped; `songs` + FTS5 are a

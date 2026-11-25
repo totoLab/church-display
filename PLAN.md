@@ -117,9 +117,9 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter). Song editor and history UI still to do.
 - VideoPsalm song + Bible import.
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
-- Projector output: Blank ✔, Logo ✔ (text placeholder until the logo image setting).
-- Global themes (font, size, colours, solid/image background with blur and other light effects, logo image), with a default theme per songbook and for the Bible, plus a global default.
-- Settings: choose the output monitor (list monitors by name, remember the choice; until then the output goes to the first monitor the operator window isn't on), manage themes and set the default theme of each songbook and of the Bible. Further settings to be defined.
+- Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).
+- Global themes ✔ (font, size, colours, shadow, solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.
+- Settings: themes and their defaults ✔. Still to do: choose the output monitor (list monitors by name, remember the choice; until then the output goes to the first monitor the operator window isn't on). Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
 - Google Drive sync + history/restore.
 - IT/EN UI.
@@ -145,7 +145,8 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
 
 ## Open decisions
-- **What else goes in Settings** beyond the output monitor and the theme (e.g. language, Drive account, logo, remote address).
+- **What else goes in Settings** beyond the output monitor and themes (e.g. language, Drive account, remote address).
+- **Do themes sync between PCs?** Settings are per machine for now; images are already stored by hash, ready for `assets/<sha256>`.
 - **innari.it integration**: what exactly to integrate (library sync, master/follower live sync, or import), and how we get access
   (no public API documented; needs an agreement, credentials or an export format from the people who run it).
 - Meaning of VideoPsalm verse `Tag` values 2, 3, 4, 6, 7, 9.

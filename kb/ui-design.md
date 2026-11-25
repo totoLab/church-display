@@ -37,8 +37,8 @@ Bottom tabs: **In onda | Canti | Bibbia**.
 
 ## Projector (`src/Output.svelte`)
 
-Large centred white text, font steps down for long texts; Bible reference under the verse. Logo is a text placeholder
-("ChurchDisplay") until a logo image setting exists. Backgrounds (colour/image) are still to do.
+Drawn by `Screen.svelte` with the theme on air: background colour/image with effects, text that shrinks to fit,
+Bible reference under the verse. Logo shows the theme's logo image (the app name as text if none).
 
 ## Changes after the canvas
 
@@ -47,4 +47,7 @@ Large centred white text, font steps down for long texts; Bible reference under 
 - Song numbers from the files' song `ID`; songbooks ordered by number.
 - Dark mode added (canvas is light only).
 - Columns resizable.
-- Header has no settings gear or "Uscita: schermo 2" yet (no settings screen).
+- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs: Temi, Tema per contenuto).
+  See [themes-settings.md](themes-settings.md).
+- Right column: the on-air and next previews are drawn with the real theme (`Screen.svelte`); a **Tema** picker under them
+  switches the theme live.
