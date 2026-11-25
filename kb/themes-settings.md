@@ -36,7 +36,7 @@ Code: `src-tauri/src/settings.rs` (model, validation, which theme applies), `mai
 
 The Schermo tab lists monitors as "Schermo N" with their system name (GNOME/Wayland names the laptop panel by an EDID code,
 e.g. `0x07cb`) and warns on the one the operator window is on. A saved monitor that isn't connected falls back to automatic.
-Moving between two real monitors is still to be verified (only one was connected when this was built), see
+Moving between two real monitors is verified on Windows (see [windows.md](windows.md)), not yet on Linux, see
 [linux-wayland-output.md](linux-wayland-output.md).
 
 ## Not done yet
