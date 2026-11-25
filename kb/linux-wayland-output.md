@@ -21,9 +21,10 @@ Verified with `/api/debug` (see [debugging.md](debugging.md)) on a laptop panel 
 
 ## Still open
 
-- Windows behaviour is untested (needs the church PC). PLAN.md M0.
+- Windows: startup placement and live switching verified with two monitors on a Windows 10 PC (see [windows.md](windows.md)).
 - Monitor picker in Settings (built 2026-11-25): `place_output` leaves fullscreen first, then `set_fullscreen_on_monitor`.
-  Moving between two real monitors at runtime is not yet verified (one monitor connected at the time).
+  Verified on Windows with two monitors; on Linux/Wayland, moving between two real monitors is not yet verified.
+  Hot-plugging a monitor does not move the projector.
 
 ## Useful facts
 

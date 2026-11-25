@@ -106,16 +106,16 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - Copyright: ship only public-domain Bibles (e.g. KJV, Diodati, Riveduta 1924). Users import their own licensed ones.
 
 ## Milestones
-**M0. Spike (de-risk)**
+**M0. Spike (de-risk)** ✔ done
 - [x] Parse your VideoPsalm song + Bible files (`cargo test -- --ignored` runs against `samples/`).
 - [x] Tauri app opens a fullscreen window on the second monitor: verified on Linux/Wayland (GNOME, 2 monitors) via `GET /api/debug` (debug builds only).
 - [x] Same on Windows: verified with two monitors on a Windows 10 PC (see kb/windows.md); the church PC itself not yet tried.
 - [x] Remote moves a slide (verified over LAN with a WS client).
-- [ ] Try on a real phone (blocked so far by the laptop's Wi-Fi/firewall, not by the app).
+- [x] Try on a real phone (verified 2026-11-25).
 
 **M1. MVP (first Sunday)** — in progress: UI built to the design canvas; done = ✔, still to do = rest. Songbooks list in song-number order; operator columns are resizable.
 - Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter). Song editor and history UI still to do.
-- VideoPsalm song + Bible import.
+- VideoPsalm song + Bible import: parsers ✔, first-run import from `samples/` ✔ (1,306 songs + Bible). Still to do: an import screen (pick files, add a songbook or swap the Bible on an existing library), since installed builds have no `samples/` folder.
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
 - Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).
 - Global themes ✔ (font, size, colours, shadow, solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.

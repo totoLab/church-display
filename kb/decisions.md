@@ -42,6 +42,9 @@ Newest first. One line of decision, one line of why.
 - **Slides always stack in one column** (no 2-column grid). Why: user request; reading order is clearer.
 - **Phone "In onda" shows the whole song as a scrollable list** that follows the slide on air; controls pinned at the bottom.
   Why: the person at the phone must read every verse as they go.
+- **Which view loads (2026-11-25):** an explicit hash wins (`#/output`, `#/remote`, `#/operator`); without one, the Tauri
+  window is the operator and a browser on a touch screen (`pointer: coarse`) is the phone remote. Why: phones opened
+  without `#/remote` (typed address, QR scanner dropping the fragment) got the desktop operator cut to phone width.
 - **Design before build.** The UI was designed on a canvas first, then implemented. See [ui-design.md](ui-design.md).
 - **Monitor picker goes in Settings (M1)**; until then the output goes to the first monitor the operator window is not on.
 - **`/api/debug` is a dev tool**: compiled only into debug builds (`#[cfg(debug_assertions)]`), never shipped.

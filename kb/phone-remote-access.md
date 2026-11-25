@@ -1,6 +1,10 @@
 # Getting a phone to reach the laptop
 
 The remote is the same web app at `http://<PC LAN IP>:<port>/#/remote` (the operator window shows the URL and a QR code).
+A touch-screen browser gets the remote even without `#/remote` (`src/main.js`); `#/operator` forces the desktop view.
+
+Symptom "the phone shows the desktop screen cut to size": the page loaded the operator view. Before the touch
+default this happened whenever the `#/remote` fragment was missing from the address.
 
 - **Dev (`npm run tauri dev`)**: open port **1420** (Vite). Vite proxies `/api` and `/ws` to the Rust core on 7777 server-side,
   so the phone only needs 1420.

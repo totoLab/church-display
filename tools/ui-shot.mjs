@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-// Usage: node tools/ui-shot.mjs <url> <width> <height> <out.png> [click:Label | sel:css-selector | type:text | drag:x1,y,x2 ...]  (DARK=1 for dark mode)
+// Usage: node tools/ui-shot.mjs <url> <width> <height> <out.png> [click:Label | sel:css-selector | type:text | drag:x1,y,x2 ...]  (DARK=1 for dark mode, TOUCH=1 for a touch screen)
 const [,, url, w, h, out, ...steps] = process.argv;
 const B = process.env.CHROME || `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell`;
 const port = 9300 + Math.floor(Math.random() * 500);
@@ -14,6 +14,7 @@ let id = 0; const pending = new Map();
 ws.onmessage = (e) => { const m = JSON.parse(e.data); pending.get(m.id)?.(m); };
 const call = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 await call('Emulation.setDeviceMetricsOverride', { width: +w, height: +h, deviceScaleFactor: 1, mobile: +w < 600 });
+if (process.env.TOUCH) await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 if (process.env.DARK) await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
 await call('Page.navigate', { url });
 await sleep(1500);

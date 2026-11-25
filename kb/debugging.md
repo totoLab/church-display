@@ -21,6 +21,7 @@ node tools/ui-shot.mjs http://localhost:1420/ 1440 900 /tmp/op.png "click:Bibbia
 DARK=1 node tools/ui-shot.mjs "http://localhost:1420/#/remote" 390 844 /tmp/phone.png
 node tools/ui-shot.mjs http://localhost:1420/ 1440 900 /tmp/resize.png "drag:403,450,560"
 ```
+`TOUCH=1` emulates a touch screen (`pointer: coarse`), needed to check which view a phone gets without a hash.
 Set `CHROME=/path/to/chrome` (defaults to Playwright's headless shell in `~/.cache/ms-playwright`).
 `sel:<css>` clicks the first element matching a CSS selector (e.g. `"sel:.overlay .tabs button:nth-child(3)"`),
 needed when an overlay hides buttons with the same label underneath.
