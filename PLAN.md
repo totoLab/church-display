@@ -30,14 +30,20 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
 - **Frontend:** Svelte + Vite, one codebase with routes `/operator`, `/output`, `/stage`, `/remote`.
   The phone remote is the same app served over HTTP — no second UI stack.
 - **Output windows:** one Tauri webview per output, fullscreen on a chosen monitor.
-  Text auto-fits with CSS; backgrounds are solid colour or image.
+  Text auto-fits with CSS; the look comes from the active global theme (see Data model).
 - **Remote:** operator window shows a QR code with `http://<lan-ip>:<port>/remote`.
   No PIN, per your choice. Anyone on the church wifi can open it; a PIN toggle can come later.
 
 ## Data model
 - **Song:** id, title, author, copyright, sections `[{label: "V1"|"C"|…, lines}]`, order, tags.
 - **Bible:** translation → books → chapters → verses. Imported as files, read-only, not edited.
-- **Settings/themes:** font, size, colours, background (colour/image), logo image.
+- **Themes (global):** font, size, colours, background (solid colour or image), image effects, logo image.
+  Themes are global: a theme styles whole content, never a single slide or a single song.
+  Each songbook and the Bible can have a default theme; showing a song from that songbook (or a verse) applies it automatically.
+  Content without its own default uses the global default theme. The operator can still switch theme live; that changes what is on air
+  but not the defaults.
+  Image effects are light CSS-filter ones: blur, darken/brighten, colour tint (exact set to settle when built).
+- **Settings:** output monitor, themes and their defaults (global, per songbook, Bible), and more still to define (see Open decisions).
 
 ## Sync (Google Drive, over the internet)
 Each machine **appends** changes to its **own** log file in a Drive app folder:
@@ -68,7 +74,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 ## Bible input
 - Fast typing, Italian + English book names/abbreviations: `gv 3 16`, `gv 3:16-18`, `john 3 16`.
 - Bible.com-style pickers: Book → Chapter grid → Verse grid.
-- One verse per slide; very long verses split automatically. Next/previous verse continues
+- One verse per slide, never split: a long verse shrinks to fit. Next/previous verse continues
   past the selected range (preachers go off-script).
 
 ## Operator UI (one screen)
@@ -110,9 +116,10 @@ Its public pages document **no API, SDK or import/export format**, so the design
 **M1. MVP (first Sunday)** — in progress: UI built to the design canvas; done = ✔, still to do = rest. Songbooks list in song-number order; operator columns are resizable.
 - Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter). Song editor and history UI still to do.
 - VideoPsalm song + Bible import.
-- Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book). Long-verse splitting still to do.
-- Projector output: Blank ✔, Logo ✔ (text placeholder until the logo image setting); solid/image backgrounds still to do.
-- Settings: choose the output monitor (list monitors by name, remember the choice). Until then the output goes to the first monitor the operator window isn't on.
+- Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
+- Projector output: Blank ✔, Logo ✔ (text placeholder until the logo image setting).
+- Global themes (font, size, colours, solid/image background with blur and other light effects, logo image), with a default theme per songbook and for the Bible, plus a global default.
+- Settings: choose the output monitor (list monitors by name, remember the choice; until then the output goes to the first monitor the operator window isn't on), manage themes and set the default theme of each songbook and of the Bible. Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
 - Google Drive sync + history/restore.
 - IT/EN UI.
@@ -138,6 +145,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
 
 ## Open decisions
+- **What else goes in Settings** beyond the output monitor and the theme (e.g. language, Drive account, logo, remote address).
 - **innari.it integration**: what exactly to integrate (library sync, master/follower live sync, or import), and how we get access
   (no public API documented; needs an agreement, credentials or an export format from the people who run it).
 - Meaning of VideoPsalm verse `Tag` values 2, 3, 4, 6, 7, 9.
