@@ -326,9 +326,27 @@ async fn debug(State(core): State<Shared>) -> Json<serde_json::Value> {
     Json(serde_json::json!({ "primary": primary, "monitors": monitors, "windows": windows }))
 }
 
+#[derive(Serialize)]
+struct MonitorInfo {
+    name: String,
+    width: u32,
+    height: u32,
+    /// The operator window is on this monitor: projecting here would cover it.
+    operator: bool,
+}
+
+/// Settings plus the monitors connected right now (for the output picker).
 async fn get_settings(State(core): State<Shared>) -> Json<serde_json::Value> {
+    let mine = operator_monitor(&core.app).map(|m| *m.position());
+    let monitors: Vec<MonitorInfo> = core
+        .app
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| MonitorInfo { name: m.name().cloned().unwrap_or_default(), width: m.size().width, height: m.size().height, operator: Some(*m.position()) == mine })
+        .collect();
     let settings = core.settings.lock().unwrap().clone();
-    Json(serde_json::json!({ "settings": settings }))
+    Json(serde_json::json!({ "settings": settings, "monitors": monitors }))
 }
 
 /// Replace all settings (the Settings screen sends the whole object). What is on air follows at once.
@@ -340,9 +358,14 @@ async fn save_settings(State(core): State<Shared>, Json(s): Json<Settings>) -> R
     if let Err(e) = core.db.lock().unwrap().save_settings(&s) {
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": e.to_string() }))).into_response();
     }
-    *core.settings.lock().unwrap() = s.clone();
+    let moved = std::mem::replace(&mut *core.settings.lock().unwrap(), s.clone()).output_monitor != s.output_monitor;
     core.retheme(&mut core.live.lock().unwrap());
     core.broadcast();
+    if moved {
+        if let Err(e) = place_output(&core.app, &s.output_monitor) {
+            eprintln!("could not move the output window: {e}");
+        }
+    }
     Json(s).into_response()
 }
 
@@ -452,28 +475,44 @@ fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn st
     Ok((db, bible))
 }
 
-/// Projector window: fullscreen on a monitor other than the operator's, else a small preview window.
-fn open_output(app: &tauri::App) -> tauri::Result<()> {
-    // Wayland/GNOME reports no primary monitor, so compare against the monitor the operator window is on
-    // (falling back to the one at the origin).
-    let mine = app
-        .get_webview_window("main")
-        .and_then(|w| w.current_monitor().ok().flatten())
-        .map(|m| *m.position())
-        .unwrap_or_default();
-    let second = app.available_monitors()?.into_iter().find(|m| *m.position() != mine);
-    let b = WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into()))
-        .title("ChurchDisplay — Output");
-    match second {
+/// Position of the monitor the operator window is on (falling back to the one at the origin).
+/// Wayland/GNOME reports no primary monitor, so this is how we tell "the operator's screen" apart.
+fn operator_monitor(app: &tauri::AppHandle) -> Option<tauri::Monitor> {
+    app.get_webview_window("main").and_then(|w| w.current_monitor().ok().flatten())
+}
+
+/// Put the projector window on `wanted` (a monitor name; "" or not connected = automatic: the first monitor the
+/// operator window isn't on). With no such monitor it becomes a small preview window.
+fn place_output(app: &tauri::AppHandle, wanted: &str) -> tauri::Result<()> {
+    let monitors = app.available_monitors()?;
+    let mine = operator_monitor(app).map(|m| *m.position()).unwrap_or_default();
+    let target = monitors
+        .iter()
+        .find(|m| !wanted.is_empty() && m.name().is_some_and(|n| n == wanted))
+        .or_else(|| monitors.iter().find(|m| *m.position() != mine));
+    let w = match app.get_webview_window("output") {
+        Some(w) => w,
+        None => WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into()))
+            .title("ChurchDisplay — Output")
+            .inner_size(960.0, 540.0)
+            .build()?,
+    };
+    match target {
         Some(m) => {
             // Wayland ignores app-set positions, so ask the compositor for fullscreen on that monitor.
-            let w = b.decorations(false).build()?;
+            // Leave fullscreen first: GNOME keeps a fullscreen window where it is otherwise.
+            if w.is_fullscreen()? {
+                w.set_fullscreen(false)?;
+            }
+            w.set_decorations(false)?;
             w.set_fullscreen_on_monitor(m.position().cast::<f64>())?;
         }
         None => {
-            b.inner_size(960.0, 540.0).build()?;
+            w.set_fullscreen(false)?;
+            w.set_decorations(true)?;
+            w.set_size(tauri::LogicalSize::new(960.0, 540.0))?;
         }
-    };
+    }
     Ok(())
 }
 
@@ -485,6 +524,7 @@ fn main() {
             let (db, bible) = open_library(app)?;
             eprintln!("library ready in {:?}", t.elapsed());
             let settings = db.settings()?;
+            let output_monitor = settings.output_monitor.clone();
             let assets = app.path().app_data_dir()?.join("assets");
             std::fs::create_dir_all(&assets)?;
             let core = Arc::new(Core {
@@ -507,7 +547,7 @@ fn main() {
                 let l = tokio::net::TcpListener::bind(("0.0.0.0", PORT)).await.expect("port 7777 is busy");
                 axum::serve(l, router).await.unwrap();
             });
-            open_output(app)?;
+            place_output(app.handle(), &output_monitor)?;
             Ok(())
         })
         .on_window_event(|w, e| {

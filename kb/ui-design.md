@@ -47,7 +47,7 @@ Bible reference under the verse. Logo shows the theme's logo image (the app name
 - Song numbers from the files' song `ID`; songbooks ordered by number.
 - Dark mode added (canvas is light only).
 - Columns resizable.
-- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs: Temi, Tema per contenuto).
+- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs: Temi, Tema per contenuto, Schermo).
   See [themes-settings.md](themes-settings.md).
 - Right column: the on-air and next previews are drawn with the real theme (`Screen.svelte`); a **Tema** picker under them
   switches the theme live.

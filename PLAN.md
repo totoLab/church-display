@@ -119,7 +119,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
 - Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).
 - Global themes ✔ (font, size, colours, shadow, solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.
-- Settings: themes and their defaults ✔. Still to do: choose the output monitor (list monitors by name, remember the choice; until then the output goes to the first monitor the operator window isn't on). Further settings to be defined.
+- Settings ✔: output monitor (listed by name, remembered; automatic = first monitor the operator window isn't on; moving between two real monitors still to verify), themes and their defaults. Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
 - Google Drive sync + history/restore.
 - IT/EN UI.

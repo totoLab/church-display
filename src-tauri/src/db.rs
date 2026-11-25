@@ -425,10 +425,10 @@ mod tests {
         assert_eq!(db.song_count().unwrap(), 1);
         assert_eq!(db.settings().unwrap(), Settings::default());
         let mut s = Settings::default();
-        s.themes[0].name = "Chiesa".into();
+        s.output_monitor = "HDMI-1".into();
         db.save_settings(&s).unwrap();
         drop(db);
-        assert_eq!(Db::open(&path).unwrap().settings().unwrap().themes[0].name, "Chiesa");
+        assert_eq!(Db::open(&path).unwrap().settings().unwrap().output_monitor, "HDMI-1");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
