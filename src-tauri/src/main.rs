@@ -2,20 +2,23 @@
 mod bible;
 mod db;
 mod import;
+mod settings;
 
 use axum::{
+    body::Bytes,
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        Query, State,
+        DefaultBodyLimit, Path, Query, State,
     },
     http::{header, StatusCode, Uri},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use bible::BibleIndex;
 use db::Db;
 use serde::{Deserialize, Serialize};
+use settings::{Settings, Theme};
 use std::sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::sync::broadcast;
@@ -48,6 +51,14 @@ struct Live {
     /// Bible only: the chapter on screen, so Next/Prev can roll into the next/previous one.
     #[serde(skip)]
     chapter: Option<(u8, u16)>,
+    /// The theme on air: the operator's live choice, else the content's default (see `Settings::theme_for`).
+    theme: Theme,
+    /// Songbook of the song on air (picks its default theme).
+    #[serde(skip)]
+    book: String,
+    /// Theme picked live by the operator; cleared when new content goes on air.
+    #[serde(skip)]
+    chosen: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -60,12 +71,17 @@ enum Cmd {
     Logo,
     ShowSong { id: String },
     ShowVerse { book: u8, chapter: u16, verse: u16 },
+    /// Switch the theme on air (`None` = back to the content's default). Defaults are not changed.
+    SetTheme { id: Option<String> },
 }
 
 struct Core {
     db: Mutex<Db>,
     bible: Option<BibleIndex>,
     live: Mutex<Live>,
+    /// Lock order: `live` before `settings`, never the other way round.
+    settings: Mutex<Settings>,
+    assets: std::path::PathBuf,
     phones: AtomicUsize,
     tx: broadcast::Sender<String>,
     app: tauri::AppHandle,
@@ -75,6 +91,14 @@ type Shared = Arc<Core>;
 impl Core {
     fn state_json(&self) -> String {
         serde_json::to_string(&*self.live.lock().unwrap()).unwrap()
+    }
+
+    fn retheme(&self, l: &mut Live) {
+        l.theme = self.settings.lock().unwrap().theme_for(&l.kind, &l.book, l.chosen.as_deref());
+    }
+
+    fn broadcast(&self) {
+        let _ = self.tx.send(self.state_json());
     }
 
     /// Put a Bible chapter on the live state, pointing at `index`.
@@ -136,8 +160,11 @@ impl Core {
                         l.slides = s.sections.iter().map(|x| Slide { label: x.label.clone(), text: x.text.clone(), reference: String::new() }).collect();
                         l.index = 0;
                         l.chapter = None;
+                        l.book = s.book;
+                        l.chosen = None;
                         l.blank = false;
                         l.logo = false;
+                        self.retheme(&mut l);
                     }
                     None => return,
                 },
@@ -146,12 +173,19 @@ impl Core {
                     if !self.load_chapter(&mut l, book, chapter, Some(at)) {
                         return;
                     }
+                    l.book.clear();
+                    l.chosen = None;
                     l.blank = false;
                     l.logo = false;
+                    self.retheme(&mut l);
+                }
+                Cmd::SetTheme { id } => {
+                    l.chosen = id;
+                    self.retheme(&mut l);
                 }
             }
         }
-        let _ = self.tx.send(self.state_json());
+        self.broadcast();
     }
 
     fn set_phones(&self, delta: isize) {
@@ -292,6 +326,69 @@ async fn debug(State(core): State<Shared>) -> Json<serde_json::Value> {
     Json(serde_json::json!({ "primary": primary, "monitors": monitors, "windows": windows }))
 }
 
+async fn get_settings(State(core): State<Shared>) -> Json<serde_json::Value> {
+    let settings = core.settings.lock().unwrap().clone();
+    Json(serde_json::json!({ "settings": settings }))
+}
+
+/// Replace all settings (the Settings screen sends the whole object). What is on air follows at once.
+async fn save_settings(State(core): State<Shared>, Json(s): Json<Settings>) -> Response {
+    let s = match s.validated() {
+        Ok(s) => s,
+        Err(e) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e }))).into_response(),
+    };
+    if let Err(e) = core.db.lock().unwrap().save_settings(&s) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": e.to_string() }))).into_response();
+    }
+    *core.settings.lock().unwrap() = s.clone();
+    core.retheme(&mut core.live.lock().unwrap());
+    core.broadcast();
+    Json(s).into_response()
+}
+
+const MAX_ASSET: usize = 25 * 1024 * 1024;
+
+/// Image type from its first bytes. Only these are accepted (they end up in `<img>` / CSS on every screen).
+fn image_type(b: &[u8]) -> Option<&'static str> {
+    match b {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+/// Store an image by its SHA-256 (same name on every machine, so sync can share it as `assets/<sha256>`).
+async fn upload_asset(State(core): State<Shared>, body: Bytes) -> Response {
+    use sha2::{Digest, Sha256};
+    if image_type(&body).is_none() {
+        return (StatusCode::UNSUPPORTED_MEDIA_TYPE, Json(serde_json::json!({ "error": "usa un'immagine PNG, JPEG, WebP o GIF" }))).into_response();
+    }
+    let hash: String = Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
+    let path = core.assets.join(&hash);
+    if !path.exists() {
+        let tmp = path.with_extension("part");
+        if let Err(e) = std::fs::write(&tmp, &body).and_then(|_| std::fs::rename(&tmp, &path)) {
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": e.to_string() }))).into_response();
+        }
+    }
+    Json(serde_json::json!({ "hash": hash })).into_response()
+}
+
+async fn get_asset(State(core): State<Shared>, Path(hash): Path<String>) -> Response {
+    if hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match std::fs::read(core.assets.join(&hash)) {
+        Ok(b) => {
+            let mime = image_type(&b).unwrap_or("application/octet-stream");
+            ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], b).into_response()
+        }
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 /// Serves the built UI (embedded in the binary) to phones. In `tauri dev` use Vite on :1420 instead.
 async fn asset(State(core): State<Shared>, uri: Uri) -> Response {
     let path = match uri.path() {
@@ -387,12 +484,22 @@ fn main() {
             let t = std::time::Instant::now();
             let (db, bible) = open_library(app)?;
             eprintln!("library ready in {:?}", t.elapsed());
-            let core = Arc::new(Core { db: Mutex::new(db), bible, live: Default::default(), phones: AtomicUsize::new(0), tx, app: app.handle().clone() });
+            let settings = db.settings()?;
+            let assets = app.path().app_data_dir()?.join("assets");
+            std::fs::create_dir_all(&assets)?;
+            let core = Arc::new(Core {
+                db: Mutex::new(db), bible, live: Default::default(), settings: Mutex::new(settings), assets,
+                phones: AtomicUsize::new(0), tx, app: app.handle().clone(),
+            });
+            core.retheme(&mut core.live.lock().unwrap());
             let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs))
                 .route("/api/songbooks", get(songbooks))
                 .route("/api/bible", get(bible_books))
                 .route("/api/bible/lookup", get(bible_lookup))
-                .route("/api/info", get(info));
+                .route("/api/info", get(info))
+                .route("/api/settings", get(get_settings).post(save_settings))
+                .route("/api/assets", post(upload_asset).layer(DefaultBodyLimit::max(MAX_ASSET)))
+                .route("/api/assets/{hash}", get(get_asset));
             #[cfg(debug_assertions)]
             let router = router.route("/api/debug", get(debug));
             let router = router.fallback(asset).with_state(core);

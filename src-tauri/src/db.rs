@@ -5,6 +5,7 @@
 //! are a materialized view of the latest change per song, so "last edit wins" is just `max(hlc)`.
 //! Sync will exchange `changes` rows between machines (see PLAN.md "Sync"); merging them is idempotent.
 use crate::import::{Bible, Song, Verse};
+use crate::settings::Settings;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use std::path::Path;
@@ -267,6 +268,20 @@ impl Db {
         self.conn.prepare("SELECT book, count(*) FROM songs GROUP BY book ORDER BY book")?.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?.collect()
     }
 
+    // ---- settings (this machine only; not part of the change log) ----
+
+    /// Saved settings, or the defaults on first run. Unreadable settings (e.g. from a newer version) also fall back.
+    pub fn settings(&self) -> Result<Settings> {
+        let json: Option<String> = self.conn.query_row("SELECT value FROM meta WHERE key = 'settings'", [], |r| r.get(0)).optional()?;
+        Ok(json.and_then(|j| serde_json::from_str::<Settings>(&j).ok()).and_then(|s| s.validated().ok()).unwrap_or_default())
+    }
+
+    pub fn save_settings(&self, s: &Settings) -> Result<()> {
+        let json = serde_json::to_string(s).map_err(json_err)?;
+        self.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('settings', ?1)", [json])?;
+        Ok(())
+    }
+
     // ---- Bibles (imported files, read-only; not part of the change log) ----
 
     /// Import (or replace) a translation and make it the active one.
@@ -408,6 +423,12 @@ mod tests {
         let db = Db::open(&path).unwrap();
         assert_eq!(db.machine(), machine);
         assert_eq!(db.song_count().unwrap(), 1);
+        assert_eq!(db.settings().unwrap(), Settings::default());
+        let mut s = Settings::default();
+        s.themes[0].name = "Chiesa".into();
+        db.save_settings(&s).unwrap();
+        drop(db);
+        assert_eq!(Db::open(&path).unwrap().settings().unwrap().themes[0].name, "Chiesa");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
