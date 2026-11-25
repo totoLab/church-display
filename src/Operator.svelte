@@ -4,8 +4,16 @@
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
+  import Screen from './Screen.svelte';
+  import Settings from './Settings.svelte';
 
   let tab = $state('songs'); // songs | bible
+  let settingsOpen = $state(false);
+
+  // Themes for the live picker; reloaded when Settings closes.
+  let themes = $state([]);
+  const loadThemes = () => api('/api/settings').then((r) => (themes = r.settings?.themes ?? []));
+  loadThemes();
 
   // Column widths, draggable and remembered. The left column has its own width per tab (the Bible pickers need more room).
   const defaults = { songs: 400, bible: 520, right: 380 };
@@ -64,7 +72,7 @@
       document.querySelector('[data-search]')?.focus();
       return e.preventDefault();
     }
-    if (e.target.tagName === 'INPUT') return;
+    if (settingsOpen || ['INPUT', 'SELECT'].includes(e.target.tagName)) return;
     if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(e.key)) send({ cmd: 'next' });
     else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) send({ cmd: 'prev' });
     else if (e.key === 'b') send({ cmd: 'blank' });
@@ -73,9 +81,8 @@
     e.preventDefault();
   }
 
-  const text = (i) => live.slides[i]?.text ?? '';
-  let shown = $derived(live.blank ? '' : live.logo ? 'ChurchDisplay' : text(live.index));
-  let next = $derived(text(live.index + 1));
+  let slide = $derived(live.slides[live.index]);
+  let after = $derived(live.slides[live.index + 1]);
 </script>
 
 <svelte:window onkeydown={onkey} />
@@ -88,6 +95,10 @@
       <button class:primary={tab === 'bible'} onclick={() => (tab = 'bible')}>Bibbia</button>
     </div>
     <span class="grow"></span>
+    <button class="gear" onclick={() => (settingsOpen = true)} aria-label="Impostazioni">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
+      Impostazioni
+    </button>
     <span class="status"><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'} connessi` : 'core non raggiungibile'}</span>
   </header>
 
@@ -115,9 +126,17 @@
 
     <section class="right">
       <div class="cap air">IN ONDA</div>
-      <div class="preview" class:on={!live.blank}>{shown}</div>
+      <div class="preview" class:on={!live.blank}>
+        <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} />
+      </div>
       <div class="cap">Successiva</div>
-      <div class="preview next">{next}</div>
+      <div class="preview next"><Screen theme={live.theme} text={after?.text ?? ''} reference={after?.reference ?? ''} /></div>
+      <label class="theme">
+        <span class="cap">Tema</span>
+        <select value={live.theme?.id ?? ''} onchange={(e) => send({ cmd: 'set_theme', id: e.currentTarget.value })}>
+          {#each themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+        </select>
+      </label>
       <div class="btns">
         <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}>Schermo nero<small>B</small></button>
         <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}>Logo<small>L</small></button>
@@ -134,6 +153,8 @@
     </section>
   </div>
 </div>
+
+{#if settingsOpen}<Settings onclose={() => ((settingsOpen = false), loadThemes())} />{/if}
 
 <style>
   .app { height: 100vh; display: flex; flex-direction: column; }
@@ -160,9 +181,12 @@
   .empty { margin: auto; color: var(--muted); font-size: 1.1rem; }
   .cap { font-size: 0.8rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
   .cap.air { color: var(--live-ink); }
-  .preview { aspect-ratio: 16 / 9; flex: none; background: #000; color: #fff; border-radius: 10px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; font-size: 0.85rem; font-weight: 600; line-height: 1.35; white-space: pre-line; overflow: hidden; }
+  .preview { aspect-ratio: 16 / 9; flex: none; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
   .preview.on { outline: 3px solid var(--live); }
-  .preview.next { width: 60%; background: #1f2329; color: #e5e7eb; font-size: 0.6rem; font-weight: 500; }
+  .preview.next { width: 60%; }
+  .theme { display: flex; flex-direction: column; gap: 6px; }
+  .gear { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
+  .gear svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .btns button { height: 72px; font-size: 1.1rem; font-weight: 700; border-width: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .btns small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }

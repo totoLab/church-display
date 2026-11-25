@@ -10,8 +10,20 @@ export const api = (path, params) => {
   return fetch(`${base}${path}${qs}`).then((r) => r.json());
 };
 
+/** POST JSON (or a Blob, sent as-is) to a core endpoint. Non-2xx responses resolve to `{ error }`. */
+export const post = (path, body) =>
+  fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: body instanceof Blob ? {} : { 'content-type': 'application/json' },
+    body: body instanceof Blob ? body : JSON.stringify(body),
+  }).then(async (r) => (r.ok ? r.json() : { error: (await r.json().catch(() => null))?.error ?? `errore ${r.status}` }));
+
+/** URL of an uploaded image (themes store its SHA-256). */
+export const assetUrl = (hash) => (hash ? `${base}/api/assets/${hash}` : '');
+
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, connected: false,
+  theme: null,
 });
 
 // The core counts phones by the role they announce.

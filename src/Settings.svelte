@@ -1,0 +1,237 @@
+<script>
+  import { api, post } from './live.svelte.js';
+  import Screen from './Screen.svelte';
+
+  // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows.
+  let { onclose = () => {} } = $props();
+
+  let s = $state(null); // the whole settings object, as the core keeps it
+  let books = $state([]);
+  let tab = $state('themes'); // themes | defaults
+  let cur = $state(''); // theme being edited
+  let status = $state(''); // '', 'saving', 'saved', or an error
+  let confirmDelete = $state(false);
+
+  api('/api/settings').then((r) => {
+    s = r.settings;
+    cur = s.default_theme;
+  });
+  api('/api/songbooks').then((b) => (books = b));
+
+  // Debounced save of the whole object; the core answers with the cleaned-up version.
+  let timer;
+  function save() {
+    status = 'saving';
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const r = await post('/api/settings', $state.snapshot(s));
+      if (r.error) return (status = r.error);
+      status = 'saved';
+    }, 300);
+  }
+
+  let theme = $derived(s?.themes.find((t) => t.id === cur));
+  const sample = 'Testo di prova sullo schermo\nseconda riga, per vedere il tema';
+
+  const newId = () => 't' + Date.now().toString(36);
+  function addTheme(from) {
+    const t = { ...(from ?? s.themes.find((x) => x.id === s.default_theme)), id: newId(), name: from ? `${from.name} (copia)` : 'Nuovo tema' };
+    if (!from) Object.assign(t, { bg_image: '', blur: 0, brightness: 100, tint_strength: 0 });
+    s.themes.push(t);
+    cur = t.id;
+    save();
+  }
+  function removeTheme() {
+    s.themes = s.themes.filter((t) => t.id !== cur);
+    cur = s.themes[0].id;
+    confirmDelete = false;
+    save();
+  }
+
+  let uploadError = $state('');
+  async function upload(e, field) {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+    uploadError = '';
+    const r = await post('/api/assets', file);
+    if (r.error) return (uploadError = r.error);
+    theme[field] = r.hash;
+    save();
+  }
+
+  const usage = (id) =>
+    [id === s.default_theme && 'predefinito', id === s.bible_theme && 'Bibbia', ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
+      .filter(Boolean)
+      .join(', ');
+
+  function setBook(name, id) {
+    if (id) s.book_themes[name] = id;
+    else delete s.book_themes[name];
+    save();
+  }
+</script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
+
+<div class="overlay" role="dialog" aria-modal="true" aria-label="Impostazioni">
+  <header>
+    <b>Impostazioni</b>
+    <div class="tabs">
+      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}>Temi</button>
+      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}>Tema per contenuto</button>
+    </div>
+    <span class="grow"></span>
+    <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
+      {status === 'saving' ? 'Salvataggio…' : status === 'saved' ? 'Salvato' : status}
+    </span>
+    <button class="primary close" onclick={onclose}>Chiudi</button>
+  </header>
+
+  {#if !s}
+    <p class="empty">Caricamento…</p>
+  {:else if tab === 'themes'}
+    <div class="themes">
+      <aside>
+        {#each s.themes as t (t.id)}
+          <button class="item" class:cur={t.id === cur} onclick={() => ((cur = t.id), (confirmDelete = false))}>
+            <span class="mini"><Screen theme={t} /></span>
+            <span class="meta"><b>{t.name}</b><small>{usage(t.id)}</small></span>
+          </button>
+        {/each}
+        <button onclick={() => addTheme()}>+ Nuovo tema</button>
+      </aside>
+
+      {#if theme}
+        <div class="editor">
+          <div class="previews">
+            <div class="preview"><Screen {theme} text={sample} /></div>
+            <div class="preview small"><Screen {theme} logo /></div>
+          </div>
+
+          <div class="form">
+            <label class="wide">Nome<input bind:value={theme.name} oninput={save} /></label>
+
+            <fieldset>
+              <legend>Testo</legend>
+              <label>Carattere
+                <select bind:value={theme.font} onchange={save}>
+                  <option value="sans">Senza grazie</option>
+                  <option value="serif">Con grazie</option>
+                  <option value="condensed">Stretto</option>
+                </select>
+              </label>
+              <label>Grandezza {theme.size}%<input type="range" min="50" max="200" step="5" bind:value={theme.size} oninput={save} /></label>
+              <label class="row">Colore<input type="color" bind:value={theme.color} oninput={save} /></label>
+              <label class="row"><input type="checkbox" bind:checked={theme.shadow} onchange={save} />Ombra dietro il testo</label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Sfondo</legend>
+              <label class="row">Colore<input type="color" bind:value={theme.bg_color} oninput={save} /></label>
+              <div class="row">
+                <label class="file">{theme.bg_image ? 'Cambia immagine' : 'Scegli immagine'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'bg_image')} /></label>
+                {#if theme.bg_image}<button onclick={() => ((theme.bg_image = ''), save())}>Togli immagine</button>{/if}
+              </div>
+              {#if theme.bg_image}
+                <label>Sfocatura {theme.blur}<input type="range" min="0" max="40" bind:value={theme.blur} oninput={save} /></label>
+                <label>Luminosità {theme.brightness}%<input type="range" min="20" max="200" step="5" bind:value={theme.brightness} oninput={save} /></label>
+              {/if}
+              <label class="row">Velatura<input type="color" bind:value={theme.tint} oninput={save} /></label>
+              <label>Intensità velatura {theme.tint_strength}%<input type="range" min="0" max="100" step="5" bind:value={theme.tint_strength} oninput={save} /></label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Logo (pulsante Logo)</legend>
+              <div class="row">
+                <label class="file">{theme.logo ? 'Cambia logo' : 'Scegli logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'logo')} /></label>
+                {#if theme.logo}<button onclick={() => ((theme.logo = ''), save())}>Togli logo</button>{/if}
+              </div>
+            </fieldset>
+            {#if uploadError}<p class="error">{uploadError}</p>{/if}
+
+            <div class="row wide">
+              <button onclick={() => addTheme(theme)}>Duplica</button>
+              {#if s.themes.length > 1}
+                {#if confirmDelete}
+                  <span>Eliminare «{theme.name}»?</span>
+                  <button class="on" onclick={removeTheme}>Sì, elimina</button>
+                  <button onclick={() => (confirmDelete = false)}>No</button>
+                {:else}
+                  <button onclick={() => (confirmDelete = true)}>Elimina</button>
+                {/if}
+              {/if}
+            </div>
+          </div>
+        </div>
+      {/if}
+    </div>
+  {:else}
+    <div class="page">
+      <p class="hint">Quando un canto o un versetto va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.</p>
+      <div class="grid">
+        <span>Tutto il resto (predefinito)</span>
+        <select bind:value={s.default_theme} onchange={save}>
+          {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+        </select>
+        <span>Bibbia</span>
+        <select bind:value={s.bible_theme} onchange={save}>
+          <option value="">Come il predefinito</option>
+          {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+        </select>
+        {#each books as b (b.name)}
+          <span>{b.name}</span>
+          <select value={s.book_themes[b.name] ?? ''} onchange={(e) => setBook(b.name, e.currentTarget.value)}>
+            <option value="">Come il predefinito</option>
+            {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+          </select>
+        {/each}
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .overlay { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; }
+  header { height: 64px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header b { font-size: 1.1rem; }
+  .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
+  .tabs button { height: 40px; padding: 0 18px; border: 0; background: transparent; font-weight: 600; }
+  .tabs button.primary { background: var(--accent); color: #fff; }
+  .grow { flex: 1; }
+  .status { color: var(--muted); font-size: 0.9rem; }
+  .status.err, .error { color: var(--live-ink); font-weight: 600; }
+  .close { height: 44px; padding: 0 20px; font-weight: 700; }
+  .empty { margin: auto; color: var(--muted); }
+  button { min-height: 40px; padding: 0 14px; }
+
+  .themes { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); }
+  aside { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); border-right: 1px solid var(--border); }
+  .item { display: flex; gap: 12px; align-items: center; padding: 8px; text-align: left; }
+  .item.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 7px; }
+  .mini { width: 72px; aspect-ratio: 16 / 9; flex: none; border-radius: 6px; overflow: hidden; outline: 1px solid var(--border); }
+  .meta { display: flex; flex-direction: column; min-width: 0; }
+  .meta small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .editor { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  /* Not a grid: Screen uses size containment, and a grid row sized from its content collapses to 0 under it. */
+  .previews { display: flex; gap: 20px; align-items: flex-start; flex: none; }
+  .preview { flex: 2 1 0; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
+  .preview.small { flex: 1 1 0; }
+  .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
+  .wide { grid-column: 1 / -1; }
+  fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 12px; background: var(--panel); }
+  legend { font-weight: 700; padding: 0 6px; }
+  label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
+  .row { display: flex; flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
+  input[type='range'] { height: 28px; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
+  input[type='color'] { width: 56px; height: 40px; padding: 2px; }
+  input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent); }
+  .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; }
+  .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .page { overflow-y: auto; padding: 24px; max-width: 760px; }
+  .hint { color: var(--muted); margin-top: 0; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px 16px; align-items: center; }
+</style>
