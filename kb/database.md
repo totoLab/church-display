@@ -29,8 +29,8 @@ Last edit wins = `max(hlc)` per song. Merging is idempotent (`INSERT OR IGNORE` 
   sections, fills missing labels (`S1`…) and rejects a missing title/songbook or no text (Italian error, shown in the editor).
 - `POST /api/songs/{id}/delete`, `POST /api/songs/{id}/restore {hlc}`, `GET /api/songs/deleted` (latest change is a deletion;
   listed as the version just before it).
-- Every change bumps `library` in the live state, so all clients reload their song lists; if the song is on air its slides
-  are rebuilt in place (index clamped). A deleted song stays on air until something else is shown.
+- Every change bumps `library` in the live state, so all clients reload their song lists. What is on air never changes on save:
+  the operator clicks **Metti in onda** in the editor (`show_song` with `keep: true` stays on the same slide, clamped).
 - Lock order: `live` before `db`. `Core::song_changed` must be called with the `db` lock released.
 
 ## First run

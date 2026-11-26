@@ -51,7 +51,8 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
   Numero: a new song gets the **next free number** (max + 1) of its songbook until the user types one; a number already
   used in that songbook shows "è già di «…»" with **Usa N**. One card per slide (label, ↑ ↓, Copia, Togli), **+ Strofa** / **+ Ritornello**.
 - **Copia in un'altra raccolta** (needs no unsaved changes): saves a copy with the next free number there and opens the copy.
-- **Explicit Salva (Ctrl S)**: each save is a history entry. **Metti in onda** once saved. Elimina canto with inline confirm.
+- **Explicit Salva (Ctrl S)**: each save is a history entry. **Metti in onda** once saved: saving never touches the screen; this button puts the saved version on air
+  (same slide if that song is already on air). Elimina canto with inline confirm.
 - **Cronologia:** every version (date, title or "Eliminato", this PC / other PC); **Ripristina questa versione** appends it as
   a new version. Stacks vertically when the middle column is under 560 px (container query).
 - The phone never shows edit controls.

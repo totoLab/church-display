@@ -82,7 +82,12 @@ enum Cmd {
     Goto { index: usize },
     Blank,
     Logo,
-    ShowSong { id: String },
+    /// `keep`: if this song is already on air, stay on the same slide (the editor's "Metti in onda" after a save).
+    ShowSong {
+        id: String,
+        #[serde(default)]
+        keep: bool,
+    },
     ShowVerse { book: u8, chapter: u16, verse: u16 },
     /// Switch the theme on air (`None` = back to the content's default). Defaults are not changed.
     SetTheme { id: Option<String> },
@@ -144,22 +149,10 @@ impl Core {
         l.song_id = s.id;
     }
 
-    /// After a song was saved, deleted or restored: every client reloads its lists, and if that song is on air
-    /// the projector shows the new text at once (same slide, or the last one if the song got shorter).
-    /// Call with the `db` lock released (lock order: `live` before `db`).
-    fn song_changed(&self, id: &str) {
-        {
-            let mut l = self.live.lock().unwrap();
-            l.library += 1;
-            if l.kind == "song" && l.song_id == id {
-                // A deleted song stays on air as it was until something else is shown.
-                if let Some(s) = self.db.lock().unwrap().song(id).ok().flatten() {
-                    self.load_song(&mut l, s);
-                    l.index = l.index.min(l.slides.len() - 1);
-                    self.retheme(&mut l);
-                }
-            }
-        }
+    /// After a song was saved, deleted or restored: every client reloads its lists. What is on air does not change:
+    /// the operator puts the new version on screen on purpose ("Metti in onda" in the editor).
+    fn song_changed(&self) {
+        self.live.lock().unwrap().library += 1;
         self.broadcast();
     }
 
@@ -197,10 +190,11 @@ impl Core {
                     l.logo = !l.logo;
                     l.blank = false;
                 }
-                Cmd::ShowSong { id } => match self.db.lock().unwrap().song(&id).ok().flatten() {
+                Cmd::ShowSong { id, keep } => match self.db.lock().unwrap().song(&id).ok().flatten() {
                     Some(s) => {
+                        let at = if keep && l.kind == "song" && l.song_id == id { l.index } else { 0 };
                         self.load_song(&mut l, s);
-                        l.index = 0;
+                        l.index = at.min(l.slides.len().saturating_sub(1));
                         l.chosen = None;
                         l.blank = false;
                         l.logo = false;
@@ -334,7 +328,7 @@ async fn save_song(State(core): State<Shared>, Json(song): Json<import::Song>) -
             return err(StatusCode::INTERNAL_SERVER_ERROR, e);
         }
     }
-    core.song_changed(&song.id);
+    core.song_changed();
     Json(song).into_response()
 }
 
@@ -342,7 +336,7 @@ async fn delete_song(State(core): State<Shared>, Path(id): Path<String>) -> Resp
     let r = core.db.lock().unwrap().delete_song(&id);
     match r {
         Ok(_) => {
-            core.song_changed(&id);
+            core.song_changed();
             Json(serde_json::json!({ "ok": true })).into_response()
         }
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
@@ -359,7 +353,7 @@ async fn restore_song(State(core): State<Shared>, Path(id): Path<String>, Json(b
     let r = core.db.lock().unwrap().restore(&id, &b.hlc);
     match r {
         Ok(_) => {
-            core.song_changed(&id);
+            core.song_changed();
             Json(serde_json::json!({ "ok": true })).into_response()
         }
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),

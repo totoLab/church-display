@@ -287,7 +287,7 @@
     {:else}
       <span class="status" class:err={isError}>{messages[status] ?? status}</span>
       {#if song?.id && !isDirty && !deleted}
-        <button onclick={() => send({ cmd: 'show_song', id: song.id })}>Metti in onda</button>
+        <button onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}>Metti in onda</button>
       {/if}
       <button onclick={close}>Chiudi</button>
       {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}>Salva<small>Ctrl S</small></button>{/if}
