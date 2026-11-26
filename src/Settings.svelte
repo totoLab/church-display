@@ -1,4 +1,5 @@
 <script>
+  import Icon from './Icon.svelte';
   import { api, post } from './live.svelte.js';
   import Screen from './Screen.svelte';
 
@@ -78,21 +79,21 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
+<svelte:window onkeydown={(e) => (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key === ',')) && (e.preventDefault(), onclose())} />
 
 <div class="overlay" role="dialog" aria-modal="true" aria-label="Impostazioni">
   <header>
     <b>Impostazioni</b>
     <div class="tabs">
-      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}>Temi</button>
-      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}>Tema per contenuto</button>
-      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}>Schermo</button>
+      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="palette" />Temi</button>
+      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />Tema per contenuto</button>
+      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />Schermo</button>
     </div>
     <span class="grow"></span>
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
       {status === 'saving' ? 'Salvataggio…' : status === 'saved' ? 'Salvato' : status}
     </span>
-    <button class="primary close" onclick={onclose}>Chiudi</button>
+    <button class="primary close" onclick={onclose}><Icon name="x" />Chiudi</button>
   </header>
 
   {#if !s}
@@ -106,7 +107,7 @@
             <span class="meta"><b>{t.name}</b><small>{usage(t.id)}</small></span>
           </button>
         {/each}
-        <button onclick={() => addTheme()}>+ Nuovo tema</button>
+        <button onclick={() => addTheme()}><Icon name="plus" />Nuovo tema</button>
       </aside>
 
       {#if theme}
@@ -204,8 +205,8 @@
               <legend>Sfondo</legend>
               <label class="row">Colore<input type="color" bind:value={theme.bg_color} oninput={save} /></label>
               <div class="row">
-                <label class="file">{theme.bg_image ? 'Cambia immagine' : 'Scegli immagine'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'bg_image')} /></label>
-                {#if theme.bg_image}<button onclick={() => ((theme.bg_image = ''), save())}>Togli immagine</button>{/if}
+                <label class="file"><Icon name="image" />{theme.bg_image ? 'Cambia immagine' : 'Scegli immagine'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'bg_image')} /></label>
+                {#if theme.bg_image}<button onclick={() => ((theme.bg_image = ''), save())}><Icon name="x" />Togli immagine</button>{/if}
               </div>
               {#if theme.bg_image}
                 <label>Sfocatura {theme.blur}<input type="range" min="0" max="40" bind:value={theme.blur} oninput={save} /></label>
@@ -218,21 +219,21 @@
             <fieldset>
               <legend>Logo (pulsante Logo)</legend>
               <div class="row">
-                <label class="file">{theme.logo ? 'Cambia logo' : 'Scegli logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'logo')} /></label>
-                {#if theme.logo}<button onclick={() => ((theme.logo = ''), save())}>Togli logo</button>{/if}
+                <label class="file"><Icon name="image" />{theme.logo ? 'Cambia logo' : 'Scegli logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'logo')} /></label>
+                {#if theme.logo}<button onclick={() => ((theme.logo = ''), save())}><Icon name="x" />Togli logo</button>{/if}
               </div>
             </fieldset>
             {#if uploadError}<p class="error">{uploadError}</p>{/if}
 
             <div class="row wide">
-              <button onclick={() => addTheme(theme)}>Duplica</button>
+              <button onclick={() => addTheme(theme)}><Icon name="copy" />Duplica</button>
               {#if s.themes.length > 1}
                 {#if confirmDelete}
                   <span>Eliminare «{theme.name}»?</span>
-                  <button class="on" onclick={removeTheme}>Sì, elimina</button>
+                  <button class="on" onclick={removeTheme}><Icon name="trash" />Sì, elimina</button>
                   <button onclick={() => (confirmDelete = false)}>No</button>
                 {:else}
-                  <button onclick={() => (confirmDelete = true)}>Elimina</button>
+                  <button onclick={() => (confirmDelete = true)}><Icon name="trash" />Elimina</button>
                 {/if}
               {/if}
             </div>
@@ -323,7 +324,7 @@
   input[type='range'] { height: 28px; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
   input[type='color'] { width: 56px; height: 40px; padding: 2px; }
   input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; accent-color: var(--accent); }
-  .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; }
+  .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; gap: 8px; }
   .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 

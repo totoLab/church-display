@@ -28,6 +28,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 ### Workflow
 - Operator window: the three columns are resizable (drag, remembered).
 - Live-first: no service schedule. Everything is searched and shown live.
+- Buttons carry an icon next to their text label wherever it helps recognition (never icon-only except obvious arrows).
 
 ### Content
 - Songs: lyrics only (no chords), single language, no CCLI reporting. Songbooks are expandable toggles with their songs underneath (search keeps that grouping); searched by title, lyrics or song number. Songs inside a songbook are ordered by their VideoPsalm song number.

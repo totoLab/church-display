@@ -1,11 +1,12 @@
 <script>
+  import Icon from './Icon.svelte';
   import { live, send } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
 
   let tab = $state('live'); // live | songs | bible
-  const tabs = [['live', 'In onda'], ['songs', 'Canti'], ['bible', 'Bibbia']];
+  const tabs = [['live', 'In onda', 'monitor'], ['songs', 'Canti', 'music'], ['bible', 'Bibbia', 'book']];
 </script>
 
 <div class="app">
@@ -35,8 +36,8 @@
           </button>
         </div>
         <div class="pair small">
-          <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}>Schermo nero</button>
-          <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}>Logo</button>
+          <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo nero</button>
+          <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo</button>
         </div>
       </div>
     </main>
@@ -47,8 +48,8 @@
   {/if}
 
   <nav>
-    {#each tabs as [id, name]}
-      <button class:cur={tab === id} onclick={() => (tab = id)}>{name}</button>
+    {#each tabs as [id, name, icon]}
+      <button class:cur={tab === id} onclick={() => (tab = id)}><Icon name={icon} />{name}</button>
     {/each}
   </nav>
 </div>
@@ -69,9 +70,10 @@
   .controls { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; background: var(--panel); border-top: 1px solid var(--border); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .pair button { height: 72px; border-radius: 16px; font-weight: 600; font-size: 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-  .pair.small button { height: 52px; border-radius: 14px; font-size: 1.05rem; font-weight: 700; border-width: 2px; }
+  .pair.small button { flex-direction: row; gap: 8px; height: 52px; border-radius: 14px; font-size: 1.05rem; font-weight: 700; border-width: 2px; }
   svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   nav { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 64px; background: var(--panel); border-top: 1px solid var(--border); }
-  nav button { border: 0; border-radius: 0; border-top: 3px solid transparent; background: transparent; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
+  nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 0; border-top: 3px solid transparent; background: transparent; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
+  nav button :global(.icon) { width: 1.4em; height: 1.4em; }
   nav button.cur { border-top-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
 </style>

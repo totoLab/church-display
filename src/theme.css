@@ -74,3 +74,5 @@ input::placeholder { color: var(--muted); }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 [data-search].flash { animation: search-flash 0.9s ease-out; }
+/* A button with an icon lays it out next to its label (components may override, e.g. icon above the label). */
+button:has(> .icon) { display: inline-flex; align-items: center; justify-content: center; gap: 0.45em; }

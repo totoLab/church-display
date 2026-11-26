@@ -25,7 +25,7 @@ node tools/ui-shot.mjs http://localhost:1420/ 1440 900 /tmp/resize.png "drag:403
 Set `CHROME=/path/to/chrome` (defaults to Playwright's headless shell in `~/.cache/ms-playwright`).
 `sel:<css>` clicks the first element matching a CSS selector (e.g. `"sel:.overlay .tabs button:nth-child(3)"`),
 needed when an overlay hides buttons with the same label underneath.
-Caveats: `click:` matches the first button whose text *starts with* the label (`click:3` can hit "3 Giovanni").
+Caveats: `click:` matches the first button whose text *starts with* the label (icons add no text, so use the label alone) (`click:3` can hit "3 Giovanni").
 Avoid clicking things that send commands (song rows, verse numbers) when someone is using the live app.
 It renders in Chromium, not WebKitGTK, so it checks layout and CSS, not the native window.
 Below 600px wide it turns on phone emulation: a page without a viewport meta (a static HTML file, a design-system preview)
@@ -39,7 +39,7 @@ core headless on another port, with a temp library filled from synthetic VideoPs
 XDG_DATA_HOME=$TMP/data CHURCHDISPLAY_PORT=7788 CHURCHDISPLAY_HEADLESS=1 CHURCHDISPLAY_SONGS=$TMP/songs \
   src-tauri/target/debug/churchdisplay &
 CD_CORE=http://127.0.0.1:7788 npx vite --port 1421 &
-node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "click:+ Nuovo canto" "fill:.meta .title input=Prova"
+node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "click:Nuovo canto" "fill:.meta .title input=Prova"
 ```
 `CHURCHDISPLAY_HEADLESS` (debug builds only) opens no windows. `fill:<css>=<text>` types into any input/textarea (`\n` = new line); `pick:<css>=<value>` chooses a `<select>` option.
 Kill both afterwards: the test core is the one started with the full binary path; `tauri dev`'s is `target/debug/churchdisplay`.

@@ -20,6 +20,14 @@ Font: Inter ships with the app (`@fontsource-variable/inter`, weight axis only, 
   `prefers-color-scheme`. The projector is always white text on black.
 - Touch targets ≥ 44 px on the phone.
 
+## Icons (`src/Icon.svelte`)
+
+Inline stroke SVGs (no icon font, nothing downloaded), `aria-hidden`, always next to a text label: the crew reads words,
+the icon helps them find the button again. Icon-only only for the editor's ↑/↓ (they have `aria-label`).
+`theme.css` lays out any `button:has(> .icon)` as an inline-flex row; components can stack it (Schermo nero / Logo, phone tabs).
+Not given icons: list rows, number grids, Bible step/testament toggles, Yes/No confirmations, "usa N" links.
+To add one: a path in the `P` table (24×24 viewBox, stroke 2).
+
 ## PC operator (`src/Operator.svelte`)
 
 Header: name, **Canti | Bibbia** tabs, connection + "N telefoni connessi".
@@ -47,6 +55,7 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   projector or a presenter clicker still works): → ↓ PgDn Space next · ← ↑ PgUp previous · Home/End first/last ·
   1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo. Ignored with
   Ctrl/Alt/Cmd held (Ctrl L must not show the logo) and while typing in a field, except PgUp/PgDn in a search box.
+- **Settings:** Ctrl , opens them (not while the help sheet is open); Esc or Ctrl , again closes.
 - **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
   Ctrl ← / Ctrl → (also Ctrl 1 / 2) switch Canti / Bibbia and focus that search; not in the editor's fields (word jump).
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);

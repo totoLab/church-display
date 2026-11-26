@@ -1,4 +1,5 @@
 <script>
+  import Icon from './Icon.svelte';
   import { send, api } from './live.svelte.js';
 
   // `compact`: phone layout (one picker at a time). `onshown`: called after a verse is sent live.
@@ -92,7 +93,7 @@
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
       <input id="bible-ref" data-search placeholder="gv 3 16" bind:value={ref} onkeydown={onkey} autocomplete="off" />
     </div>
-    {#if compact}<button class="on go" disabled={!found} onclick={submit}>Mostra</button>{/if}
+    {#if compact}<button class="on go" disabled={!found} onclick={submit}><Icon name="play" />Mostra</button>{/if}
   </div>
   {#if found}
     <div class="resolved">→ {label}</div>
