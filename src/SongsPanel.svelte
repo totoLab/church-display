@@ -79,10 +79,13 @@
 </script>
 
 <div class="panel" class:big>
-  <div class="top">
-    <label for="song-q">Cerca canto (titolo, testo o numero)</label>
-    {#if onedit}<button class="new" onclick={() => onedit('', '')}>+ Nuovo canto</button>{/if}
-  </div>
+  {#if onedit}
+    <div class="top">
+      <button class="new" onclick={() => onedit('', '')}>+ Nuovo canto</button>
+      <button class="new" onclick={() => onedit('', '', true)}>+ Nuova raccolta</button>
+    </div>
+  {/if}
+  <label for="song-q">Cerca canto (titolo, testo o numero)</label>
   {#if onpick}<p class="mode">Stai modificando: un clic su un canto lo apre nell'editor.</p>{/if}
   <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} autocomplete="off" />
   <div class="books">
@@ -112,7 +115,6 @@
       <p class="empty">{results ? 'Nessun canto trovato' : 'Caricamento…'}</p>
     {/each}
     {#if onedit && !results}
-      <button class="newbook" onclick={() => onedit('', '', true)}>+ Nuova raccolta</button>
       <div class="group trash">
         <button class="head" aria-expanded={showDeleted} onclick={toggleDeleted}>
           <svg aria-hidden="true" viewBox="0 0 24 24" class:turned={showDeleted}><path d="M9 18l6-6-6-6" /></svg>
@@ -135,15 +137,14 @@
 <style>
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }
   label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .new { flex: none; white-space: nowrap; min-height: 36px; padding: 0 12px; font-weight: 600; color: var(--accent-ink); border-color: var(--accent); }
+  .top { display: flex; gap: 8px; flex-wrap: wrap; }
+  .new { flex: 1 1 auto; white-space: nowrap; min-height: 40px; padding: 0 12px; font-weight: 600; color: var(--accent-ink); border-color: var(--accent); }
   li { display: flex; align-items: center; gap: 4px; }
   .edit { flex: none; width: 36px; height: 36px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 1.1rem; opacity: 0; }
   li:hover .edit, .edit:focus-visible { opacity: 1; }
   .edit:hover { color: var(--accent-ink); background: var(--accent-soft); }
   .trash .name, .trash small { color: var(--muted); }
   .mode { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; font-size: 0.9rem; }
-  .newbook { min-height: 44px; font-weight: 600; color: var(--accent-ink); border-style: dashed; }
   .song.cur { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
   input { font-size: 1.1rem; font-weight: 500; }
   .books { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; flex: 1; }

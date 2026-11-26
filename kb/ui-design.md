@@ -38,7 +38,7 @@ Three resizable columns (drag the dividers or ←/→ on a focused divider; widt
 ## Song editor (`src/SongEditor.svelte`, PC only)
 
 Shown **in the middle column**, so the song list (left) and the live column (right) stay visible. Opened from
-**+ Nuovo canto**, **+ Nuova raccolta** (under the songbooks),
+**+ Nuovo canto** or **+ Nuova raccolta** (side by side above the search box),
 the ✎ on a song row (shows on hover/focus), **Modifica canto** above the song on air, or a row under **Canti eliminati**.
 - While it is open, clicking a song in the list **opens it in the editor** instead of sending it live (a blue note says so;
   the edited song is highlighted). Unsaved changes → "Esci senza salvare / Resta" in the editor's footer.

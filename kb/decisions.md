@@ -33,6 +33,7 @@ Newest first. One line of decision, one line of why.
 - **The song editor lives in the middle column, not a full-screen overlay**; while it is open, a click in the song list opens
   that song in the editor. Why: user feedback, they need to see the other hymns while editing.
 - **No "+" on songbook headers** (2026-11-26): new songs come from "+ Nuovo canto" only. Why: user request; keeps the list clean.
+- **"+ Nuovo canto" and "+ Nuova raccolta" sit side by side above the search box** (2026-11-26). Why: user request.
 - **A songbook is just the `book` name on its songs**: it appears once one song is saved in it, disappears when its last song
   is moved or deleted. Creating one = "+ Nuova raccolta" and saving its first song. Why: no separate entity to sync; enough for now.
 - **New songs get the next free number in their songbook (max + 1); duplicate numbers are allowed but flagged.** Why: people
