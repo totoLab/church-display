@@ -81,7 +81,10 @@
 <div class="panel" class:big>
   <label for="song-q">Cerca canto (titolo, testo o numero)</label>
   {#if onpick}<p class="mode">Stai modificando: un clic su un canto lo apre nell'editor.</p>{/if}
-  <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} autocomplete="off" />
+  <div class="search">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+    <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} autocomplete="off" />
+  </div>
   <div class="books">
     {#each groups as g (g.name)}
       <div class="group">
@@ -139,6 +142,9 @@
   .mode { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; font-size: 0.9rem; }
   .song.cur { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
   input { font-size: 1.1rem; font-weight: 500; }
+  .search { position: relative; flex: none; }
+  .search input { padding-left: 46px; }
+  .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; color: var(--muted); pointer-events: none; }
   .books { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; flex: 1; }
   .head { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; text-align: left; font-weight: 600; font-size: 1.05rem; }
   .name { flex: 1; }
