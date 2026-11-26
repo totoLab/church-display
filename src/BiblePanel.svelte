@@ -58,7 +58,10 @@
 <div class="panel" class:compact>
   <label for="bible-ref">Scrivi il riferimento</label>
   <div class="row">
-    <input id="bible-ref" data-search placeholder="gv 3 16" bind:value={ref} onkeydown={(e) => e.key === 'Enter' && submit()} autocomplete="off" />
+    <div class="search">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+      <input id="bible-ref" data-search placeholder="gv 3 16" bind:value={ref} onkeydown={(e) => e.key === 'Enter' && submit()} autocomplete="off" />
+    </div>
     {#if compact}<button class="on go" disabled={!found} onclick={submit}>Mostra</button>{/if}
   </div>
   {#if found}
@@ -124,6 +127,9 @@
   label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
   .row { display: flex; gap: 8px; }
   input { font-size: 1.25rem; font-weight: 600; height: 52px; }
+  .search { position: relative; flex: 1; min-width: 0; }
+  .search input { padding-left: 48px; }
+  .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
   .go { height: 52px; padding: 0 18px; font-weight: 700; }
   .go:disabled { opacity: 0.5; cursor: default; }
   .resolved { font-weight: 600; color: var(--accent-ink); }
