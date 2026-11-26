@@ -30,6 +30,12 @@ Newest first. One line of decision, one line of why.
 
 - **Song editor saves explicitly (Salva / Ctrl S), not on every keystroke** (2026-11-26). Why: every save is a permanent
   history entry and, with sync, a line in the Drive log; autosave would bury real versions under keystrokes.
+- **The song editor lives in the middle column, not a full-screen overlay**; while it is open, a click in the song list opens
+  that song in the editor. Why: user feedback, they need to see the other hymns while editing.
+- **A songbook is just the `book` name on its songs**: it appears once one song is saved in it, disappears when its last song
+  is moved or deleted. Creating one = "+ Nuova raccolta" and saving its first song. Why: no separate entity to sync; enough for now.
+- **New songs get the next free number in their songbook (max + 1); duplicate numbers are allowed but flagged.** Why: people
+  find hymns by number (user feedback).
 - **Undo a delete from "Canti eliminati"** at the end of the songbook list. Why: a deleted song disappears from search, so
   its history would otherwise be unreachable; deleting by mistake is the likeliest mistake to undo.
 - **Editing is PC-only**; the phone remote stays show/navigate only. Why: matches the remote's scope in CLAUDE.md.

@@ -41,7 +41,7 @@ XDG_DATA_HOME=$TMP/data CHURCHDISPLAY_PORT=7788 CHURCHDISPLAY_HEADLESS=1 CHURCHD
 CD_CORE=http://127.0.0.1:7788 npx vite --port 1421 &
 node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "click:+ Nuovo canto" "fill:.meta .title input=Prova"
 ```
-`CHURCHDISPLAY_HEADLESS` (debug builds only) opens no windows. `fill:<css>=<text>` types into any input/textarea (`\n` = new line).
+`CHURCHDISPLAY_HEADLESS` (debug builds only) opens no windows. `fill:<css>=<text>` types into any input/textarea (`\n` = new line); `pick:<css>=<value>` chooses a `<select>` option.
 Kill both afterwards: the test core is the one started with the full binary path; `tauri dev`'s is `target/debug/churchdisplay`.
 
 ## 3. Driving the live state: `tools/ws-flow.mjs`

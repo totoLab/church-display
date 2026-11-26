@@ -37,14 +37,18 @@ Three resizable columns (drag the dividers or ←/→ on a focused divider; widt
 
 ## Song editor (`src/SongEditor.svelte`, PC only)
 
-Full-screen overlay like Settings. Opened from **+ Nuovo canto** (top of the song list), the ✎ button on a song row (shows
-on hover/focus), **Modifica canto** above the song on air, or a row under **Canti eliminati** (end of the songbook list).
-- **Testo:** Titolo, Raccolta (existing ones suggested, or type a new one), Numero (empty = none); one card per slide with
-  its label, ↑ ↓, Copia (for repeated choruses), Togli; **+ Strofa** / **+ Ritornello**. Elimina canto with inline confirm.
-- **Explicit Salva (Ctrl S)**, unlike Settings' autosave: each save is a history entry, keystroke autosave would flood it.
-  Chiudi/Esc with unsaved changes asks "Esci senza salvare / Resta". **Metti in onda** once saved.
-- **Cronologia:** every version (date, title or "Eliminato", this PC / other PC); pick one to read it, **Ripristina questa
-  versione** appends it as a new version. A deleted song opens with a red banner and **Ripristina il canto**.
+Shown **in the middle column**, so the song list (left) and the live column (right) stay visible. Opened from
+**+ Nuovo canto**, the **+** on a songbook header (new song in that songbook), **+ Nuova raccolta** (under the songbooks),
+the ✎ on a song row (shows on hover/focus), **Modifica canto** above the song on air, or a row under **Canti eliminati**.
+- While it is open, clicking a song in the list **opens it in the editor** instead of sending it live (a blue note says so;
+  the edited song is highlighted). Unsaved changes → "Esci senza salvare / Resta" in the editor's footer.
+- **Testo:** Titolo; Raccolta = dropdown of songbooks + "+ Nuova raccolta…" (`BookPicker.svelte`); changing it moves the song.
+  Numero: a new song gets the **next free number** (max + 1) of its songbook until the user types one; a number already
+  used in that songbook shows "è già di «…»" with **Usa N**. One card per slide (label, ↑ ↓, Copia, Togli), **+ Strofa** / **+ Ritornello**.
+- **Copia in un'altra raccolta** (needs no unsaved changes): saves a copy with the next free number there and opens the copy.
+- **Explicit Salva (Ctrl S)**: each save is a history entry. **Metti in onda** once saved. Elimina canto with inline confirm.
+- **Cronologia:** every version (date, title or "Eliminato", this PC / other PC); **Ripristina questa versione** appends it as
+  a new version. Stacks vertically when the middle column is under 560 px (container query).
 - The phone never shows edit controls.
 
 ## Phone remote (`src/Remote.svelte`)

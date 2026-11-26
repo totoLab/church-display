@@ -10,7 +10,17 @@
 
   let tab = $state('songs'); // songs | bible
   let settingsOpen = $state(false);
-  let editing = $state(null); // { id, book } while the song editor is open ('' id = new song)
+  // Song editor in the middle column: { id, book, newBook } while open ('' id = new song).
+  let editing = $state(null);
+  let editorDirty = $state(false);
+  let pending = $state(null); // song the operator asked to open while the editor has unsaved changes
+  function edit(id, book = '', newBook = false) {
+    if (editing && id && id === editing.id) return; // already open
+    const next = { id, book, newBook };
+    if (editing && editorDirty) return (pending = next);
+    pending = null;
+    editing = next;
+  }
 
   // Themes for the live picker; reloaded when Settings closes.
   let themes = $state([]);
@@ -70,7 +80,7 @@
   });
 
   function onkey(e) {
-    if (settingsOpen || editing) return; // overlays handle their own keys
+    if (settingsOpen) return; // the overlay handles its own keys
     if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
       document.querySelector('[data-search]')?.focus();
       return e.preventDefault();
@@ -107,19 +117,27 @@
 
   <div class="cols" style="grid-template-columns: {widths[tab]}px 6px minmax(0, 1fr) 6px {widths.right}px">
     <section class="left">
-      {#if tab === 'songs'}<SongsPanel onedit={(id, book) => (editing = { id, book })} />{:else}<BiblePanel />{/if}
+      {#if tab === 'songs'}<SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} current={editing?.id ?? ''} />{:else}<BiblePanel />{/if}
     </section>
 
     <div class="split" role="separator" aria-orientation="vertical" aria-label="Ridimensiona la colonna sinistra" tabindex="0" onpointerdown={drag(tab, 1)} onkeydown={nudge(tab, 1)}></div>
 
     <section class="mid">
-      {#if live.slides.length}
+      {#if editing}
+        <SongEditor
+          id={editing.id} book={editing.book} newBook={editing.newBook} pending={!!pending} bind:dirty={editorDirty}
+          onclose={() => ((editing = null), (pending = null))}
+          onsaved={(id) => (editing = { ...editing, id, newBook: false })}
+          ondiscard={() => ((editorDirty = false), (editing = pending), (pending = null))}
+          onkeep={() => (pending = null)}
+        />
+      {:else if live.slides.length}
         <div class="head">
           <h1>{live.title}</h1>
           <span>{live.subtitle}</span>
           {#if live.kind === 'song' && live.song_id}
             <span class="grow"></span>
-            <button class="edit" onclick={() => (editing = { id: live.song_id, book: '' })}>Modifica canto</button>
+            <button class="edit" onclick={() => edit(live.song_id)}>Modifica canto</button>
           {/if}
         </div>
         <div class="slides"><SlideList /></div>
@@ -161,7 +179,6 @@
   </div>
 </div>
 
-{#if editing}<SongEditor id={editing.id} book={editing.book} onclose={() => (editing = null)} />{/if}
 {#if settingsOpen}<Settings onclose={() => ((settingsOpen = false), loadThemes())} />{/if}
 
 <style>

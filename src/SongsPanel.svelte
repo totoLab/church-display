@@ -3,8 +3,10 @@
   import { live, send, api } from './live.svelte.js';
 
   // `big`: phone sizing. `onshown`: called after a song is sent live (the phone jumps back to "In onda").
-  // `onedit(id, book)`: PC only; shows the edit buttons and opens the editor ('' = new song).
-  let { big = false, onshown = () => {}, onedit = null } = $props();
+  // `onedit(id, book, newBook)`: PC only; shows the edit buttons and opens the editor ('' = new song).
+  // While the editor is open, `onpick` replaces "show live" (clicking a song opens it in the editor) and
+  // `current` is the song being edited.
+  let { big = false, onshown = () => {}, onedit = null, onpick = null, current = '' } = $props();
   let q = $state('');
   let books = $state([]); // [{ name, count }]
   let results = $state(null); // search hits, or null while not searching
@@ -70,6 +72,7 @@
   }
 
   function show(id) {
+    if (onpick) return onpick(id);
     send({ cmd: 'show_song', id });
     onshown();
   }
@@ -80,21 +83,25 @@
     <label for="song-q">Cerca canto (titolo, testo o numero)</label>
     {#if onedit}<button class="new" onclick={() => onedit('', '')}>+ Nuovo canto</button>{/if}
   </div>
+  {#if onpick}<p class="mode">Stai modificando: un clic su un canto lo apre nell'editor.</p>{/if}
   <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} autocomplete="off" />
   <div class="books">
     {#each groups as g (g.name)}
       <div class="group">
-        <button class="head" aria-expanded={g.expanded} onclick={() => toggle(g.name)}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" class:turned={g.expanded}><path d="M9 18l6-6-6-6" /></svg>
-          <span class="name">{g.name}</span>
-          <span class="count">{g.songs && results ? g.songs.length : g.count}</span>
-        </button>
+        <div class="headrow">
+          <button class="head" aria-expanded={g.expanded} onclick={() => toggle(g.name)}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" class:turned={g.expanded}><path d="M9 18l6-6-6-6" /></svg>
+            <span class="name">{g.name}</span>
+            <span class="count">{g.songs && results ? g.songs.length : g.count}</span>
+          </button>
+          {#if onedit}<button class="add" aria-label="Nuovo canto in «{g.name}»" title="Nuovo canto in questa raccolta" onclick={() => onedit('', g.name)}>+</button>{/if}
+        </div>
         {#if g.expanded}
           <ul>
             {#if g.songs}
               {#each g.songs as s (s.id)}
                 <li>
-                  <button class="song" onclick={() => show(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}</span></button>
+                  <button class="song" class:cur={s.id === current} onclick={() => show(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}</span></button>
                   {#if onedit}<button class="edit" aria-label="Modifica «{s.title}»" title="Modifica" onclick={() => onedit(s.id)}>✎</button>{/if}
                 </li>
               {/each}
@@ -108,6 +115,7 @@
       <p class="empty">{results ? 'Nessun canto trovato' : 'Caricamento…'}</p>
     {/each}
     {#if onedit && !results}
+      <button class="newbook" onclick={() => onedit('', '', true)}>+ Nuova raccolta</button>
       <div class="group trash">
         <button class="head" aria-expanded={showDeleted} onclick={toggleDeleted}>
           <svg aria-hidden="true" viewBox="0 0 24 24" class:turned={showDeleted}><path d="M9 18l6-6-6-6" /></svg>
@@ -116,7 +124,7 @@
         {#if showDeleted}
           <ul>
             {#each deleted ?? [] as s (s.id)}
-              <li><button class="song" onclick={() => onedit(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}<small>{` · ${s.book}`}</small></span></button></li>
+              <li><button class="song" class:cur={s.id === current} onclick={() => onedit(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}<small>{` · ${s.book}`}</small></span></button></li>
             {:else}
               <li class="empty">{deleted ? 'Nessun canto eliminato' : 'Caricamento…'}</li>
             {/each}
@@ -137,6 +145,12 @@
   li:hover .edit, .edit:focus-visible { opacity: 1; }
   .edit:hover { color: var(--accent-ink); background: var(--accent-soft); }
   .trash .name, .trash small { color: var(--muted); }
+  .mode { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; font-size: 0.9rem; }
+  .headrow { display: flex; gap: 6px; }
+  .headrow .head { flex: 1; min-width: 0; }
+  .add { flex: none; width: 48px; font-size: 1.3rem; font-weight: 600; color: var(--accent-ink); }
+  .newbook { min-height: 44px; font-weight: 600; color: var(--accent-ink); border-style: dashed; }
+  .song.cur { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
   input { font-size: 1.1rem; font-weight: 500; }
   .books { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; flex: 1; }
   .head { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; text-align: left; font-weight: 600; font-size: 1.05rem; }

@@ -1,23 +1,59 @@
 <script>
-  import { api, post, send } from './live.svelte.js';
+  import { untrack } from 'svelte';
+  import { api, post, send, live } from './live.svelte.js';
+  import BookPicker from './BookPicker.svelte';
 
-  // Song editor + history. `id` = '' for a new song (`book` preselects its songbook).
-  // Unlike Settings, saving is explicit: every save is a new entry in the song's history (and, later, in sync).
-  let { id = '', book = '', onclose = () => {} } = $props();
+  // Song editor + history, shown in the operator's middle column (the song list stays visible on the left).
+  // `id` = '' for a new song, in songbook `book` (or a new songbook if `newBook`).
+  // Saving is explicit: every save is a new entry in the song's history (and, later, in sync).
+  // `dirty` tells the operator whether opening another song needs a confirmation; `pending` = it asked for one.
+  let {
+    id = '', book = '', newBook = false, pending = false, dirty = $bindable(false),
+    onclose = () => {}, onsaved = () => {}, ondiscard = () => {}, onkeep = () => {},
+  } = $props();
 
-  const blank = () => ({ id: '', title: '', book, number: null, sections: [{ label: 'S1', text: '' }] });
-  let song = $state(id ? null : blank());
-  let saved = $state(id ? null : JSON.stringify(blank())); // last saved version, to spot unsaved changes
+  const blank = (b) => ({ id: '', title: '', book: b, number: null, sections: [{ label: 'S1', text: '' }] });
+  let song = $state(null);
+  let saved = $state(''); // last saved version, to spot unsaved changes
   let history = $state([]);
   let deleted = $state(false);
   let books = $state([]);
   let tab = $state('edit'); // edit | history
   let pick = $state(0); // history entry shown on the right
-  let status = $state(''); // '', 'saving', 'saved', or an error
+  let status = $state(''); // '', 'saving', 'saved', 'restored', a notice, or an error
+  let notice = ''; // status to show once the next song is open (after a copy)
   let ask = $state(''); // '', 'delete', 'close': inline confirmations
+  let autoNum = $state(false); // new song: keep the number on "next free" until the user types one
+  let startNew = $state(false);
+  let copyBook = $state('');
   let areas = $state([]);
 
-  api('/api/songbooks').then((b) => (books = b));
+  const loadBooks = () => api('/api/songbooks').then((b) => (books = b));
+  $effect(() => {
+    live.library;
+    untrack(loadBooks);
+  });
+
+  // Open whatever the operator picked. After a save the id changes to the one just saved: nothing to reload.
+  $effect(() => {
+    const [i, b, nb] = [id, book, newBook];
+    untrack(() => open(i, b, nb));
+  });
+  function open(i, b, nb) {
+    if (i && song?.id === i) return;
+    tab = 'edit';
+    ask = '';
+    status = notice;
+    notice = '';
+    startNew = nb;
+    copyBook = '';
+    if (i) return load(i);
+    song = blank(nb ? '' : b);
+    saved = JSON.stringify(song);
+    history = [];
+    deleted = false;
+    autoNum = true;
+  }
 
   async function load(sid) {
     const r = await api(`/api/songs/${encodeURIComponent(sid)}`);
@@ -25,26 +61,61 @@
     history = r.history;
     deleted = !r.song;
     // A deleted song opens on its last version, ready to be restored.
-    const cur = { ...(r.song ?? r.history.find((h) => h.song)?.song ?? blank()) };
+    const cur = { ...(r.song ?? r.history.find((h) => h.song)?.song) };
     cur.number ||= null; // unnumbered: empty field, not "0"
     song = structuredClone(cur);
     saved = JSON.stringify(cur);
+    autoNum = false;
     pick = 0;
   }
-  if (id) load(id);
 
-  let dirty = $derived(song && !deleted && JSON.stringify(song) !== saved);
+  // A new song only counts as changed once something is typed (the auto-filled number and songbook don't count).
+  let isDirty = $derived(
+    !!song && !deleted && (song.id ? JSON.stringify(song) !== saved : !!(song.title.trim() || song.sections.some((s) => s.text.trim()))),
+  );
   $effect(() => {
-    if (dirty && (status === 'saved' || status === 'restored')) status = '';
+    dirty = isDirty;
+    if (isDirty && (status === 'saved' || status === 'restored')) status = '';
   });
 
+  // ---- song numbers: next free one in the songbook, and clashes ----
+  let others = $state([]); // songs in the chosen songbook
+  $effect(() => {
+    const b = song?.book?.trim();
+    live.library;
+    if (!b) return void (others = []);
+    const t = setTimeout(() => api('/api/songs', { book: b, limit: 2000 }).then((r) => song?.book?.trim() === b && (others = r)), 150);
+    return () => clearTimeout(t);
+  });
+  const nextFree = (list, self) => Math.max(0, ...list.filter((s) => s.id !== self).map((s) => s.number)) + 1;
+  let next = $derived(nextFree(others, song?.id));
+  let clash = $derived(song?.number ? others.find((s) => s.id !== song.id && s.number === Number(song.number)) : null);
+  $effect(() => {
+    if (autoNum && song && !song.id) song.number = next;
+  });
+
+  const clean = () => ({ ...$state.snapshot(song), number: Math.max(0, Math.floor(Number(song.number) || 0)) });
+
   async function save() {
-    if (!song || deleted) return;
+    if (!song || deleted || !isDirty) return;
     status = 'saving';
-    const r = await post('/api/songs', { ...$state.snapshot(song), number: Math.max(0, Math.floor(Number(song.number) || 0)) });
+    const r = await post('/api/songs', clean());
     if (r.error) return (status = r.error);
+    if (!song.id) song.id = r.id; // so `open` sees it is already loaded
+    startNew = false;
     await load(r.id);
     status = 'saved';
+    onsaved(r.id);
+  }
+
+  async function copyTo() {
+    const b = copyBook.trim();
+    if (!b) return;
+    const list = await api('/api/songs', { book: b, limit: 2000 });
+    const r = await post('/api/songs', { ...clean(), id: '', book: b, number: nextFree(list, '') });
+    if (r.error) return (status = r.error);
+    notice = `Copia creata in «${b}»: ora stai modificando la copia`;
+    onsaved(r.id);
   }
 
   async function remove() {
@@ -64,7 +135,7 @@
   }
 
   function close() {
-    if (dirty && ask !== 'close') return (ask = 'close');
+    if (isDirty && ask !== 'close') return (ask = 'close');
     onclose();
   }
 
@@ -85,41 +156,28 @@
   let shown = $derived(history[pick]);
 
   function onkey(e) {
-    if (e.key === 'Escape') return close();
+    if (e.key === 'Escape') return pending ? onkeep() : close();
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
       save();
     }
   }
+  const messages = { saving: 'Salvataggio…', saved: 'Salvato', restored: 'Versione ripristinata' };
+  let isError = $derived(status && !messages[status] && !status.startsWith('Copia creata'));
 </script>
 
 <svelte:window onkeydown={onkey} />
 
-<div class="overlay" role="dialog" aria-modal="true" aria-label="Modifica canto">
-  <header>
-    <b>{id || song?.id ? 'Modifica canto' : 'Nuovo canto'}</b>
+<div class="ed" aria-label="Modifica canto">
+  <div class="top">
+    <h1>{song?.id ? 'Modifica canto' : 'Nuovo canto'}</h1>
     {#if song?.id}
       <div class="tabs">
         <button class:primary={tab === 'edit'} onclick={() => (tab = 'edit')}>Testo</button>
         <button class:primary={tab === 'history'} onclick={() => (tab = 'history')}>Cronologia ({history.length})</button>
       </div>
     {/if}
-    <span class="grow"></span>
-    <span class="status" class:err={status && !['saving', 'saved', 'restored'].includes(status)}>
-      {status === 'saving' ? 'Salvataggio…' : status === 'saved' ? 'Salvato' : status === 'restored' ? 'Versione ripristinata' : status}
-    </span>
-    {#if ask === 'close'}
-      <span class="warn">Modifiche non salvate.</span>
-      <button class="on" onclick={onclose}>Esci senza salvare</button>
-      <button onclick={() => (ask = '')}>Resta</button>
-    {:else}
-      {#if song?.id && !dirty && !deleted}
-        <button onclick={() => send({ cmd: 'show_song', id: song.id })}>Metti in onda</button>
-      {/if}
-      {#if !deleted}<button class="primary" disabled={!dirty || status === 'saving'} onclick={save}>Salva<small>Ctrl S</small></button>{/if}
-      <button onclick={close}>Chiudi</button>
-    {/if}
-  </header>
+  </div>
 
   {#if !song}
     <p class="empty">{status || 'Caricamento…'}</p>
@@ -133,13 +191,22 @@
       {/if}
       <fieldset class="meta" disabled={deleted}>
         <label class="title">Titolo<input bind:value={song.title} placeholder="Titolo del canto" /></label>
-        <label>Raccolta
-          <input bind:value={song.book} list="cd-books" placeholder="Scegli o scrivi una raccolta" />
-          <datalist id="cd-books">{#each books as b (b.name)}<option value={b.name}></option>{/each}</datalist>
+        <div class="field">
+          <span>Raccolta{song.id ? ' (cambiala per spostare il canto)' : ''}</span>
+          {#key song.id + startNew}<BookPicker bind:value={song.book} {books} {startNew} />{/key}
+        </div>
+        <label class="num">Numero
+          <input type="number" min="0" bind:value={song.number} oninput={() => (autoNum = false)} placeholder="nessuno" />
         </label>
-        <label class="num">Numero<input type="number" min="0" bind:value={song.number} placeholder="—" /></label>
       </fieldset>
-      <p class="hint">Ogni riquadro è una diapositiva. Il ritornello va ripetuto dove si canta (usa «Copia»). Lascia vuoto il numero se il canto non ne ha.</p>
+      {#if song.book?.trim()}
+        {#if clash}
+          <p class="warn">Il numero {song.number} in «{song.book}» è già di «{clash.title}». <button onclick={() => (song.number = next)}>Usa {next}</button></p>
+        {:else if song.id ? !song.number : Number(song.number) !== next}
+          <p class="hint">Primo numero libero in «{song.book}»: {next} <button class="link" onclick={() => (song.number = next)}>usa {next}</button></p>
+        {/if}
+      {/if}
+      <p class="hint">Ogni riquadro è una diapositiva. Il ritornello va ripetuto dove si canta (usa «Copia»).</p>
 
       <fieldset class="sections" disabled={deleted}>
         {#each song.sections as s, i (s)}
@@ -162,14 +229,24 @@
       </fieldset>
 
       {#if song.id && !deleted}
-        <div class="danger">
-          {#if ask === 'delete'}
-            <span>Eliminare «{song.title}»? Si può ripristinare da «Canti eliminati».</span>
-            <button class="on" onclick={remove}>Sì, elimina</button>
-            <button onclick={() => (ask = '')}>No</button>
-          {:else}
-            <button onclick={() => (ask = 'delete')}>Elimina canto</button>
-          {/if}
+        <div class="more">
+          <div class="field">
+            <span>Copia in un'altra raccolta</span>
+            <div class="row">
+              <div class="grow">{#key song.id}<BookPicker bind:value={copyBook} books={books.filter((b) => b.name !== song.book)} label="Raccolta della copia" />{/key}</div>
+              <button disabled={!copyBook.trim() || isDirty} onclick={copyTo}>Crea copia</button>
+            </div>
+            {#if isDirty}<small class="hint">Salva prima le modifiche.</small>{/if}
+          </div>
+          <div class="row">
+            {#if ask === 'delete'}
+              <span>Eliminare «{song.title}»? Si può ripristinare da «Canti eliminati».</span>
+              <button class="on" onclick={remove}>Sì, elimina</button>
+              <button onclick={() => (ask = '')}>No</button>
+            {:else}
+              <button onclick={() => (ask = 'delete')}>Elimina canto</button>
+            {/if}
+          </div>
         </div>
       {/if}
     </div>
@@ -179,21 +256,20 @@
         {#each history as h, i (h.hlc)}
           <button class="item" class:cur={i === pick} onclick={() => (pick = i)}>
             <b>{when(h.hlc)}</b>
-            <small>{i === 0 ? 'Versione attuale · ' : ''}{h.song ? h.song.title : 'Eliminato'} · {h.mine ? 'questo PC' : 'altro PC'}</small>
+            <small>{i === 0 ? 'Attuale · ' : ''}{h.song ? h.song.title : 'Eliminato'} · {h.mine ? 'questo PC' : 'altro PC'}</small>
           </button>
         {/each}
       </aside>
       <div class="version">
         {#if shown}
           <div class="vhead">
-            <div>
-              <b>{shown.song ? shown.song.title : 'Canto eliminato'}</b>
-              {#if shown.song}<small>{shown.song.book}{shown.song.number ? ` · ${shown.song.number}` : ''}</small>{/if}
-            </div>
-            <span class="grow"></span>
-            {#if pick > 0 && shown.song}<button class="primary" onclick={() => restore(shown.hlc)}>Ripristina questa versione</button>{/if}
+            <b>{shown.song ? shown.song.title : 'Canto eliminato'}</b>
+            {#if shown.song}<small>{shown.song.book}{shown.song.number ? ` · ${shown.song.number}` : ''}</small>{/if}
           </div>
-          {#if pick === 0}<p class="hint">Questa è la versione attuale.</p>{:else}<p class="hint">Ripristinare crea una nuova versione: la cronologia non si perde.</p>{/if}
+          {#if pick > 0 && shown.song}
+            <button class="primary" onclick={() => restore(shown.hlc)}>Ripristina questa versione</button>
+            <p class="hint">Ripristinare crea una nuova versione: la cronologia non si perde.</p>
+          {:else if pick === 0}<p class="hint">Questa è la versione attuale.</p>{/if}
           {#each shown.song?.sections ?? [] as s, i (i)}
             <div class="ro"><span class="tag">{s.label}</span><span class="text">{s.text}</span></div>
           {/each}
@@ -201,55 +277,79 @@
       </div>
     </div>
   {/if}
+
+  <div class="foot">
+    {#if pending || ask === 'close'}
+      <span class="warn">Modifiche non salvate.</span>
+      <span class="grow"></span>
+      <button class="on" onclick={pending ? ondiscard : onclose}>Esci senza salvare</button>
+      <button onclick={pending ? onkeep : () => (ask = '')}>Resta</button>
+    {:else}
+      <span class="status" class:err={isError}>{messages[status] ?? status}</span>
+      {#if song?.id && !isDirty && !deleted}
+        <button onclick={() => send({ cmd: 'show_song', id: song.id })}>Metti in onda</button>
+      {/if}
+      <button onclick={close}>Chiudi</button>
+      {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}>Salva<small>Ctrl S</small></button>{/if}
+    {/if}
+  </div>
 </div>
 
 <style>
-  .overlay { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; }
-  header { height: 64px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
-  header b { font-size: 1.1rem; margin-right: 8px; }
-  header button { height: 44px; padding: 0 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-  header small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+  .ed { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
+  .top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 1.5rem; }
   button:disabled { opacity: 0.45; cursor: default; }
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
-  .tabs button { height: 40px; border: 0; background: transparent; }
+  .tabs button { height: 36px; padding: 0 14px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
-  .grow { flex: 1; }
-  .status { color: var(--muted); font-size: 0.9rem; }
+  .grow { flex: 1; min-width: 0; }
+  .status { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: 0.9rem; }
   .status.err, .warn { color: var(--live-ink); font-weight: 600; }
   .empty { margin: auto; color: var(--muted); }
 
-  .page { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; max-width: 900px; width: 100%; margin: 0 auto; }
+  .page { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 4px 8px; display: flex; flex-direction: column; gap: 12px; }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .meta { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; }
+  .meta .title { grid-column: 1 / -1; }
   .meta input { font-size: 1.05rem; font-weight: 500; }
-  .meta { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 110px; gap: 14px; }
-  label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.9rem; }
-  .hint { color: var(--muted); margin: 0; }
+  label, .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.9rem; }
+  .hint { color: var(--muted); margin: 0; font-size: 0.9rem; }
+  .warn { margin: 0; }
+  .warn button, .more button, .banner button, .adds button { min-height: 44px; padding: 0 16px; font-weight: 600; }
+  .warn button { margin-left: 8px; min-height: 36px; }
+  .hint .link { border: 0; background: none; padding: 0; min-height: 0; color: var(--accent-ink); text-decoration: underline; font-weight: 600; }
   .sections { display: flex; flex-direction: column; gap: 12px; }
   .sec { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
   .bar { display: flex; gap: 6px; align-items: center; }
   .bar button { min-height: 36px; padding: 0 12px; }
-  .label { width: 90px; height: 36px; font-weight: 700; border-width: 1px; border-color: var(--border); }
-  textarea { font: inherit; font-size: 1.05rem; line-height: 1.45; color: var(--text); background: var(--panel); border: 2px solid var(--border); border-radius: 10px; padding: 10px 12px; resize: vertical; width: 100%; }
+  .label { width: 90px; height: 36px; font-weight: 700; border-width: 1px; border-color: var(--control-border); }
+  textarea { font: inherit; font-size: 1.05rem; line-height: 1.45; color: var(--text); background: var(--panel); border: 2px solid var(--control-border); border-radius: 10px; padding: 10px 12px; resize: vertical; width: 100%; }
   textarea:focus-visible { outline: none; border-color: var(--accent); }
-  .adds { display: flex; gap: 10px; }
-  .adds button { min-height: 44px; padding: 0 18px; font-weight: 600; }
-  .banner, .danger { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .banner { padding: 14px; border-radius: 12px; background: var(--live-bg); color: var(--live-ink); font-weight: 600; }
-  .banner button, .danger button { min-height: 44px; padding: 0 18px; font-weight: 600; }
-  .danger { padding-top: 12px; border-top: 1px solid var(--border); }
+  .adds, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px; border-radius: 12px; background: var(--live-bg); color: var(--live-ink); font-weight: 600; }
+  .more { display: flex; flex-direction: column; gap: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 
-  .hist { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
-  aside { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); border-right: 1px solid var(--border); }
+  .foot { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); }
+  .foot button { flex: none; min-height: 44px; padding: 0 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .foot small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+
+  .hist { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 12px; }
+  aside { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px; }
   .item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; text-align: left; }
   .item.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 9px 11px; }
   .item small { color: var(--muted); }
-  .version { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; max-width: 800px; }
-  .vhead { display: flex; align-items: center; gap: 12px; }
-  .vhead div { display: flex; flex-direction: column; }
+  .version { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px; }
+  .version > button { align-self: flex-start; min-height: 44px; padding: 0 16px; font-weight: 600; }
+  .vhead { display: flex; flex-direction: column; }
   .vhead b { font-size: 1.3rem; }
   .vhead small { color: var(--muted); }
-  .vhead button { min-height: 44px; padding: 0 18px; font-weight: 600; }
   .ro { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
   .tag { align-self: flex-start; font-size: 0.8rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--chip); }
   .text { white-space: pre-line; line-height: 1.45; }
+  /* Narrow middle column: versions list on top, the chosen version below. */
+  @container (max-width: 560px) {
+    .hist { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    aside { max-height: 180px; }
+  }
 </style>
