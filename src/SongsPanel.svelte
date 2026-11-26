@@ -140,7 +140,7 @@
   li { display: flex; align-items: center; gap: 4px; }
   .trash .name, .trash small { color: var(--muted); }
   .mode { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; font-size: 0.9rem; }
-  .song.cur { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .song.cur { background: var(--accent-soft); }
   input { font-size: 1.1rem; font-weight: 500; }
   .search { position: relative; flex: none; }
   .search input { padding-left: 46px; }
@@ -152,7 +152,7 @@
   svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
   svg.turned { transform: rotate(90deg); }
   ul { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--border); margin-left: 8px; }
-  .song { flex: 1; min-width: 0; width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 10px 6px; border: 0; background: transparent; text-align: left; border-radius: 8px; font-size: 1.02rem; }
+  .song { flex: 1; min-width: 0; width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 10px 8px 10px 12px; border: 0; background: transparent; text-align: left; border-radius: 8px; font-size: 1.02rem; }
   .song:hover { background: var(--accent-soft); }
   .num { flex: none; min-width: var(--numw, 3ch); font-size: 0.9em; text-align: left; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--muted); }
   .empty { color: var(--muted); padding: 10px 12px; margin: 0; }
