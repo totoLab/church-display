@@ -3,7 +3,7 @@
   import { live, send, api } from './live.svelte.js';
 
   // `big`: phone sizing. `onshown`: called after a song is sent live (the phone jumps back to "In onda").
-  // `onedit(id, book, newBook)`: PC only; shows the edit buttons and opens the editor ('' = new song).
+  // `onedit(id, book, newBook)`: PC only; opens the editor from the deleted-songs list ('' = new song).
   // While the editor is open, `onpick` replaces "show live" (clicking a song opens it in the editor) and
   // `current` is the song being edited.
   let { big = false, onshown = () => {}, onedit = null, onpick = null, current = '' } = $props();
@@ -99,7 +99,6 @@
               {#each g.songs as s (s.id)}
                 <li>
                   <button class="song" class:cur={s.id === current} onclick={() => show(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}</span></button>
-                  {#if onedit}<button class="edit" aria-label="Modifica «{s.title}»" title="Modifica" onclick={() => onedit(s.id)}>✎</button>{/if}
                 </li>
               {/each}
             {:else}
@@ -135,9 +134,6 @@
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }
   label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
   li { display: flex; align-items: center; gap: 4px; }
-  .edit { flex: none; width: 36px; height: 36px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 1.1rem; opacity: 0; }
-  li:hover .edit, .edit:focus-visible { opacity: 1; }
-  .edit:hover { color: var(--accent-ink); background: var(--accent-soft); }
   .trash .name, .trash small { color: var(--muted); }
   .mode { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; font-size: 0.9rem; }
   .song.cur { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }

@@ -32,6 +32,7 @@ The Requirements section below is the source of truth.
 - Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse).
 - Backgrounds: solid colour and image.
 - Blank screen and logo screen.
+- On-screen reference fixed at the screen edge (never moves with the text): Bible verse, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
 - PowerPoint and PDF display (post-MVP).
 
 ### Import

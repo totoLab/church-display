@@ -108,7 +108,7 @@
       {#if theme}
         <div class="editor">
           <div class="previews">
-            <div class="preview"><Screen {theme} text={sample} /></div>
+            <div class="preview"><Screen {theme} text={sample} reference="12. Canto di prova (Raccolta)" /></div>
             <div class="preview small"><Screen {theme} logo /></div>
           </div>
 
@@ -127,6 +127,27 @@
               <label>Grandezza {theme.size}%<input type="range" min="50" max="200" step="5" bind:value={theme.size} oninput={save} /></label>
               <label class="row">Colore<input type="color" bind:value={theme.color} oninput={save} /></label>
               <label class="row"><input type="checkbox" bind:checked={theme.shadow} onchange={save} />Ombra dietro il testo</label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Riferimento</legend>
+              <label class="row"><input type="checkbox" checked={theme.ref_show ?? true} onchange={(e) => ((theme.ref_show = e.currentTarget.checked), save())} />Mostra il riferimento (versetto, o numero, titolo e raccolta del canto)</label>
+              {#if theme.ref_show ?? true}
+                <label>Posizione
+                  <select value={theme.ref_position ?? 'bottom'} onchange={(e) => ((theme.ref_position = e.currentTarget.value), save())}>
+                    <option value="bottom">In basso</option>
+                    <option value="top">In alto</option>
+                  </select>
+                </label>
+                <label>Allineamento
+                  <select value={theme.ref_align ?? 'center'} onchange={(e) => ((theme.ref_align = e.currentTarget.value), save())}>
+                    <option value="center">Al centro</option>
+                    <option value="left">A sinistra</option>
+                    <option value="right">A destra</option>
+                  </select>
+                </label>
+                <label>Grandezza {theme.ref_size ?? 100}%<input type="range" min="50" max="200" step="5" value={theme.ref_size ?? 100} oninput={(e) => ((theme.ref_size = +e.currentTarget.value), save())} /></label>
+              {/if}
             </fieldset>
 
             <fieldset>

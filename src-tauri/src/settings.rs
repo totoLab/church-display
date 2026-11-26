@@ -28,6 +28,14 @@ pub struct Theme {
     pub tint_strength: u8,
     /// Asset hash of the logo shown by the Logo button; "" = the app name as text.
     pub logo: String,
+    /// Show the reference (Bible verse, or song number, title and songbook) on screen.
+    pub ref_show: bool,
+    /// Reference strip, fixed at an edge of the screen: "bottom" | "top".
+    pub ref_position: String,
+    /// "center" | "left" | "right".
+    pub ref_align: String,
+    /// Reference size in % of its default (4.5% of the screen height).
+    pub ref_size: u16,
 }
 
 impl Default for Theme {
@@ -46,6 +54,10 @@ impl Default for Theme {
             tint: "#000000".into(),
             tint_strength: 0,
             logo: String::new(),
+            ref_show: true,
+            ref_position: "bottom".into(),
+            ref_align: "center".into(),
+            ref_size: 100,
         }
     }
 }
@@ -101,6 +113,13 @@ impl Settings {
             if t.name.is_empty() {
                 t.name = "Tema".into();
             }
+            if !["bottom", "top"].contains(&t.ref_position.as_str()) {
+                t.ref_position = "bottom".into();
+            }
+            if !["center", "left", "right"].contains(&t.ref_align.as_str()) {
+                t.ref_align = "center".into();
+            }
+            t.ref_size = t.ref_size.clamp(50, 200);
             t.size = t.size.clamp(50, 200);
             t.blur = t.blur.min(40);
             t.brightness = t.brightness.clamp(20, 200);
@@ -161,10 +180,11 @@ mod tests {
 
     #[test]
     fn validation_clamps_and_drops_dangling_defaults() {
-        let mut s = Settings { themes: vec![Theme { size: 900, blur: 255, ..theme("a") }], default_theme: "gone".into(), bible_theme: "gone".into(), ..Settings::default() };
+        let mut s = Settings { themes: vec![Theme { size: 900, blur: 255, ref_size: 5, ref_position: "middle".into(), ref_align: "x;".into(), ..theme("a") }], default_theme: "gone".into(), bible_theme: "gone".into(), ..Settings::default() };
         s.book_themes.insert("L".into(), "gone".into());
         let v = s.validated().unwrap();
         assert_eq!((v.themes[0].size, v.themes[0].blur), (200, 40));
+        assert_eq!((v.themes[0].ref_size, v.themes[0].ref_position.as_str(), v.themes[0].ref_align.as_str()), (50, "bottom", "center"));
         assert_eq!((v.default_theme.as_str(), v.bible_theme.as_str()), ("a", ""));
         assert!(v.book_themes.is_empty());
 
