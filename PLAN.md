@@ -114,7 +114,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - [x] Try on a real phone (verified 2026-11-25).
 
 **M1. MVP (first Sunday)** — in progress: UI built to the design canvas; done = ✔, still to do = rest. Songbooks list in song-number order; operator columns are resizable.
-- Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter). Song editor and history UI still to do.
+- Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter), song editor ✔ (new/edit/delete, explicit Save; an edited song on air updates at once), history UI ✔ (every version, restore, "Canti eliminati" to undo a delete).
 - VideoPsalm song + Bible import: parsers ✔, first-run import from `samples/` ✔ (1,306 songs + Bible). Still to do: an import screen (pick files, add a songbook or swap the Bible on an existing library), since installed builds have no `samples/` folder.
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
 - Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).

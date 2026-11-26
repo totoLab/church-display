@@ -2,7 +2,8 @@ import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // Dev: Vite serves the UI on :1420 (also to phones on the LAN) and proxies to the Rust core on :7777.
-const core = 'http://127.0.0.1:7777';
+// CD_CORE points a second dev server at a test instance (see kb/debugging.md).
+const core = process.env.CD_CORE ?? 'http://127.0.0.1:7777';
 export default defineConfig({
   plugins: [svelte()],
   clearScreen: false,

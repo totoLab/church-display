@@ -23,7 +23,7 @@ export const assetUrl = (hash) => (hash ? `${base}/api/assets/${hash}` : '');
 
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, connected: false,
-  theme: null,
+  theme: null, song_id: '', library: 0,
 });
 
 // The core counts phones by the role they announce.

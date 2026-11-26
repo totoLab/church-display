@@ -23,7 +23,16 @@ use std::sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::sync::broadcast;
 
-const PORT: u16 = 7777; // ponytail: fixed port; make it a setting if it ever clashes
+/// Fixed port (ponytail: make it a setting if it ever clashes). `CHURCHDISPLAY_PORT` overrides it, so a second
+/// test instance can run next to `tauri dev` (see kb/debugging.md).
+fn port() -> u16 {
+    std::env::var("CHURCHDISPLAY_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7777)
+}
+
+/// Dev tool: `CHURCHDISPLAY_HEADLESS=1` opens no windows (core and web server only). Never in release builds.
+fn headless() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("CHURCHDISPLAY_HEADLESS").is_some()
+}
 
 #[derive(Clone, Serialize, Default)]
 struct Slide {
@@ -48,6 +57,10 @@ struct Live {
     logo: bool,
     /// Phones currently connected to the remote.
     phones: usize,
+    /// Song on air (id), so the operator can open it in the editor.
+    song_id: String,
+    /// Bumped on every song edit, delete or restore: clients reload their song lists.
+    library: u64,
     /// Bible only: the chapter on screen, so Next/Prev can roll into the next/previous one.
     #[serde(skip)]
     chapter: Option<(u8, u16)>,
@@ -118,6 +131,36 @@ impl Core {
         true
     }
 
+    /// Put a song's slides on the live state (index, blank and theme are up to the caller).
+    fn load_song(&self, l: &mut Live, s: import::Song) {
+        l.kind = "song".into();
+        l.title = s.title;
+        l.subtitle = if s.number > 0 { format!("{} · {}", s.book, s.number) } else { s.book.clone() };
+        l.slides = s.sections.into_iter().map(|x| Slide { label: x.label, text: x.text, reference: String::new() }).collect();
+        l.chapter = None;
+        l.book = s.book;
+        l.song_id = s.id;
+    }
+
+    /// After a song was saved, deleted or restored: every client reloads its lists, and if that song is on air
+    /// the projector shows the new text at once (same slide, or the last one if the song got shorter).
+    /// Call with the `db` lock released (lock order: `live` before `db`).
+    fn song_changed(&self, id: &str) {
+        {
+            let mut l = self.live.lock().unwrap();
+            l.library += 1;
+            if l.kind == "song" && l.song_id == id {
+                // A deleted song stays on air as it was until something else is shown.
+                if let Some(s) = self.db.lock().unwrap().song(id).ok().flatten() {
+                    self.load_song(&mut l, s);
+                    l.index = l.index.min(l.slides.len() - 1);
+                    self.retheme(&mut l);
+                }
+            }
+        }
+        self.broadcast();
+    }
+
     fn apply(&self, cmd: Cmd) {
         {
             let mut l = self.live.lock().unwrap();
@@ -154,13 +197,8 @@ impl Core {
                 }
                 Cmd::ShowSong { id } => match self.db.lock().unwrap().song(&id).ok().flatten() {
                     Some(s) => {
-                        l.kind = "song".into();
-                        l.title = s.title.clone();
-                        l.subtitle = if s.number > 0 { format!("{} · {}", s.book, s.number) } else { s.book.clone() };
-                        l.slides = s.sections.iter().map(|x| Slide { label: x.label.clone(), text: x.text.clone(), reference: String::new() }).collect();
+                        self.load_song(&mut l, s);
                         l.index = 0;
-                        l.chapter = None;
-                        l.book = s.book;
                         l.chosen = None;
                         l.blank = false;
                         l.logo = false;
@@ -174,6 +212,7 @@ impl Core {
                         return;
                     }
                     l.book.clear();
+                    l.song_id.clear();
                     l.chosen = None;
                     l.blank = false;
                     l.logo = false;
@@ -257,6 +296,81 @@ async fn songs(State(core): State<Shared>, Query(sq): Query<SongQuery>) -> Respo
     }
 }
 
+fn err(code: StatusCode, e: impl ToString) -> Response {
+    (code, Json(serde_json::json!({ "error": e.to_string() }))).into_response()
+}
+
+/// One song with its whole history (newest first), for the editor. `mine` = changed on this PC.
+async fn song_detail(State(core): State<Shared>, Path(id): Path<String>) -> Response {
+    let db = core.db.lock().unwrap();
+    let (song, history) = match (db.song(&id), db.history(&id)) {
+        (Ok(s), Ok(h)) => (s, h),
+        (Err(e), _) | (_, Err(e)) => return err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+    if song.is_none() && history.is_empty() {
+        return err(StatusCode::NOT_FOUND, "canto non trovato");
+    }
+    let history: Vec<_> = history.iter().map(|c| serde_json::json!({ "hlc": c.hlc, "mine": c.machine == db.machine(), "song": c.song })).collect();
+    Json(serde_json::json!({ "song": song, "history": history })).into_response()
+}
+
+/// Save a song from the editor. An empty `id` creates a new song.
+async fn save_song(State(core): State<Shared>, Json(song): Json<import::Song>) -> Response {
+    let mut song = match song.validated() {
+        Ok(s) => s,
+        Err(e) => return err(StatusCode::UNPROCESSABLE_ENTITY, e),
+    };
+    {
+        let mut db = core.db.lock().unwrap();
+        if song.id.is_empty() {
+            match db.new_song_id() {
+                Ok(id) => song.id = id,
+                Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e),
+            }
+        }
+        if let Err(e) = db.save_song(&song) {
+            return err(StatusCode::INTERNAL_SERVER_ERROR, e);
+        }
+    }
+    core.song_changed(&song.id);
+    Json(song).into_response()
+}
+
+async fn delete_song(State(core): State<Shared>, Path(id): Path<String>) -> Response {
+    let r = core.db.lock().unwrap().delete_song(&id);
+    match r {
+        Ok(_) => {
+            core.song_changed(&id);
+            Json(serde_json::json!({ "ok": true })).into_response()
+        }
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct RestoreBody {
+    hlc: String,
+}
+
+/// Bring back an old version (or undo a deletion) as a new change.
+async fn restore_song(State(core): State<Shared>, Path(id): Path<String>, Json(b): Json<RestoreBody>) -> Response {
+    let r = core.db.lock().unwrap().restore(&id, &b.hlc);
+    match r {
+        Ok(_) => {
+            core.song_changed(&id);
+            Json(serde_json::json!({ "ok": true })).into_response()
+        }
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn deleted_songs(State(core): State<Shared>) -> Response {
+    match core.db.lock().unwrap().deleted_songs(200) {
+        Ok(list) => Json(list).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 async fn songbooks(State(core): State<Shared>) -> Json<serde_json::Value> {
     let books = core.db.lock().unwrap().songbooks().unwrap_or_default();
     Json(books.iter().map(|(name, count)| serde_json::json!({ "name": name, "count": count })).collect())
@@ -288,7 +402,7 @@ async fn info() -> Json<serde_json::Value> {
         .and_then(|s| s.connect("8.8.8.8:80").and_then(|_| s.local_addr()))
         .map(|a| a.ip().to_string())
         .unwrap_or_else(|_| "127.0.0.1".into());
-    Json(serde_json::json!({ "ip": ip, "port": PORT }))
+    Json(serde_json::json!({ "ip": ip, "port": port() }))
 }
 
 /// Dev tool, compiled out of release builds (it would expose window info to the whole LAN).
@@ -532,7 +646,11 @@ fn main() {
                 phones: AtomicUsize::new(0), tx, app: app.handle().clone(),
             });
             core.retheme(&mut core.live.lock().unwrap());
-            let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs))
+            let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs).post(save_song))
+                .route("/api/songs/deleted", get(deleted_songs))
+                .route("/api/songs/{id}", get(song_detail))
+                .route("/api/songs/{id}/delete", post(delete_song))
+                .route("/api/songs/{id}/restore", post(restore_song))
                 .route("/api/songbooks", get(songbooks))
                 .route("/api/bible", get(bible_books))
                 .route("/api/bible/lookup", get(bible_lookup))
@@ -544,10 +662,16 @@ fn main() {
             let router = router.route("/api/debug", get(debug));
             let router = router.fallback(asset).with_state(core);
             tauri::async_runtime::spawn(async move {
-                let l = tokio::net::TcpListener::bind(("0.0.0.0", PORT)).await.expect("port 7777 is busy");
+                let l = tokio::net::TcpListener::bind(("0.0.0.0", port())).await.unwrap_or_else(|e| panic!("port {}: {e}", port()));
                 axum::serve(l, router).await.unwrap();
             });
-            place_output(app.handle(), &output_monitor)?;
+            if headless() {
+                if let Some(w) = app.get_webview_window("main") {
+                    w.hide()?;
+                }
+            } else {
+                place_output(app.handle(), &output_monitor)?;
+            }
             Ok(())
         })
         .on_window_event(|w, e| {

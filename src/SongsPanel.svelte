@@ -1,8 +1,10 @@
 <script>
-  import { send, api } from './live.svelte.js';
+  import { untrack } from 'svelte';
+  import { live, send, api } from './live.svelte.js';
 
   // `big`: phone sizing. `onshown`: called after a song is sent live (the phone jumps back to "In onda").
-  let { big = false, onshown = () => {} } = $props();
+  // `onedit(id, book)`: PC only; shows the edit buttons and opens the editor ('' = new song).
+  let { big = false, onshown = () => {}, onedit = null } = $props();
   let q = $state('');
   let books = $state([]); // [{ name, count }]
   let results = $state(null); // search hits, or null while not searching
@@ -10,14 +12,35 @@
   let open = $state({}); // browse mode: book → expanded
   let closed = $state({}); // search mode: book → collapsed by the user (groups start expanded)
   let seq = 0;
+  let deleted = $state(null); // songs whose last change is a deletion, loaded when that group is opened
+  let showDeleted = $state(false);
+  let version = $state(0); // bumped when the library changes, re-runs the search
 
-  api('/api/songbooks').then((b) => (books = b));
+  const loadBooks = () => api('/api/songbooks').then((b) => (books = b));
+  loadBooks();
+
+  // Someone saved, deleted or restored a song (here or on another client): reload what is on screen.
+  let seen = live.library;
+  $effect(() => {
+    const v = live.library;
+    untrack(() => {
+      if (v === seen) return;
+      seen = v;
+      loadBooks();
+      cache = {};
+      for (const name of Object.keys(open)) if (open[name]) api('/api/songs', { book: name, limit: 2000 }).then((r) => (cache[name] = r));
+      if (showDeleted) api('/api/songs/deleted').then((r) => (deleted = r));
+      else deleted = null;
+      version++;
+    });
+  });
 
   // Debounced server-side search (title + lyrics, accent-insensitive).
   $effect(() => {
     const query = q.trim();
     const mine = ++seq;
-    closed = {};
+    version;
+    untrack(() => (closed = {}));
     if (!query) {
       results = null;
       return;
@@ -41,6 +64,11 @@
     if (open[name] && !cache[name]) api('/api/songs', { book: name, limit: 2000 }).then((r) => (cache[name] = r));
   }
 
+  function toggleDeleted() {
+    showDeleted = !showDeleted;
+    if (showDeleted && !deleted) api('/api/songs/deleted').then((r) => (deleted = r));
+  }
+
   function show(id) {
     send({ cmd: 'show_song', id });
     onshown();
@@ -48,7 +76,10 @@
 </script>
 
 <div class="panel" class:big>
-  <label for="song-q">Cerca canto (titolo, testo o numero)</label>
+  <div class="top">
+    <label for="song-q">Cerca canto (titolo, testo o numero)</label>
+    {#if onedit}<button class="new" onclick={() => onedit('', '')}>+ Nuovo canto</button>{/if}
+  </div>
   <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} autocomplete="off" />
   <div class="books">
     {#each groups as g (g.name)}
@@ -62,7 +93,10 @@
           <ul>
             {#if g.songs}
               {#each g.songs as s (s.id)}
-                <li><button onclick={() => show(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}</span></button></li>
+                <li>
+                  <button class="song" onclick={() => show(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}</span></button>
+                  {#if onedit}<button class="edit" aria-label="Modifica «{s.title}»" title="Modifica" onclick={() => onedit(s.id)}>✎</button>{/if}
+                </li>
               {/each}
             {:else}
               <li class="empty">Caricamento…</li>
@@ -73,12 +107,36 @@
     {:else}
       <p class="empty">{results ? 'Nessun canto trovato' : 'Caricamento…'}</p>
     {/each}
+    {#if onedit && !results}
+      <div class="group trash">
+        <button class="head" aria-expanded={showDeleted} onclick={toggleDeleted}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" class:turned={showDeleted}><path d="M9 18l6-6-6-6" /></svg>
+          <span class="name">Canti eliminati</span>
+        </button>
+        {#if showDeleted}
+          <ul>
+            {#each deleted ?? [] as s (s.id)}
+              <li><button class="song" onclick={() => onedit(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}<small>{` · ${s.book}`}</small></span></button></li>
+            {:else}
+              <li class="empty">{deleted ? 'Nessun canto eliminato' : 'Caricamento…'}</li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {/if}
   </div>
 </div>
 
 <style>
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }
   label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .new { flex: none; white-space: nowrap; min-height: 36px; padding: 0 12px; font-weight: 600; color: var(--accent-ink); border-color: var(--accent); }
+  li { display: flex; align-items: center; gap: 4px; }
+  .edit { flex: none; width: 36px; height: 36px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 1.1rem; opacity: 0; }
+  li:hover .edit, .edit:focus-visible { opacity: 1; }
+  .edit:hover { color: var(--accent-ink); background: var(--accent-soft); }
+  .trash .name, .trash small { color: var(--muted); }
   input { font-size: 1.1rem; font-weight: 500; }
   .books { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; flex: 1; }
   .head { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; text-align: left; font-weight: 600; font-size: 1.05rem; }
@@ -87,10 +145,10 @@
   svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
   svg.turned { transform: rotate(90deg); }
   ul { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; display: flex; flex-direction: column; gap: 2px; border-left: 3px solid var(--border); margin-left: 18px; }
-  li button { width: 100%; display: flex; align-items: baseline; gap: 12px; padding: 10px 12px; border: 0; background: transparent; text-align: left; border-radius: 8px; font-size: 1.02rem; }
-  li button:hover { background: var(--accent-soft); }
+  .song { flex: 1; min-width: 0; width: 100%; display: flex; align-items: baseline; gap: 12px; padding: 10px 12px; border: 0; background: transparent; text-align: left; border-radius: 8px; font-size: 1.02rem; }
+  .song:hover { background: var(--accent-soft); }
   .num { flex: none; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--muted); }
   .empty { color: var(--muted); padding: 10px 12px; margin: 0; }
   .big .head { min-height: 56px; }
-  .big li button { min-height: 52px; font-size: 1.1rem; font-weight: 500; }
+  .big .song { min-height: 52px; font-size: 1.1rem; font-weight: 500; }
 </style>

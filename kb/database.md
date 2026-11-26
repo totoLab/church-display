@@ -23,6 +23,16 @@ Last edit wins = `max(hlc)` per song. Merging is idempotent (`INSERT OR IGNORE` 
 - Title-first ranking: a second `MATCH '{title number} : (…)'` subquery; then library order (songbook, numbered by number, unnumbered last).
 - Behaviour change from the old in-memory scan: matches the start of words, not the middle (`citt` finds `città`, `itta` doesn't).
 
+## Song editor API (see `main.rs`)
+- `GET /api/songs/{id}` → `{song, history:[{hlc, mine, song}]}`; `song` is `null` for a deleted song (history still there).
+- `POST /api/songs` saves a whole song (`id: ""` = new, gets a random 32-hex id). `Song::validated` trims, drops empty
+  sections, fills missing labels (`S1`…) and rejects a missing title/songbook or no text (Italian error, shown in the editor).
+- `POST /api/songs/{id}/delete`, `POST /api/songs/{id}/restore {hlc}`, `GET /api/songs/deleted` (latest change is a deletion;
+  listed as the version just before it).
+- Every change bumps `library` in the live state, so all clients reload their song lists; if the song is on air its slides
+  are rebuilt in place (index clamped). A deleted song stays on air until something else is shown.
+- Lock order: `live` before `db`. `Core::song_changed` must be called with the `db` lock released.
+
 ## First run
 An empty library imports the VideoPsalm `*.json` and `bible.json` from `$CHURCHDISPLAY_SONGS` (default `samples/`).
 Only when empty, so local edits survive restarts. Temporary until there is an import screen.

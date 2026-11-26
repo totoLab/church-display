@@ -28,6 +28,11 @@ Newest first. One line of decision, one line of why.
   projection but no API or file format, so scope and access are open questions. Why: user request; we don't design an
   integration against an undocumented system.
 
+- **Song editor saves explicitly (Salva / Ctrl S), not on every keystroke** (2026-11-26). Why: every save is a permanent
+  history entry and, with sync, a line in the Drive log; autosave would bury real versions under keystrokes.
+- **Undo a delete from "Canti eliminati"** at the end of the songbook list. Why: a deleted song disappears from search, so
+  its history would otherwise be unreachable; deleting by mistake is the likeliest mistake to undo.
+- **Editing is PC-only**; the phone remote stays show/navigate only. Why: matches the remote's scope in CLAUDE.md.
 - **Operator columns are resizable** (drag the dividers or focus one and use ←/→; widths remembered in `localStorage`,
   separate left width for Songs and Bible; middle column never below 340 px).
   Why: user request; the Bible pickers need more room than the song list.

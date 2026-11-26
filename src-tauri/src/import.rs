@@ -17,6 +17,36 @@ pub struct Section {
     pub text: String,
 }
 
+impl Song {
+    /// Clean up a song typed in the editor: trimmed fields, empty sections dropped, missing labels filled (S1, S2…).
+    /// Errors are Italian, shown as-is in the editor.
+    pub fn validated(mut self) -> Result<Song, String> {
+        self.title = self.title.trim().to_string();
+        self.book = self.book.trim().to_string();
+        if self.title.is_empty() {
+            return Err("manca il titolo".into());
+        }
+        if self.book.is_empty() {
+            return Err("manca la raccolta".into());
+        }
+        self.sections = self
+            .sections
+            .into_iter()
+            .map(|s| Section { label: s.label.trim().to_string(), text: s.text.lines().map(str::trim_end).collect::<Vec<_>>().join("\n").trim().to_string() })
+            .filter(|s| !s.text.is_empty())
+            .collect();
+        if self.sections.is_empty() {
+            return Err("scrivi almeno una strofa".into());
+        }
+        for (i, s) in self.sections.iter_mut().enumerate() {
+            if s.label.is_empty() {
+                s.label = format!("S{}", i + 1);
+            }
+        }
+        Ok(self)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct VpBook {
@@ -180,6 +210,18 @@ mod tests {
         assert_eq!((s[0].label.as_str(), s[0].text.as_str()), ("S1", "riga a\nriga b"));
         assert_eq!((s[1].label.as_str(), s[1].text.as_str()), ("Rit.", "coro"));
         assert_eq!(s[2].label, "T3");
+    }
+
+    #[test]
+    fn validates_edited_songs() {
+        let sec = |label: &str, text: &str| Section { label: label.into(), text: text.into() };
+        let s = Song { id: "x".into(), title: " Titolo ".into(), book: " Libro ".into(), number: 3, sections: vec![sec("", "  riga a  \nriga b \n"), sec("Rit.", " \n "), sec(" ", "c")] };
+        let v = s.clone().validated().unwrap();
+        assert_eq!((v.title.as_str(), v.book.as_str()), ("Titolo", "Libro"));
+        assert_eq!(v.sections, [sec("S1", "riga a\nriga b"), sec("S2", "c")]);
+        assert!(Song { title: " ".into(), ..s.clone() }.validated().is_err());
+        assert!(Song { book: "".into(), ..s.clone() }.validated().is_err());
+        assert!(Song { sections: vec![sec("S1", " ")], ..s }.validated().is_err());
     }
 
     #[test]

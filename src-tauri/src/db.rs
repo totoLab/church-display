@@ -146,7 +146,6 @@ impl Db {
         Ok(true)
     }
 
-    #[allow(dead_code)] // used by the song editor / sync (M1), tested below
     pub fn delete_song(&mut self, id: &str) -> Result<bool> {
         if self.song(id)?.is_none() {
             return Ok(false);
@@ -164,7 +163,6 @@ impl Db {
         r
     }
 
-    #[allow(dead_code)] // used by the song editor / sync (M1), tested below
     /// Every change to a song, newest first.
     pub fn history(&self, song_id: &str) -> Result<Vec<Change>> {
         let mut st = self.conn.prepare("SELECT hlc, machine, song_id, song FROM changes WHERE song_id = ?1 ORDER BY hlc DESC")?;
@@ -175,7 +173,6 @@ impl Db {
         rows.collect()
     }
 
-    #[allow(dead_code)] // used by the song editor / sync (M1), tested below
     /// Undo: bring back the song as it was at change `hlc`, as a new change (history is never rewritten).
     pub fn restore(&mut self, song_id: &str, hlc: &str) -> Result<bool> {
         let old: Option<Option<String>> = self
@@ -189,7 +186,7 @@ impl Db {
         }
     }
 
-    #[allow(dead_code)] // used by the song editor / sync (M1), tested below
+    #[allow(dead_code)] // used by sync (M1), tested below
     /// Changes from other machines (sync). Already-known changes are ignored, so merging twice is harmless.
     pub fn merge(&mut self, changes: &[Change]) -> Result<()> {
         self.conn.execute_batch("BEGIN")?;
@@ -235,6 +232,30 @@ impl Db {
             params![self.conn.last_insert_rowid(), s.title, body, number],
         )?;
         Ok(())
+    }
+
+    /// A fresh id for a song typed in the editor (imported songs keep their VideoPsalm GUID).
+    pub fn new_song_id(&self) -> Result<String> {
+        self.conn.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))
+    }
+
+    /// Songs whose latest change is a deletion, newest deletion first, as they were before being deleted.
+    pub fn deleted_songs(&self, limit: usize) -> Result<Vec<SongRef>> {
+        let mut st = self.conn.prepare(
+            "SELECT (SELECT song FROM changes p WHERE p.song_id = c.song_id AND p.song IS NOT NULL ORDER BY p.hlc DESC LIMIT 1)
+             FROM changes c
+             WHERE c.song IS NULL AND c.hlc = (SELECT max(hlc) FROM changes WHERE song_id = c.song_id)
+             ORDER BY c.hlc DESC LIMIT ?1",
+        )?;
+        let rows = st.query_map([limit as i64], |r| r.get::<_, Option<String>>(0))?;
+        let mut out = vec![];
+        for json in rows {
+            if let Some(json) = json? {
+                let s: Song = serde_json::from_str(&json).map_err(json_err)?;
+                out.push(SongRef { id: s.id, title: s.title, book: s.book, number: s.number });
+            }
+        }
+        Ok(out)
     }
 
     /// Song search: every word must appear (as a word prefix, accent-insensitive) in the title, the lyrics,
@@ -366,7 +387,11 @@ mod tests {
         assert!(h[0].song.is_none() && h[1].song.is_some());
         assert!(h[0].hlc > h[1].hlc && h[1].hlc > h[2].hlc);
 
+        assert_eq!(ids(db.deleted_songs(10).unwrap()), ["a"]);
+        assert_eq!(db.deleted_songs(10).unwrap()[0].title, "Città nuova"); // as it was just before deletion
+
         assert!(db.restore("a", &h[2].hlc).unwrap()); // back to the imported version
+        assert!(db.deleted_songs(10).unwrap().is_empty());
         assert_eq!(db.song("a").unwrap().unwrap().title, "Città sul monte");
         assert_eq!(db.history("a").unwrap().len(), 4);
     }

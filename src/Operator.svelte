@@ -6,9 +6,11 @@
   import SlideList from './SlideList.svelte';
   import Screen from './Screen.svelte';
   import Settings from './Settings.svelte';
+  import SongEditor from './SongEditor.svelte';
 
   let tab = $state('songs'); // songs | bible
   let settingsOpen = $state(false);
+  let editing = $state(null); // { id, book } while the song editor is open ('' id = new song)
 
   // Themes for the live picker; reloaded when Settings closes.
   let themes = $state([]);
@@ -68,11 +70,12 @@
   });
 
   function onkey(e) {
+    if (settingsOpen || editing) return; // overlays handle their own keys
     if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
       document.querySelector('[data-search]')?.focus();
       return e.preventDefault();
     }
-    if (settingsOpen || ['INPUT', 'SELECT'].includes(e.target.tagName)) return;
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
     if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(e.key)) send({ cmd: 'next' });
     else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) send({ cmd: 'prev' });
     else if (e.key === 'b') send({ cmd: 'blank' });
@@ -104,7 +107,7 @@
 
   <div class="cols" style="grid-template-columns: {widths[tab]}px 6px minmax(0, 1fr) 6px {widths.right}px">
     <section class="left">
-      {#if tab === 'songs'}<SongsPanel />{:else}<BiblePanel />{/if}
+      {#if tab === 'songs'}<SongsPanel onedit={(id, book) => (editing = { id, book })} />{:else}<BiblePanel />{/if}
     </section>
 
     <div class="split" role="separator" aria-orientation="vertical" aria-label="Ridimensiona la colonna sinistra" tabindex="0" onpointerdown={drag(tab, 1)} onkeydown={nudge(tab, 1)}></div>
@@ -114,6 +117,10 @@
         <div class="head">
           <h1>{live.title}</h1>
           <span>{live.subtitle}</span>
+          {#if live.kind === 'song' && live.song_id}
+            <span class="grow"></span>
+            <button class="edit" onclick={() => (editing = { id: live.song_id, book: '' })}>Modifica canto</button>
+          {/if}
         </div>
         <div class="slides"><SlideList /></div>
         <div class="keys"><span>↑ ↓ diapositiva</span><span>B schermo nero</span><span>L logo</span><span>Ctrl K cerca</span></div>
@@ -154,6 +161,7 @@
   </div>
 </div>
 
+{#if editing}<SongEditor id={editing.id} book={editing.book} onclose={() => (editing = null)} />{/if}
 {#if settingsOpen}<Settings onclose={() => ((settingsOpen = false), loadThemes())} />{/if}
 
 <style>
@@ -176,6 +184,7 @@
   .head { display: flex; align-items: baseline; gap: 12px; }
   h1 { margin: 0; font-size: 1.5rem; }
   .head span { color: var(--muted); }
+  .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px; }
   .keys { display: flex; gap: 18px; color: var(--muted); font-size: 0.85rem; }
   .empty { margin: auto; color: var(--muted); font-size: 1.1rem; }
