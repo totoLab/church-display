@@ -1,0 +1,23 @@
+# Synthetic song written for this spike (not a real hymn).
+# Slides are separated by a blank line. Lines starting with # are ignored.
+# A slide starting with "R:" is the chorus.
+
+Quando il giorno sorge sopra la città
+apriamo il cuore alla tua voce
+camminiamo insieme nella verità
+e la speranza ci accompagna
+
+R: Canteremo forte la tua grazia
+canteremo piano la tua pace
+ogni casa e ogni strada
+sentirà la nostra gioia
+
+Quando scende sera sopra il nostro mare
+restiamo uniti nella fede
+nessuno resta solo ad aspettare
+la luce torna sempre a casa
+
+R: Canteremo forte la tua grazia
+canteremo piano la tua pace
+ogni casa e ogni strada
+sentirà la nostra gioia

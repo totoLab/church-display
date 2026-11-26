@@ -26,8 +26,32 @@ Integration plan: `cpal` mic capture → 16 kHz mono → `vosk` crate (MIT; ship
 download the model on first use) with the word list of the song on air, reloaded when the song changes → fuzzy match of
 partial results against the slides → advance → WebSocket to the UI.
 
-## To verify in the spike
-1. The small Italian model accepts a runtime word list (Vosk small models usually do, big ones do not).
-2. Accuracy on real congregational singing over music. If poor, autopilot only highlights the suggested slide.
-3. The model's licence allows shipping or downloading it from an MIT project.
+## Spike results (2026-11-26, branch `claude/autopilot-spike`, code in `spikes/autopilot/`)
+Test audio: a synthetic Italian song (`fixtures/canto-di-prova.txt`, 4 slides, chorus twice) read by espeak-ng,
+clean and mixed with pink noise + a low drone. Spoken, not sung.
+
+| | Answer |
+|---|---|
+| Word list on the small Italian model? | **Yes.** It ships the lookahead graph (`HCLr.fst`/`Gr.fst`) that runtime grammars need. `Model::find_word` reports words missing from its vocabulary (0 of 47 here). |
+| Licence | Apache 2.0 (model list on alphacephei.com). `libvosk` is Apache 2.0 too; the `vosk` crate MIT. |
+| Word list vs open vocabulary | Word list: near-perfect transcript. Open: garbage on the same audio ("città di napoli", "temevo chat"), 5x slower. |
+| Speed | 57-73x real time on one CPU core; model loads in 0.5 s. |
+| Follower, clean / noisy / heavy noise | 3/3 slide changes, 0 wrong, every time; switches 0.8-2.1 s before the new slide's first word (one 2 s late at the heaviest noise). |
+| Real singing | **Not tested.** No recording here; next step needs a real one (see README). |
+
+Follower lessons (all in `follow.rs` tests):
+- Ignore short function words (`e`, `la`, `ci`, `tua`...): they are the first lost under noise and say nothing about position.
+- A chorus pasted twice (as VideoPsalm stores it) made the follower hop between the copies. Fix: a jump must explain more of
+  the heard words than the slide on air does, and never jump while most heard words belong to the slide on air.
+- Track words "since the last change": Vosk partials hold the whole utterance until a pause, so after moving on, the
+  already-heard words of that utterance are skipped.
+
+Packaging notes: `libvosk.so` is 26 MB (Linux); the Windows zip brings `libvosk.dll` plus MinGW runtime DLLs to ship
+next to the exe. The model (48 MB) should be downloaded on first use of autopilot, not bundled.
+
+## Still to verify
+1. Accuracy on real congregational singing over music, recorded in church (the big unknown).
+2. Windows build and the mic path on real hardware (`--features mic` compiles on Linux; not run, no mic here).
+3. Songs with words missing from the model's vocabulary (names, archaic words): how many, and whether to fall back to the
+   `[unk]` token or to sound-alike spellings.
 4. Test audio must be public-domain hymns or self-written text (no copyrighted lyrics, see CLAUDE.md).

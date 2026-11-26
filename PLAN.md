@@ -291,7 +291,7 @@ End to end by hand: a debug-only env var `CD_UPDATE_URL` points the updater at a
 
 **Later**
 - innari.it integration (see "Later: innari.it integration").
-- Autopilot for the song on air (see kb/autopilot.md): off by default, toggled on by the operator (planned key `A`, button in the slide column, also on the phone), off again when the song leaves the air. Manual next/prev stays possible while it runs. Engine: Vosk small Italian model, recognition limited to the words of the song on air; first a spike to check accuracy on real singing.
+- Autopilot for the song on air (see kb/autopilot.md): off by default, toggled on by the operator (planned key `A`, button in the slide column, also on the phone), off again when the song leaves the air. Manual next/prev stays possible while it runs. Engine: Vosk small Italian model, recognition limited to the words of the song on air; spike done on synthetic speech (works, see kb/autopilot.md); next, a test on a real recording of congregational singing.
 
 **M3**
 - Video: see "Video (M3)".
