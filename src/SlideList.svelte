@@ -7,14 +7,26 @@
   let onAir = $derived(!live.blank && !live.logo);
 
   // Keep the slide that is on air in view as the singer moves through the song.
-  // A new song or chapter jumps straight there: a smooth scroll from the top would race through every verse before it.
+  // A new song or chapter centres its slide; otherwise the list moves only as far as needed.
+  // Long moves are faked: jump silently to just short of the target, then glide the last bit
+  // (a real smooth scroll from the top would race through every verse before it).
+  const GLIDE = 160;
   let shown = '';
   $effect(() => {
     const el = els[live.index];
     if (!el) return;
     const fresh = shown !== live.title;
     shown = live.title;
-    el.scrollIntoView(fresh ? { block: 'center', behavior: 'instant' } : { block: 'nearest', behavior: 'smooth' });
+    let sc = el.parentElement;
+    while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+    if (!sc) return;
+    const r = el.getBoundingClientRect(), b = sc.getBoundingClientRect();
+    const delta = fresh ? r.top - b.top - (sc.clientHeight - r.height) / 2
+      : r.top < b.top ? r.top - b.top - 8 : r.bottom > b.bottom ? r.bottom - b.bottom + 8 : 0;
+    if (!delta) return;
+    const top = sc.scrollTop + delta;
+    if (Math.abs(delta) > GLIDE) sc.scrollTop = top - Math.sign(delta) * GLIDE;
+    sc.scrollTo({ top, behavior: 'smooth' });
   });
 </script>
 
