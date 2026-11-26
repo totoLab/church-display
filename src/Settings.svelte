@@ -38,7 +38,8 @@
   const FALLBACK = { weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000', shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4, align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50 };
   const v = (k) => theme[k] ?? FALLBACK[k];
   const set = (k, val) => ((theme[k] = val), save());
-  const sample = 'Testo di prova sullo schermo\nseconda riga, per vedere il tema';
+  const SAMPLES = ['Testo di prova sullo schermo\nseconda riga, per vedere il tema', 'Un\'altra diapositiva\nper provare la transizione'];
+  let demo = $state(0); // "Prova" flips the preview between two slides, so the transition can be seen
 
   const newId = () => 't' + Date.now().toString(36);
   function addTheme(from) {
@@ -113,7 +114,7 @@
       {#if theme}
         <div class="editor">
           <div class="previews">
-            <div class="preview"><Screen {theme} text={sample} reference="12. Canto di prova (Raccolta)" /></div>
+            <div class="preview"><Screen {theme} text={SAMPLES[demo]} reference="12. Canto di prova (Raccolta)" animate /></div>
             <div class="preview small"><Screen {theme} logo /></div>
           </div>
 
@@ -199,6 +200,21 @@
                 </label>
                 <label>Grandezza {theme.ref_size ?? 100}%<input type="range" min="50" max="200" step="5" value={theme.ref_size ?? 100} oninput={(e) => ((theme.ref_size = +e.currentTarget.value), save())} /></label>
               {/if}
+            </fieldset>
+
+            <fieldset>
+              <legend>Transizione</legend>
+              <label>Cambio diapositiva
+                <select value={theme.transition ?? 'fade'} onchange={(e) => ((theme.transition = e.currentTarget.value), save())}>
+                  <option value="fade">Dissolvenza</option>
+                  <option value="rise">Dissolvenza dal basso</option>
+                  <option value="none">Nessuna (stacco netto)</option>
+                </select>
+              </label>
+              {#if (theme.transition ?? 'fade') !== 'none'}
+                <label>Durata {((theme.transition_ms ?? 400) / 1000).toFixed(2).replace('.', ',')} s<input type="range" min="100" max="2000" step="50" value={theme.transition_ms ?? 400} oninput={(e) => ((theme.transition_ms = +e.currentTarget.value), save())} /></label>
+              {/if}
+              <button onclick={() => (demo = 1 - demo)}><Icon name="play" />Prova nell'anteprima</button>
             </fieldset>
 
             <fieldset>

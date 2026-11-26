@@ -37,6 +37,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Backgrounds: solid colour and image.
 - Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
 - Blank screen and logo screen.
+- Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
 - PowerPoint and PDF display (post-MVP).
 

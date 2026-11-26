@@ -1,11 +1,13 @@
 <script>
   import { assetUrl } from './live.svelte.js';
+  import { cubicOut } from 'svelte/easing';
 
   // What the projector shows, drawn with a theme. Used full-size by the projector and scaled down by every preview:
   // all sizes are in container units (cqh), so a preview is an exact miniature of the real screen.
   // The parent gives the box its size (the projector: the viewport; previews: a 16:9 box).
   // `fit` reports the font size the text ended up at (cqh), so the editor can flag slides too long for the screen.
-  let { theme = null, text = '', reference = '', blank = false, logo = false, fit = $bindable() } = $props();
+  // `animate`: play the theme's transition when the content changes (the projector; previews cut, so they never lag).
+  let { theme = null, text = '', reference = '', blank = false, logo = false, animate = false, fit = $bindable() } = $props();
 
   const FONTS = {
     sans: '"Inter Variable", Inter, system-ui, "Segoe UI", Arial, sans-serif',
@@ -18,7 +20,7 @@
     shadow: true, shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4,
     align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50,
     bg_color: '#000000', bg_image: '', blur: 0, brightness: 100, tint: '#000000', tint_strength: 0, logo: '',
-    ref_show: true, ref_position: 'bottom', ref_align: 'center', ref_size: 100,
+    ref_show: true, ref_position: 'bottom', ref_align: 'center', ref_size: 100, transition: 'fade', transition_ms: 400,
   };
   const t = $derived({ ...DEFAULT, ...(theme ?? {}) });
 
@@ -52,10 +54,9 @@
 
   // Start from a size that suits the length, then shrink until it fits (a long verse is never split, it shrinks).
   let base = $derived((text.length > 260 ? 6.5 : text.length > 160 ? 8 : 10) * (t.size / 100));
-  let box = $state();
-  $effect(() => {
-    const el = box;
-    if (!el) return;
+  // An attachment rather than bind:this, so during a crossfade the outgoing copy keeps its size and the incoming
+  // one fits itself. It re-runs whenever anything it reads changes.
+  function fitter(el) {
     void text, base, inset, textCss, lookCss, frontCss, backCss; // re-fit whenever these change
     // Measure the text block itself, not scrollHeight: with the text at the bottom it overflows upwards,
     // and scrollHeight never counts overflow on that side.
@@ -67,7 +68,20 @@
       el.style.fontSize = `${base * k}cqh`;
     }
     fit = over() ? 0 : base * k; // 0: doesn't fit even at the smallest size
-  });
+  }
+
+  // Transitions. Each layer (background, text, reference, blank) is keyed on its own content, so only what changed
+  // animates: the reference of a song stays put from verse to verse, and a new verse over the same background
+  // leaves the background alone. Old and new copies overlap (all layers are absolutely positioned): a crossfade.
+  let ms = $derived(animate && t.transition !== 'none' ? (t.transition_ms ?? 400) : 0);
+  // Scaled to the element's own opacity (the reference is 0.85), so it doesn't overshoot and snap back.
+  const fadeT = (node) => {
+    const o = +getComputedStyle(node).opacity;
+    return { duration: ms, css: (k) => `opacity: ${k * o}` };
+  };
+  // "rise": the new text comes up from slightly below while the old one fades out moving up.
+  const riseIn = (node) => (t.transition === 'rise' ? { duration: ms, easing: cubicOut, css: (k, u) => `opacity: ${k}; transform: translateY(${u * 4}cqh)` } : fadeT(node));
+  const riseOut = (node) => (t.transition === 'rise' ? { duration: ms, css: (k, u) => `opacity: ${k}; transform: translateY(${-u * 2}cqh)` } : fadeT(node));
 
   // The reference sits in a fixed strip at the top or bottom edge, so it never moves with the text.
   // The text box keeps that strip clear. Older themes lack the ref_* fields, hence the fallbacks.
@@ -86,29 +100,38 @@
   <span class="layer" style={frontCss}>{content}</span>
 {/snippet}
 
-<div class="screen" style:background={blank ? '#000' : t.bg_color}>
-  {#if !blank}
-    {#if bg}<img class="bg" src={bg} alt="" style:filter={filter} style:transform={t.blur ? 'scale(1.06)' : ''} />{/if}
-    {#if t.tint_strength}<div class="tint" style:background={t.tint} style:opacity={t.tint_strength / 100}></div>{/if}
+<div class="screen">
+  {#key `${t.bg_color} ${bg} ${filter} ${t.blur} ${t.tint} ${t.tint_strength}`}
+    <div class="layer-full" style:background={t.bg_color} transition:fadeT>
+      {#if bg}<img class="bg" src={bg} alt="" style:filter={filter} style:transform={t.blur ? 'scale(1.06)' : ''} />{/if}
+      {#if t.tint_strength}<div class="tint" style:background={t.tint} style:opacity={t.tint_strength / 100}></div>{/if}
+    </div>
+  {/key}
+  {#key logo ? `logo ${t.logo}` : text}
     {#if logo}
       {#if t.logo}
-        <img class="logo" src={assetUrl(t.logo)} alt="Logo" />
+        <img class="logo" src={assetUrl(t.logo)} alt="Logo" transition:fadeT|global />
       {:else}
-        <div class="fit" style={lookCss}><div class="text" style={textCss}>{@render layers('ChurchDisplay')}</div></div>
+        <div class="fit" style={lookCss} transition:fadeT|global><div class="text" style={textCss}>{@render layers('ChurchDisplay')}</div></div>
       {/if}
     {:else if text}
-      <div class="fit" bind:this={box} style={lookCss} style:inset style:align-items={ALIGN[t.align]} style:justify-content={VALIGN[t.valign]}>
+      <div class="fit" {@attach fitter} style={lookCss} style:inset style:align-items={ALIGN[t.align]} style:justify-content={VALIGN[t.valign]} in:riseIn|global out:riseOut|global>
         <div class="text" style={textCss}>{@render layers(text)}</div>
       </div>
-      {#if showRef}
-        <div class="ref" class:top={refTop} style:font-size="{refSize}cqh" style:text-align={t.ref_align ?? 'center'} style={lookCss}>{@render layers(reference)}</div>
-      {/if}
     {/if}
-  {/if}
+  {/key}
+  {#key showRef && !logo && text ? reference : ''}
+    {#if showRef && !logo && text}
+      <div class="ref" class:top={refTop} style:font-size="{refSize}cqh" style:text-align={t.ref_align ?? 'center'} style={lookCss} transition:fadeT|global>{@render layers(reference)}</div>
+    {/if}
+  {/key}
+  {#if blank}<div class="layer-full black" transition:fadeT></div>{/if}
 </div>
 
 <style>
-  .screen { position: relative; width: 100%; height: 100%; overflow: hidden; container-type: size; }
+  .screen { position: relative; width: 100%; height: 100%; overflow: hidden; container-type: size; background: #000; }
+  .layer-full { position: absolute; inset: 0; }
+  .black { background: #000; }
   .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .tint { position: absolute; inset: 0; }
   .logo { position: absolute; inset: 15%; width: 70%; height: 70%; object-fit: contain; }
