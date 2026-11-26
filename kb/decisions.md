@@ -28,6 +28,27 @@ Newest first. One line of decision, one line of why.
   projection but no API or file format, so scope and access are open questions. Why: user request; we don't design an
   integration against an undocumented system.
 
+- **Song editor saves explicitly (Salva / Ctrl S), not on every keystroke** (2026-11-26). Why: every save is a permanent
+  history entry and, with sync, a line in the Drive log; autosave would bury real versions under keystrokes.
+- **The song editor lives in the middle column, not a full-screen overlay**; while it is open, a click in the song list opens
+  that song in the editor. Why: user feedback, they need to see the other hymns while editing.
+- **No "+" on songbook headers** (2026-11-26): new songs come from "+ Nuovo canto" only. Why: user request; keeps the list clean.
+- **Thin scrollbars with their own gutter** (2026-11-26): `scrollbar-width: thin` everywhere, and scrolling lists get the
+  `.scrolls` class (`scrollbar-gutter: stable` + 10px right padding; components with their own padding set the right side
+  explicitly). Why: user feedback, the scrollbar sat flush against the rightmost buttons.
+- **Testament switch is a two-option control above the books**, not a toggle button under them (2026-11-26).
+  Why: user feedback, the old "Antico Testamento…" button at the bottom wasn't ergonomic (hidden below a long list, and
+  it named the testament you were *not* in).
+- **Bible books are grouped by section with colours** (2026-11-26), on PC and phone. Colour is always paired with the
+  section name (not colour alone). Five colours reused per testament, ≥3:1 on the panel in light and dark. Why: user request.
+- **"+ Nuovo canto" and "+ Nuova raccolta" are in the top bar**, after the Canti | Bibbia tabs, shown only on the Canti tab (2026-11-26). Why: user request.
+- **A songbook is just the `book` name on its songs**: it appears once one song is saved in it, disappears when its last song
+  is moved or deleted. Creating one = "+ Nuova raccolta" and saving its first song. Why: no separate entity to sync; enough for now.
+- **New songs get the next free number in their songbook (max + 1); duplicate numbers are allowed but flagged.** Why: people
+  find hymns by number (user feedback).
+- **Undo a delete from "Canti eliminati"** at the end of the songbook list. Why: a deleted song disappears from search, so
+  its history would otherwise be unreachable; deleting by mistake is the likeliest mistake to undo.
+- **Editing is PC-only**; the phone remote stays show/navigate only. Why: matches the remote's scope in CLAUDE.md.
 - **Operator columns are resizable** (drag the dividers or focus one and use ←/→; widths remembered in `localStorage`,
   separate left width for Songs and Bible; middle column never below 340 px).
   Why: user request; the Bible pickers need more room than the song list.
@@ -59,3 +80,10 @@ Newest first. One line of decision, one line of why.
 - **2026-11-25: bundle Inter instead of relying on installed fonts.** `@fontsource-variable/inter` (OFL-1.1), upright weight
   axis only (~200 kB, browsers fetch only the subsets they use). Why: the church PC, phones and the projector must look
   the same and work offline; the stack named Inter but almost no machine had it.
+- 2026-11-26: Slide list long moves are faked: jump silently to 160px short of the slide on air, then smooth-scroll the rest (a new song/chapter centres it). A real smooth scroll from the top raced through the whole chapter on every typed Bible reference.
+- 2026-11-26: The on-screen reference is a fixed strip at the bottom/top edge (theme fields ref_show, ref_position, ref_align, ref_size), not part of the centred text block, which made it jump with every verse length. Songs get one too: "12. Titolo (Raccolta)".
+- 2026-11-26: No ✎ edit button on song rows: clicks near it kept opening the editor instead of showing the song. Edit via "Modifica canto" on the song on air.
+- 2026-11-26: Song numbers in the list are right-aligned (next to the title) in a column as wide as the songbook's longest number, 12px row padding.
+- 2026-11-26: Saving a song never changes what is on air (it used to rebuild the slides at once). The operator clicks "Metti in onda" in the editor on purpose; for the song already on air it keeps the current slide (`show_song` `keep: true`).
+- 2026-11-26: The editor's "Metti in onda" became "Aggiorna lo schermo", shown only while the song is on air: the editor's use mid-service is fixing a typo on screen; putting a song on air stays in the song list.
+- 2026-11-26: Slide length check reuses the projector's own fit loop on a hidden miniature (`Screen` `bind:fit`) instead of counting lines or characters, so it follows the theme's font, size and reference strip.

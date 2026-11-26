@@ -49,7 +49,9 @@
     --strong-hover: #1c2027;
   }
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
+/* Scrolling lists: room for the scrollbar so it never sits on top of (or flush against) a button. */
+.scrolls { scrollbar-gutter: stable; padding-right: 10px; }
 body { margin: 0; font-family: 'Inter Variable', Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
 button, input, select { font: inherit; color: var(--text); }
 button { cursor: pointer; touch-action: manipulation; background: var(--panel); border: 1px solid var(--control-border); border-radius: 10px; }

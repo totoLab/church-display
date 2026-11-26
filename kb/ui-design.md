@@ -29,11 +29,41 @@ Three resizable columns (drag the dividers or ←/→ on a focused divider; widt
    - Canti (`SongsPanel.svelte`): one search box (title, lyrics or song number); songbooks as expandable toggles with
      their songs underneath in song-number order; searching keeps the same grouping with only matches.
    - Bibbia (`BiblePanel.svelte`): typed reference resolved live ("→ Giovanni 3:16", Enter shows it), plus
-     Libro (Nuovo/Antico Testamento toggle) → Capitolo → Versetto grids. Clicking a verse sends it live.
+     Libro → Capitolo → Versetto grids. Above the books, an **Antico | Nuovo** switch (both always visible, full words on
+     the phone); it follows whatever goes on air, so a typed `sal 23` flips it to Antico.
+     Books are grouped by section, each with a coloured heading and a colour stripe/tint on its buttons (AT: Pentateuco,
+     Libri storici, Libri poetici, Profeti maggiori, Profeti minori; NT: Vangeli, Atti, Lettere di Paolo, Lettere generali,
+     Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Names over 16
+     characters take a full row. Clicking a verse sends it live.
 2. **Middle: the item on air** (`SlideList.svelte`): title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
    Keyboard hints: ↑↓ slide, B blank, L logo, Ctrl K search.
 3. **Right: live.** On-air preview, next preview, **Schermo nero** and **Logo** buttons, QR code + URL for the phone.
+
+## Song editor (`src/SongEditor.svelte`, PC only)
+
+Shown **in the middle column**, so the song list (left) and the live column (right) stay visible. Opened from
+**+ Nuovo canto** or **+ Nuova raccolta** (in the top bar after Canti | Bibbia, only on the Canti tab),
+**Modifica canto** above the song on air, or a row under **Canti eliminati**.
+- While it is open, clicking a song in the list **opens it in the editor** instead of sending it live (a blue note says so;
+  the edited song is highlighted). Unsaved changes → "Esci senza salvare / Resta" in the editor's footer.
+- **Testo:** Titolo; Raccolta = dropdown of songbooks + "+ Nuova raccolta…" (`BookPicker.svelte`); changing it moves the song.
+  Numero: a new song gets the **next free number** (max + 1) of its songbook until the user types one; a number already
+  used in that songbook shows "è già di «…»" with **Usa N**. One card per slide (label, ↑ ↓, Copia, Togli), **+ Strofa** / **+ Ritornello**.
+- **Incolla tutto il testo**: paste a whole song; a blank line starts a new slide. A block whose first line is only
+  "Rit." / "Ritornello" / "Coro" / "Chorus" becomes a Rit. slide; "1." / "Strofa 2" headings are dropped; the rest are S1, S2…
+  Empty song → "Crea N diapositive"; otherwise "Sostituisci il testo" or "Aggiungi in fondo" (verse numbering continues).
+- **Too long for the screen**: each slide is drawn on a hidden 640×360 `Screen` with the theme on air; `Screen` reports
+  the font size its fit loop ended at (`bind:fit`, in cqh, 0 = doesn't fit at all). Under 5.5 cqh × theme size (≈60 px on
+  1080p, about 10+ lines) the card warns, with **Dividi in due** (at the blank line nearest the middle, else the middle line).
+  On the real library about 1 slide in 1500 is flagged.
+- **Copia in un'altra raccolta** (needs no unsaved changes): saves a copy with the next free number there and opens the copy.
+- **Explicit Salva (Ctrl S)**: each save is a history entry. **Aggiorna lo schermo** once saved, and only while this song is
+  on air: saving never touches the screen; this button puts the saved version on screen on the same slide (a typo fix
+  mid-service). Showing a song is the list's job, so the editor has no "show" button for songs not on air. Elimina canto with inline confirm.
+- **Cronologia:** every version (date, title or "Eliminato", this PC / other PC); **Ripristina questa versione** appends it as
+  a new version. Stacks vertically when the middle column is under 560 px (container query).
+- The phone never shows edit controls.
 
 ## Phone remote (`src/Remote.svelte`)
 
@@ -46,7 +76,9 @@ Bottom tabs: **In onda | Canti | Bibbia**.
 ## Projector (`src/Output.svelte`)
 
 Drawn by `Screen.svelte` with the theme on air: background colour/image with effects, text that shrinks to fit,
-Bible reference under the verse. Logo shows the theme's logo image (the app name as text if none).
+the reference in a fixed strip at the bottom (or top) edge, so it never moves with the text: `Giovanni 3:16` for a verse,
+`12. Titolo (Raccolta)` for a song (no number when it has none). Per theme in Settings → Riferimento: show, In basso/In alto,
+alignment, size. The text box keeps the strip clear. Logo shows the theme's logo image (the app name as text if none).
 
 ## Changes after the canvas
 

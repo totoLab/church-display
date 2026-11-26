@@ -6,9 +6,21 @@
   import SlideList from './SlideList.svelte';
   import Screen from './Screen.svelte';
   import Settings from './Settings.svelte';
+  import SongEditor from './SongEditor.svelte';
 
   let tab = $state('songs'); // songs | bible
   let settingsOpen = $state(false);
+  // Song editor in the middle column: { id, book, newBook } while open ('' id = new song).
+  let editing = $state(null);
+  let editorDirty = $state(false);
+  let pending = $state(null); // song the operator asked to open while the editor has unsaved changes
+  function edit(id, book = '', newBook = false) {
+    if (editing && id && id === editing.id) return; // already open
+    const next = { id, book, newBook };
+    if (editing && editorDirty) return (pending = next);
+    pending = null;
+    editing = next;
+  }
 
   // Themes for the live picker; reloaded when Settings closes.
   let themes = $state([]);
@@ -68,11 +80,12 @@
   });
 
   function onkey(e) {
+    if (settingsOpen) return; // the overlay handles its own keys
     if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
       document.querySelector('[data-search]')?.focus();
       return e.preventDefault();
     }
-    if (settingsOpen || ['INPUT', 'SELECT'].includes(e.target.tagName)) return;
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
     if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(e.key)) send({ cmd: 'next' });
     else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) send({ cmd: 'prev' });
     else if (e.key === 'b') send({ cmd: 'blank' });
@@ -94,6 +107,10 @@
       <button class:primary={tab === 'songs'} onclick={() => (tab = 'songs')}>Canti</button>
       <button class:primary={tab === 'bible'} onclick={() => (tab = 'bible')}>Bibbia</button>
     </div>
+    {#if tab === 'songs'}
+      <button class="new" onclick={() => edit('')}>+ Nuovo canto</button>
+      <button class="new" onclick={() => edit('', '', true)}>+ Nuova raccolta</button>
+    {/if}
     <span class="grow"></span>
     <button class="gear" onclick={() => (settingsOpen = true)} aria-label="Impostazioni">
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
@@ -104,18 +121,30 @@
 
   <div class="cols" style="grid-template-columns: {widths[tab]}px 6px minmax(0, 1fr) 6px {widths.right}px">
     <section class="left">
-      {#if tab === 'songs'}<SongsPanel />{:else}<BiblePanel />{/if}
+      {#if tab === 'songs'}<SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} current={editing?.id ?? ''} />{:else}<BiblePanel />{/if}
     </section>
 
     <div class="split" role="separator" aria-orientation="vertical" aria-label="Ridimensiona la colonna sinistra" tabindex="0" onpointerdown={drag(tab, 1)} onkeydown={nudge(tab, 1)}></div>
 
     <section class="mid">
-      {#if live.slides.length}
+      {#if editing}
+        <SongEditor
+          id={editing.id} book={editing.book} newBook={editing.newBook} pending={!!pending} bind:dirty={editorDirty}
+          onclose={() => ((editing = null), (pending = null))}
+          onsaved={(id) => (editing = { ...editing, id, newBook: false })}
+          ondiscard={() => ((editorDirty = false), (editing = pending), (pending = null))}
+          onkeep={() => (pending = null)}
+        />
+      {:else if live.slides.length}
         <div class="head">
           <h1>{live.title}</h1>
           <span>{live.subtitle}</span>
+          {#if live.kind === 'song' && live.song_id}
+            <span class="grow"></span>
+            <button class="edit" onclick={() => edit(live.song_id)}>Modifica canto</button>
+          {/if}
         </div>
-        <div class="slides"><SlideList /></div>
+        <div class="slides scrolls"><SlideList /></div>
         <div class="keys"><span>↑ ↓ diapositiva</span><span>B schermo nero</span><span>L logo</span><span>Ctrl K cerca</span></div>
       {:else}
         <div class="empty">Scegli un canto o un versetto: andrà in onda qui.</div>
@@ -160,6 +189,7 @@
   .app { height: 100vh; display: flex; flex-direction: column; }
   header { height: 64px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
   .brand { font-size: 1.1rem; }
+  .new { height: 44px; padding: 0 14px; font-weight: 600; white-space: nowrap; color: var(--accent-ink); border-color: var(--accent); }
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 40px; padding: 0 20px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
@@ -173,10 +203,11 @@
   section { padding: 16px; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
   .left { background: var(--panel); }
   .right { background: var(--panel); overflow-y: auto; }
-  .head { display: flex; align-items: baseline; gap: 12px; }
+  .head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
   h1 { margin: 0; font-size: 1.5rem; }
   .head span { color: var(--muted); }
-  .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px; }
+  .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
+  .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 4px 4px; }
   .keys { display: flex; gap: 18px; color: var(--muted); font-size: 0.85rem; }
   .empty { margin: auto; color: var(--muted); font-size: 1.1rem; }
   .cap { font-size: 0.8rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }

@@ -31,7 +31,25 @@
     return () => clearTimeout(t);
   });
 
-  let shownBooks = $derived(books.filter((b) => (b.no <= 39) === ot));
+  // Traditional sections of the 66-book canon, by book number; each gets a colour (`--c1`…`--c5`).
+  const SECTIONS = [
+    [5, 'Pentateuco'], [17, 'Libri storici'], [22, 'Libri poetici'], [27, 'Profeti maggiori'], [39, 'Profeti minori'],
+    [43, 'Vangeli'], [44, 'Atti'], [57, 'Lettere di Paolo'], [65, 'Lettere generali'], [66, 'Apocalisse'],
+  ];
+  const sectionOf = (no) => {
+    const i = SECTIONS.findIndex(([last]) => no <= last);
+    return i < 0 ? { name: 'Altri libri', color: 0 } : { name: SECTIONS[i][1], color: (i % 5) + 1 };
+  };
+  let groups = $derived(
+    books
+      .filter((b) => (b.no <= 39) === ot)
+      .reduce((gs, b) => {
+        const sec = sectionOf(b.no);
+        if (gs.at(-1)?.name !== sec.name) gs.push({ ...sec, books: [] });
+        gs.at(-1).books.push(b);
+        return gs;
+      }, []),
+  );
   let book = $derived(books.find((b) => b.no === sel.book));
   let chapters = $derived(book ? book.chapters.map((_, i) => i + 1) : []);
   let verses = $derived(book && sel.chapter ? Array.from({ length: book.chapters[sel.chapter - 1] }, (_, i) => i + 1) : []);
@@ -39,6 +57,7 @@
   function show(b, chapter, verse) {
     send({ cmd: 'show_verse', book: b, chapter, verse });
     sel = { book: b, chapter, verse };
+    ot = b <= 39; // the book grid follows what went on air (e.g. a typed reference)
     onshown();
   }
   function submit() {
@@ -55,10 +74,13 @@
   const label = $derived(found ? `${found.name} ${found.chapter}:${found.verse}${found.to > found.verse ? '-' + found.to : ''}` : '');
 </script>
 
-<div class="panel" class:compact>
+<div class="panel scrolls" class:compact>
   <label for="bible-ref">Scrivi il riferimento</label>
   <div class="row">
-    <input id="bible-ref" data-search placeholder="gv 3 16" bind:value={ref} onkeydown={(e) => e.key === 'Enter' && submit()} autocomplete="off" />
+    <div class="search">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+      <input id="bible-ref" data-search placeholder="gv 3 16" bind:value={ref} onkeydown={(e) => e.key === 'Enter' && submit()} autocomplete="off" />
+    </div>
     {#if compact}<button class="on go" disabled={!found} onclick={submit}>Mostra</button>{/if}
   </div>
   {#if found}
@@ -83,13 +105,21 @@
   <div class="pickers">
     {#if !compact || step === 'book'}
       <div class="col">
-        <div class="cap">LIBRO · {ot ? 'ANTICO' : 'NUOVO'} TESTAMENTO</div>
-        <div class="grid books">
-          {#each shownBooks as b (b.no)}
-            <button class:primary={sel.book === b.no} onclick={() => pickBook(b.no)}>{b.name}</button>
-          {/each}
+        <div class="cap">LIBRO · TESTAMENTO</div>
+        <div class="testament" role="group" aria-label="Testamento">
+          <button class:primary={ot} aria-pressed={ot} onclick={() => (ot = true)}>{compact ? 'Antico Testamento' : 'Antico'}</button>
+          <button class:primary={!ot} aria-pressed={!ot} onclick={() => (ot = false)}>{compact ? 'Nuovo Testamento' : 'Nuovo'}</button>
         </div>
-        <button class="dashed" onclick={() => (ot = !ot)}>{ot ? 'Nuovo' : 'Antico'} Testamento…</button>
+        {#each groups as g (g.name)}
+          <div class="section" style="--c: var(--c{g.color})">
+            <div class="sec-name"><i></i>{g.name}</div>
+            <div class="grid books">
+              {#each g.books as b (b.no)}
+                <button class:primary={sel.book === b.no} class:long={b.name.length > 16} onclick={() => pickBook(b.no)}>{b.name}</button>
+              {/each}
+            </div>
+          </div>
+        {/each}
       </div>
     {/if}
     {#if !compact || step !== 'book'}
@@ -120,10 +150,24 @@
 </div>
 
 <style>
+  /* Section colours: ≥3:1 against the panel in each palette. */
+  .panel { --c0: var(--muted); --c1: #b45309; --c2: #15803d; --c3: #7e22ce; --c4: #0f766e; --c5: #be185d; }
+  @media (prefers-color-scheme: dark) {
+    .panel { --c1: #fbbf24; --c2: #4ade80; --c3: #c084fc; --c4: #2dd4bf; --c5: #f472b6; }
+  }
+  .section { display: flex; flex-direction: column; gap: 4px; }
+  .sec-name { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 700; color: var(--c); }
+  .sec-name i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .books .long { grid-column: span 2; }
+  .section .books button:not(.primary) { border-left: 5px solid var(--c); background: color-mix(in srgb, var(--c) 9%, var(--panel)); }
+  .section .books button:not(.primary):hover { background: color-mix(in srgb, var(--c) 18%, var(--panel)); }
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; overflow-y: auto; }
   label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
   .row { display: flex; gap: 8px; }
   input { font-size: 1.25rem; font-weight: 600; height: 52px; }
+  .search { position: relative; flex: 1; min-width: 0; }
+  .search input { padding-left: 48px; }
+  .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
   .go { height: 52px; padding: 0 18px; font-weight: 700; }
   .go:disabled { opacity: 0.5; cursor: default; }
   .resolved { font-weight: 600; color: var(--accent-ink); }
@@ -141,7 +185,10 @@
   .grid button { height: 36px; padding: 0 8px; border-radius: 8px; font-size: 0.9rem; font-weight: 500; }
   .books button { text-align: left; font-size: 0.85rem; padding: 0 6px; white-space: nowrap; }
   .nums button { padding: 0; }
-  .dashed { height: 36px; border-style: dashed; background: transparent; font-size: 0.9rem; }
+  .testament { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
+  .testament button { height: 40px; border: 0; background: transparent; font-weight: 600; font-size: 0.9rem; padding: 0 6px; }
+  .testament button.primary { background: var(--accent); color: #fff; }
+  .compact .testament button { height: 48px; font-size: 1rem; }
   .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .steps button { height: 48px; font-weight: 600; font-size: 0.9rem; }
   .steps button:disabled { opacity: 0.5; cursor: default; }

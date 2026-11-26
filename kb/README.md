@@ -20,3 +20,4 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [ui-design.md](ui-design.md) | The UI design, the design canvas, and every UI decision made since |
 | [sessions/2026-11-24.md](sessions/2026-11-24.md) | Chronological log of the first build session |
 | [sessions/2026-11-25.md](sessions/2026-11-25.md) | Themes, Settings screen, output monitor picker |
+| [sessions/2026-11-26.md](sessions/2026-11-26.md) | Song editor, history and restore, test instance |

@@ -18,7 +18,7 @@
       <span class="status"><i class="dot" class:ok={live.connected}></i>{live.connected ? 'Connesso' : 'Non connesso'}</span>
     </header>
     <main class="live">
-      <div class="scroll">
+      <div class="scroll scrolls">
         {#if live.slides.length}
           <SlideList big />
         {:else}
