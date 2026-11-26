@@ -44,6 +44,18 @@ node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "c
 `CHURCHDISPLAY_HEADLESS` (debug builds only) opens no windows. `fill:<css>=<text>` types into any input/textarea (`\n` = new line); `pick:<css>=<value>` chooses a `<select>` option.
 Kill both afterwards: the test core is the one started with the full binary path; `tauri dev`'s is `target/debug/churchdisplay`.
 
+## 2c. Screenshots in WebKitGTK: `tools/wk-shot.py`
+
+`ui-shot.mjs` renders in Chromium (= Windows' WebView2). The Linux app runs on WebKitGTK, which renders some CSS differently
+(it drops `text-shadow` when `paint-order` is set). To see what the Linux app sees:
+```
+WEBKIT_DISABLE_DMABUF_RENDERER=1 GDK_BACKEND=wayland python3 -I tools/wk-shot.py "http://localhost:1421/#/operator" /tmp/wk.png \
+  "[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Impostazioni')).click()"
+```
+Needs `python-gobject` + `webkit2gtk-4.1` and a running desktop session. Without `GDK_BACKEND=wayland` it aborts with
+"GDK is not able to create a GL context". The JS argument runs 1.5 s after load, and the shot is taken at 3 s.
+Also: never `pkill -f <pattern>` from a shell whose own command line contains the pattern: it kills that shell (exit 144).
+
 ## 3. Driving the live state: `tools/ws-flow.mjs`
 
 Connects as a viewer and as a phone, sends a sequence of commands and prints the resulting state

@@ -89,3 +89,5 @@ Newest first. One line of decision, one line of why.
 - 2026-11-26: Slide length check reuses the projector's own fit loop on a hidden miniature (`Screen` `bind:fit`) instead of counting lines or characters, so it follows the theme's font, size and reference strip.
 - 2026-11-26: Keyboard shortcuts across the operator (help sheet on ?/F1). Number keys jump by verse label (S1…), not slide position, so "2" is the second verse even with choruses in between; R goes to the next chorus. Enter in a search leaves the box so the arrows go back to driving the slides. Rule in CLAUDE.md: every new feature is checked for a shortcut.
 - 2026-11-26: Ctrl ← / Ctrl → switch Canti / Bibbia (user's choice; Ctrl 1 / 2 kept). Live keys also work in the projector window.
+- 2026-11-26: Text effects are theme fields (never per slide). The shadow keeps its on/off switch so old themes keep their look.
+- 2026-11-26: Text outline is a second, stroked copy of the text behind the letters, not `paint-order`: WebKitGTK drops text-shadow with paint-order, which hid the shadow on Linux.

@@ -5,7 +5,7 @@ Code: `src-tauri/src/settings.rs` (model, validation, which theme applies), `mai
 
 ## Model
 
-- `Theme`: font (sans/serif/condensed), size %, text colour, shadow, background colour, background image (asset hash),
+- `Theme`: font (sans/serif/condensed), size %, text colour, text effects (below), shadow, background colour, background image (asset hash),
   blur, brightness, tint colour + strength, logo image (asset hash). All values are validated in the core
   (`Settings::validated`): colours must be `#rrggbb` and asset refs 64 hex chars, because they end up in CSS/URLs on every screen.
 - `Settings`: themes, `default_theme`, `bible_theme` ("" = global default), `book_themes` (songbook name → theme id),
@@ -14,6 +14,22 @@ Code: `src-tauri/src/settings.rs` (model, validation, which theme applies), `mai
 - Which theme is on air: live pick → songbook/Bible default → global default → first theme (`Settings::theme_for`).
   The resolved theme travels inside the live state (`live.theme`), so the projector needs no extra request.
 - Lock order in the core: `live` before `settings`.
+
+## Text effects
+
+Fields: `weight` (light/normal/bold), `italic`, `uppercase`, `outline` + `outline_color`, `shadow` + `shadow_color`,
+`shadow_opacity`, `shadow_blur`, `shadow_distance`, `align`, `valign` (middle/top/bottom), `line_height` (% of 1.3),
+`letter_spacing`, `band` + `band_color` + `band_opacity`. Sizes are in 1/100 em, so they scale with the auto-fit.
+- Themes saved before these existed load with the defaults (`#[serde(default)]` takes them from `Theme::default()`);
+  `Screen.svelte` and `Settings.svelte` also fall back per field, because an old theme can reach them before the core resaves it.
+- Outline: the text is drawn twice in one grid cell (`layers` snippet in `Screen.svelte`): a back copy with
+  `-webkit-text-stroke` (twice the width, only the outer half shows) and the shadow, and the plain letters on top.
+- **Gotcha (WebKitGTK):** never use `paint-order` on text. WebKitGTK (the Linux webview) drops `text-shadow` on any element
+  with `paint-order` set, so the shadow colour seemed to do nothing in the app while Chromium screenshots looked right.
+  Found with `tools/wk-shot.py` (see debugging.md).
+- The reference strip uses the same font, colour, italic, outline and shadow as the text, not caps, weight or band.
+- **Gotcha (auto-fit):** the fit loop measures the text block's own height, not `scrollHeight`. With `valign: bottom`
+  (`justify-content: flex-end`) the overflow goes upwards, `scrollHeight` never counts it, and the first lines were cut off.
 
 ## API
 
@@ -42,4 +58,4 @@ Moving between two real monitors is verified on Windows (see [windows.md](window
 ## Not done yet
 
 - Whether themes sync between PCs (settings are local for now).
-- Text alignment/position, outline, per-theme reference style: not requested yet.
+- Per-theme reference style beyond show/position/align/size: not requested yet.

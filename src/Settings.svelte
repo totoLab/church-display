@@ -33,6 +33,10 @@
   }
 
   let theme = $derived(s?.themes.find((t) => t.id === cur));
+  // Themes saved before the text effects existed lack those fields until the core fills them in; read with a fallback.
+  const FALLBACK = { weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000', shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4, align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50 };
+  const v = (k) => theme[k] ?? FALLBACK[k];
+  const set = (k, val) => ((theme[k] = val), save());
   const sample = 'Testo di prova sullo schermo\nseconda riga, per vedere il tema';
 
   const newId = () => 't' + Date.now().toString(36);
@@ -124,9 +128,55 @@
                   <option value="condensed">Stretto</option>
                 </select>
               </label>
+              <label>Spessore
+                <select value={v('weight')} onchange={(e) => set('weight', e.currentTarget.value)}>
+                  <option value="light">Sottile</option>
+                  <option value="normal">Normale</option>
+                  <option value="bold">Grassetto</option>
+                </select>
+              </label>
               <label>Grandezza {theme.size}%<input type="range" min="50" max="200" step="5" bind:value={theme.size} oninput={save} /></label>
               <label class="row">Colore<input type="color" bind:value={theme.color} oninput={save} /></label>
+              <label class="row"><input type="checkbox" checked={v('italic')} onchange={(e) => set('italic', e.currentTarget.checked)} />Corsivo</label>
+              <label class="row"><input type="checkbox" checked={v('uppercase')} onchange={(e) => set('uppercase', e.currentTarget.checked)} />TUTTO MAIUSCOLO</label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Contorno e ombra</legend>
+              <label>Contorno {v('outline') ? v('outline') : 'nessuno'}<input type="range" min="0" max="15" value={v('outline')} oninput={(e) => set('outline', +e.currentTarget.value)} /></label>
+              {#if v('outline')}<label class="row">Colore contorno<input type="color" value={v('outline_color')} oninput={(e) => set('outline_color', e.currentTarget.value)} /></label>{/if}
               <label class="row"><input type="checkbox" bind:checked={theme.shadow} onchange={save} />Ombra dietro il testo</label>
+              {#if theme.shadow}
+                <label class="row">Colore ombra<input type="color" value={v('shadow_color')} oninput={(e) => set('shadow_color', e.currentTarget.value)} /></label>
+                <label>Intensità ombra {v('shadow_opacity')}%<input type="range" min="0" max="100" step="5" value={v('shadow_opacity')} oninput={(e) => set('shadow_opacity', +e.currentTarget.value)} /></label>
+                <label>Sfumatura ombra {v('shadow_blur')}<input type="range" min="0" max="50" value={v('shadow_blur')} oninput={(e) => set('shadow_blur', +e.currentTarget.value)} /></label>
+                <label>Distanza ombra {v('shadow_distance')}<input type="range" min="0" max="30" value={v('shadow_distance')} oninput={(e) => set('shadow_distance', +e.currentTarget.value)} /></label>
+              {/if}
+            </fieldset>
+
+            <fieldset>
+              <legend>Disposizione</legend>
+              <label>Allineamento
+                <select value={v('align')} onchange={(e) => set('align', e.currentTarget.value)}>
+                  <option value="center">Al centro</option>
+                  <option value="left">A sinistra</option>
+                  <option value="right">A destra</option>
+                </select>
+              </label>
+              <label>Posizione verticale
+                <select value={v('valign')} onchange={(e) => set('valign', e.currentTarget.value)}>
+                  <option value="middle">Al centro</option>
+                  <option value="top">In alto</option>
+                  <option value="bottom">In basso</option>
+                </select>
+              </label>
+              <label>Interlinea {v('line_height')}%<input type="range" min="70" max="200" step="5" value={v('line_height')} oninput={(e) => set('line_height', +e.currentTarget.value)} /></label>
+              <label>Spaziatura lettere {v('letter_spacing')}<input type="range" min="-5" max="30" value={v('letter_spacing')} oninput={(e) => set('letter_spacing', +e.currentTarget.value)} /></label>
+              <label class="row"><input type="checkbox" checked={v('band')} onchange={(e) => set('band', e.currentTarget.checked)} />Fascia dietro il testo</label>
+              {#if v('band')}
+                <label class="row">Colore fascia<input type="color" value={v('band_color')} oninput={(e) => set('band_color', e.currentTarget.value)} /></label>
+                <label>Opacità fascia {v('band_opacity')}%<input type="range" min="0" max="100" step="5" value={v('band_opacity')} oninput={(e) => set('band_opacity', +e.currentTarget.value)} /></label>
+              {/if}
             </fieldset>
 
             <fieldset>
