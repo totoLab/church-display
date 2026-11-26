@@ -57,6 +57,7 @@
   function show(b, chapter, verse) {
     send({ cmd: 'show_verse', book: b, chapter, verse });
     sel = { book: b, chapter, verse };
+    ot = b <= 39; // the book grid follows what went on air (e.g. a typed reference)
     onshown();
   }
   function submit() {
@@ -104,7 +105,11 @@
   <div class="pickers">
     {#if !compact || step === 'book'}
       <div class="col">
-        <div class="cap">LIBRO · {ot ? 'ANTICO' : 'NUOVO'} TESTAMENTO</div>
+        <div class="cap">LIBRO · TESTAMENTO</div>
+        <div class="testament" role="group" aria-label="Testamento">
+          <button class:primary={ot} aria-pressed={ot} onclick={() => (ot = true)}>{compact ? 'Antico Testamento' : 'Antico'}</button>
+          <button class:primary={!ot} aria-pressed={!ot} onclick={() => (ot = false)}>{compact ? 'Nuovo Testamento' : 'Nuovo'}</button>
+        </div>
         {#each groups as g (g.name)}
           <div class="section" style="--c: var(--c{g.color})">
             <div class="sec-name"><i></i>{g.name}</div>
@@ -115,7 +120,6 @@
             </div>
           </div>
         {/each}
-        <button class="dashed" onclick={() => (ot = !ot)}>{ot ? 'Nuovo' : 'Antico'} Testamento…</button>
       </div>
     {/if}
     {#if !compact || step !== 'book'}
@@ -181,7 +185,10 @@
   .grid button { height: 36px; padding: 0 8px; border-radius: 8px; font-size: 0.9rem; font-weight: 500; }
   .books button { text-align: left; font-size: 0.85rem; padding: 0 6px; white-space: nowrap; }
   .nums button { padding: 0; }
-  .dashed { height: 36px; border-style: dashed; background: transparent; font-size: 0.9rem; }
+  .testament { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
+  .testament button { height: 40px; border: 0; background: transparent; font-weight: 600; font-size: 0.9rem; padding: 0 6px; }
+  .testament button.primary { background: var(--accent); color: #fff; }
+  .compact .testament button { height: 48px; font-size: 1rem; }
   .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .steps button { height: 48px; font-weight: 600; font-size: 0.9rem; }
   .steps button:disabled { opacity: 0.5; cursor: default; }

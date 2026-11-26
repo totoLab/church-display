@@ -29,7 +29,8 @@ Three resizable columns (drag the dividers or ←/→ on a focused divider; widt
    - Canti (`SongsPanel.svelte`): one search box (title, lyrics or song number); songbooks as expandable toggles with
      their songs underneath in song-number order; searching keeps the same grouping with only matches.
    - Bibbia (`BiblePanel.svelte`): typed reference resolved live ("→ Giovanni 3:16", Enter shows it), plus
-     Libro (Nuovo/Antico Testamento toggle) → Capitolo → Versetto grids.
+     Libro → Capitolo → Versetto grids. Above the books, an **Antico | Nuovo** switch (both always visible, full words on
+     the phone); it follows whatever goes on air, so a typed `sal 23` flips it to Antico.
      Books are grouped by section, each with a coloured heading and a colour stripe/tint on its buttons (AT: Pentateuco,
      Libri storici, Libri poetici, Profeti maggiori, Profeti minori; NT: Vangeli, Atti, Lettere di Paolo, Lettere generali,
      Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Names over 16
