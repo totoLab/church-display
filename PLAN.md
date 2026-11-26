@@ -114,7 +114,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - [x] Try on a real phone (verified 2026-11-25).
 
 **M1. MVP (first Sunday)** — in progress: UI built to the design canvas; done = ✔, still to do = rest. Songbooks list in song-number order; operator columns are resizable.
-- Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter), song editor ✔ (in the middle column next to the song list; new/edit/delete, move or copy to another songbook, new songbooks, next free number suggested; explicit Save; saving never changes the screen, "Metti in onda" puts the new version on air), history UI ✔ (every version, restore, "Canti eliminati" to undo a delete).
+- Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter), song editor ✔ (in the middle column next to the song list; new/edit/delete, move or copy to another songbook, new songbooks, next free number suggested; explicit Save; saving never changes the screen, "Aggiorna lo schermo" (only for the song on air) puts the new version on screen on the same slide; "Incolla tutto il testo" splits pasted lyrics into slides; slides too long for the screen are flagged, with "Dividi in due"), history UI ✔ (every version, restore, "Canti eliminati" to undo a delete).
 - VideoPsalm song + Bible import: parsers ✔, first-run import from `samples/` ✔ (1,306 songs + Bible). Still to do: an import screen (pick files, add a songbook or swap the Bible on an existing library), since installed builds have no `samples/` folder.
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
 - Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).
@@ -138,9 +138,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 
 ## Backlog
 Small issues raised during use, not yet scheduled.
-- **Editor "Metti in onda" should work only on the current slide** (raised 2026-11-26). Today it shows the saved song
-  and stays on the slide already on air (`show_song` `keep: true`). Exact meaning still to clarify with the user:
-  show the section being edited, refresh only the slide on screen, or offer the button only when the song is on air.
+- (empty)
 
 ## Risks
 - **VideoPsalm format is undocumented**: verify in M0 with real files.

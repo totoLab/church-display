@@ -50,9 +50,17 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
 - **Testo:** Titolo; Raccolta = dropdown of songbooks + "+ Nuova raccolta…" (`BookPicker.svelte`); changing it moves the song.
   Numero: a new song gets the **next free number** (max + 1) of its songbook until the user types one; a number already
   used in that songbook shows "è già di «…»" with **Usa N**. One card per slide (label, ↑ ↓, Copia, Togli), **+ Strofa** / **+ Ritornello**.
+- **Incolla tutto il testo**: paste a whole song; a blank line starts a new slide. A block whose first line is only
+  "Rit." / "Ritornello" / "Coro" / "Chorus" becomes a Rit. slide; "1." / "Strofa 2" headings are dropped; the rest are S1, S2…
+  Empty song → "Crea N diapositive"; otherwise "Sostituisci il testo" or "Aggiungi in fondo" (verse numbering continues).
+- **Too long for the screen**: each slide is drawn on a hidden 640×360 `Screen` with the theme on air; `Screen` reports
+  the font size its fit loop ended at (`bind:fit`, in cqh, 0 = doesn't fit at all). Under 5.5 cqh × theme size (≈60 px on
+  1080p, about 10+ lines) the card warns, with **Dividi in due** (at the blank line nearest the middle, else the middle line).
+  On the real library about 1 slide in 1500 is flagged.
 - **Copia in un'altra raccolta** (needs no unsaved changes): saves a copy with the next free number there and opens the copy.
-- **Explicit Salva (Ctrl S)**: each save is a history entry. **Metti in onda** once saved: saving never touches the screen; this button puts the saved version on air
-  (same slide if that song is already on air). Elimina canto with inline confirm.
+- **Explicit Salva (Ctrl S)**: each save is a history entry. **Aggiorna lo schermo** once saved, and only while this song is
+  on air: saving never touches the screen; this button puts the saved version on screen on the same slide (a typo fix
+  mid-service). Showing a song is the list's job, so the editor has no "show" button for songs not on air. Elimina canto with inline confirm.
 - **Cronologia:** every version (date, title or "Eliminato", this PC / other PC); **Ripristina questa versione** appends it as
   a new version. Stacks vertically when the middle column is under 560 px (container query).
 - The phone never shows edit controls.

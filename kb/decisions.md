@@ -85,3 +85,5 @@ Newest first. One line of decision, one line of why.
 - 2026-11-26: No ✎ edit button on song rows: clicks near it kept opening the editor instead of showing the song. Edit via "Modifica canto" on the song on air.
 - 2026-11-26: Song numbers in the list are right-aligned (next to the title) in a column as wide as the songbook's longest number, 12px row padding.
 - 2026-11-26: Saving a song never changes what is on air (it used to rebuild the slides at once). The operator clicks "Metti in onda" in the editor on purpose; for the song already on air it keeps the current slide (`show_song` `keep: true`).
+- 2026-11-26: The editor's "Metti in onda" became "Aggiorna lo schermo", shown only while the song is on air: the editor's use mid-service is fixing a typo on screen; putting a song on air stays in the song list.
+- 2026-11-26: Slide length check reuses the projector's own fit loop on a hidden miniature (`Screen` `bind:fit`) instead of counting lines or characters, so it follows the theme's font, size and reference strip.

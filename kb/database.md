@@ -30,7 +30,7 @@ Last edit wins = `max(hlc)` per song. Merging is idempotent (`INSERT OR IGNORE` 
 - `POST /api/songs/{id}/delete`, `POST /api/songs/{id}/restore {hlc}`, `GET /api/songs/deleted` (latest change is a deletion;
   listed as the version just before it).
 - Every change bumps `library` in the live state, so all clients reload their song lists. What is on air never changes on save:
-  the operator clicks **Metti in onda** in the editor (`show_song` with `keep: true` stays on the same slide, clamped).
+  the operator clicks **Aggiorna lo schermo** in the editor (only shown for the song on air) (`show_song` with `keep: true` stays on the same slide, clamped).
 - Lock order: `live` before `db`. `Core::song_changed` must be called with the `db` lock released.
 
 ## First run
