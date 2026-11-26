@@ -88,14 +88,11 @@
   <div class="books">
     {#each groups as g (g.name)}
       <div class="group">
-        <div class="headrow">
-          <button class="head" aria-expanded={g.expanded} onclick={() => toggle(g.name)}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" class:turned={g.expanded}><path d="M9 18l6-6-6-6" /></svg>
-            <span class="name">{g.name}</span>
-            <span class="count">{g.songs && results ? g.songs.length : g.count}</span>
-          </button>
-          {#if onedit}<button class="add" aria-label="Nuovo canto in «{g.name}»" title="Nuovo canto in questa raccolta" onclick={() => onedit('', g.name)}>+</button>{/if}
-        </div>
+        <button class="head" aria-expanded={g.expanded} onclick={() => toggle(g.name)}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" class:turned={g.expanded}><path d="M9 18l6-6-6-6" /></svg>
+          <span class="name">{g.name}</span>
+          <span class="count">{g.songs && results ? g.songs.length : g.count}</span>
+        </button>
         {#if g.expanded}
           <ul>
             {#if g.songs}
@@ -146,9 +143,6 @@
   .edit:hover { color: var(--accent-ink); background: var(--accent-soft); }
   .trash .name, .trash small { color: var(--muted); }
   .mode { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; font-size: 0.9rem; }
-  .headrow { display: flex; gap: 6px; }
-  .headrow .head { flex: 1; min-width: 0; }
-  .add { flex: none; width: 48px; font-size: 1.3rem; font-weight: 600; color: var(--accent-ink); }
   .newbook { min-height: 44px; font-weight: 600; color: var(--accent-ink); border-style: dashed; }
   .song.cur { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
   input { font-size: 1.1rem; font-weight: 500; }
