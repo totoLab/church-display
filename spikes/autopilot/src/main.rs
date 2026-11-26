@@ -129,6 +129,10 @@ impl Run {
                 }
                 let a = self.follower.finalize(&text);
                 self.note(a, t);
+                if !self.quiet && !text.is_empty() {
+                    let (pos, len) = self.follower.progress();
+                    println!("           at {pos}/{len} of slide {}", self.follower.current + 1);
+                }
                 self.last_partial.clear();
             }
             Ok(_) => {
@@ -148,8 +152,12 @@ impl Run {
 
     fn note(&mut self, a: Option<follow::Advance>, t: f32) {
         if let Some(a) = a {
-            println!("{t:7.2}s  >>> slide {} ({:?})", a.to + 1, a.rule);
-            self.events.push((t, a.to));
+            if a.rule == follow::Rule::Repeat {
+                println!("{t:7.2}s  ... slide {} again (repeat)", a.to + 1);
+            } else {
+                println!("{t:7.2}s  >>> slide {} ({:?})", a.to + 1, a.rule);
+                self.events.push((t, a.to));
+            }
         }
     }
 }

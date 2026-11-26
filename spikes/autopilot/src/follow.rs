@@ -39,6 +39,7 @@ pub fn fold_words(text: &str) -> Vec<String> {
 const STOP: &[&str] = &[
     "che", "del", "dal", "nel", "per", "con", "non", "una", "uno", "gli", "dei", "sul", "nei", "tra", "fra",
     "noi", "voi", "mio", "tuo", "suo", "tua", "sua", "mia", "chi", "poi", "sia", "era", "dell", "nella", "della",
+    "unk", // Vosk's [unk] token
 ];
 
 /// Folded words minus function words (two letters or fewer, or in `STOP`).
@@ -92,18 +93,12 @@ fn lcs(a: &[String], b: &[String]) -> usize {
     prev[b.len()]
 }
 
-/// Share of `target` found, in order, in `window`.
-fn score(window: &[String], target: &[String]) -> f32 {
-    if target.is_empty() {
-        return 0.0;
-    }
-    lcs(window, target) as f32 / target.len() as f32
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rule {
     EndOfSlide,
     Jump,
+    /// End of a pass of a slide marked "x2"/"bis": the slide stays on air for the repeat.
+    Repeat,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,40 +108,83 @@ pub struct Advance {
 }
 
 pub struct Params {
-    /// Recent words compared against the slides.
+    /// Recent words compared against the slides (for jumps).
     pub window: usize,
-    /// Words at the end of a slide that make up its "last line".
-    pub tail: usize,
-    /// Words at the start of a slide used by `Jump`.
-    pub head: usize,
-    pub end_threshold: f32,
-    pub jump_threshold: f32,
-    /// Share of the window found in the slide on air above which we never jump away.
-    pub inside_threshold: f32,
+    /// Where we are in the slide on air moves forward only, by at most this many words per
+    /// heard word (missed words are normal; a word much further ahead needs the word before it too).
+    pub lookahead: usize,
+    /// Move on when at most this many words of the slide are left.
+    pub end_remaining: usize,
+    /// A jump needs this many more matched words in the other slide than in the slide on air...
+    pub jump_margin: usize,
+    /// ...and this share of the window matched there...
+    pub jump_share: f32,
+    /// ...and at least this many matched words.
+    pub jump_min: usize,
 }
 
 impl Default for Params {
     fn default() -> Self {
-        Params { window: 6, tail: 4, head: 4, end_threshold: 0.6, jump_threshold: 0.75, inside_threshold: 0.7 }
+        Params { window: 6, lookahead: 6, end_remaining: 2, jump_margin: 2, jump_share: 0.5, jump_min: 3 }
     }
+}
+
+/// Repeat count written at the end of a slide: "(x2)", "x 3", "(bis)". 1 if none.
+pub fn repeats(text: &str) -> usize {
+    let w = fold_words(text);
+    match w.as_slice() {
+        [.., x, n] if x == "x" => n.parse().unwrap_or(1),
+        [.., last] if last == "bis" => 2,
+        [.., last] if last.len() > 1 && last.starts_with('x') => last[1..].parse().unwrap_or(1),
+        _ => 1,
+    }
+    .clamp(1, 9)
+}
+
+/// Move the position in `slide` forward over the heard `words`.
+fn track(slide: &[String], mut pos: usize, words: &[String], lookahead: usize) -> usize {
+    for (i, w) in words.iter().enumerate() {
+        let near = pos..slide.len().min(pos.saturating_add(lookahead));
+        if let Some(k) = near.clone().find(|&k| same(&slide[k], w)) {
+            pos = k + 1;
+            continue;
+        }
+        // Re-anchor further ahead only if the previous heard word sits just before it.
+        if let Some(prev) = i.checked_sub(1).map(|j| &words[j]) {
+            if let Some(k) = (near.end..slide.len())
+                .find(|&k| same(&slide[k], w) && (k.saturating_sub(3)..k).any(|j| same(&slide[j], prev)))
+            {
+                pos = k + 1;
+            }
+        }
+    }
+    pos
 }
 
 pub struct Follower {
     slides: Vec<Vec<String>>,
+    repeats: Vec<usize>,
     pub current: usize,
     params: Params,
-    /// Final words heard since the last change of slide.
+    /// Passes of the slide on air already sung to the end (for "x2" slides).
+    passes: usize,
+    /// Position in the slide on air after the final words (content words sung so far).
+    pos: usize,
+    /// Final words heard since the last decision.
     heard: Vec<String>,
-    /// Leading words of the utterance in progress that were heard before the last change.
+    /// Leading words of the utterance in progress that were heard before the last decision.
     skip: usize,
 }
 
 impl Follower {
     pub fn new(slides: &[String], params: Params) -> Self {
         Follower {
-            slides: slides.iter().map(|s| content_words(s)).collect(),
+            slides: slides.iter().map(|s| content_words(s).into_iter().filter(|w| w != "bis").collect()).collect(),
+            repeats: slides.iter().map(|s| repeats(s)).collect(),
             current: 0,
             params,
+            passes: 0,
+            pos: 0,
             heard: Vec::new(),
             skip: 0,
         }
@@ -156,73 +194,89 @@ impl Follower {
     #[allow(dead_code)] // used by the tests; the app will call it on manual next/prev
     pub fn set_current(&mut self, slide: usize, partial_len: usize) {
         self.current = slide.min(self.slides.len().saturating_sub(1));
+        self.passes = 0;
+        self.pos = 0;
         self.heard.clear();
         self.skip = partial_len;
+    }
+
+    /// Content words sung so far in the slide on air, and how many it has.
+    pub fn progress(&self) -> (usize, usize) {
+        (self.pos, self.slides[self.current].len())
     }
 
     /// Partial result of the utterance in progress (the whole utterance so far).
     pub fn partial(&mut self, text: &str) -> Option<Advance> {
         let words = content_words(text);
-        self.decide(&words)
+        self.decide(&words, false)
     }
 
     /// Final result: the utterance ended at a pause.
     pub fn finalize(&mut self, text: &str) -> Option<Advance> {
         let words = content_words(text);
-        let skip = self.skip.min(words.len());
-        let decision = self.decide(&words);
-        if decision.is_none() {
-            self.heard.extend(words[skip..].iter().cloned());
-        }
+        let decision = self.decide(&words, true);
         self.skip = 0;
         decision
     }
 
-    fn decide(&mut self, utterance: &[String]) -> Option<Advance> {
+    fn decide(&mut self, utterance: &[String], is_final: bool) -> Option<Advance> {
         let skip = self.skip.min(utterance.len());
-        let mut recent: Vec<String> = self.heard.clone();
-        recent.extend(utterance[skip..].iter().cloned());
+        let new = &utterance[skip..];
         let p = &self.params;
-        let window = &recent[recent.len().saturating_sub(p.window)..];
-        if window.len() < 2 {
-            return None;
-        }
-
+        let n = self.slides.len();
         let cur = &self.slides[self.current];
-        let tail = &cur[cur.len().saturating_sub(p.tail)..];
-        let decision = if self.current + 1 < self.slides.len() && score(window, tail) >= p.end_threshold {
+        let pos = track(cur, self.pos, new, p.lookahead);
+
+        let mut recent: Vec<String> = self.heard.clone();
+        recent.extend(new.iter().cloned());
+        let window = &recent[recent.len().saturating_sub(p.window)..];
+
+        let at_end = !cur.is_empty() && pos + p.end_remaining >= cur.len() && pos > 0;
+        let more_passes = self.passes + 1 < self.repeats[self.current];
+        let decision = if at_end && more_passes {
+            Some(Advance { to: self.current, rule: Rule::Repeat })
+        } else if at_end && self.current + 1 < n {
             Some(Advance { to: self.current + 1, rule: Rule::EndOfSlide })
-        } else if lcs(window, cur) as f32 / window.len() as f32 >= p.inside_threshold {
-            // The words still belong to the slide on air (also stops hopping between two
-            // identical copies of the chorus).
-            None
-        } else {
-            let mut best: Option<(f32, usize)> = None;
+        } else if window.len() >= p.jump_min {
+            // Which slide explains the heard words best, anywhere in it? Real singing gives
+            // scattered words, rarely a whole opening line. A jump must beat the slide on air by
+            // a margin, so an identical copy of the chorus never wins; between equals, the
+            // nearest one forward (the next chorus, not the previous one).
             let here = lcs(window, cur);
-            for (j, s) in self.slides.iter().enumerate() {
-                let head = &s[..s.len().min(p.head)];
-                // A jump must explain more of what was heard than the slide on air does
-                // (an identical copy of the chorus never can).
-                if j == self.current || lcs(window, head) <= here {
-                    continue;
-                }
-                let sc = score(window, head);
-                let better = match best {
-                    None => true,
-                    Some((b, bj)) => sc > b || (sc == b && j == self.current + 1 && bj != j),
-                };
-                if better {
-                    best = Some((sc, j));
+            let mut best: Option<(usize, usize)> = None; // (matched words, slide)
+            for step in 1..n {
+                let j = (self.current + step) % n;
+                let m = lcs(window, &self.slides[j]);
+                if best.is_none_or(|(bm, _)| m > bm) {
+                    best = Some((m, j));
                 }
             }
-            best.filter(|(sc, _)| *sc >= p.jump_threshold)
+            best.filter(|&(m, _)| m >= p.jump_min && m >= here + p.jump_margin && m as f32 / window.len() as f32 >= p.jump_share)
                 .map(|(_, j)| Advance { to: j, rule: Rule::Jump })
+        } else {
+            None
         };
 
-        if let Some(a) = decision {
-            self.current = a.to;
-            self.heard.clear();
-            self.skip = utterance.len();
+        match decision {
+            Some(a) => {
+                self.pos = match a.rule {
+                    Rule::Jump => track(&self.slides[a.to], 0, window, usize::MAX),
+                    _ => 0,
+                };
+                if a.rule == Rule::Repeat {
+                    self.passes += 1;
+                } else {
+                    self.current = a.to;
+                    self.passes = 0;
+                }
+                self.heard.clear();
+                self.skip = utterance.len();
+            }
+            None if is_final => {
+                self.pos = pos;
+                self.heard.extend(new.iter().cloned());
+            }
+            None => {}
         }
         decision
     }
@@ -310,6 +364,38 @@ mod tests {
     }
 
     #[test]
+    fn repeat_marker() {
+        assert_eq!(repeats("una via per me.(x2)"), 2);
+        assert_eq!(repeats("alleluia (bis)"), 2);
+        assert_eq!(repeats("canta x 3"), 3);
+        assert_eq!(repeats("solo una volta"), 1);
+    }
+
+    #[test]
+    fn slide_marked_x2_waits_for_the_second_pass() {
+        let ch2 = format!("{CH} (x2)");
+        let s: Vec<String> = vec![ch2, V2.into()];
+        let mut f = Follower::new(&s, Params::default());
+        assert_eq!(f.partial("alfa beta gamma delta epsilon zeta theta").unwrap().rule, Rule::Repeat);
+        assert_eq!(f.current, 0);
+        let a = f.partial("alfa beta gamma delta epsilon zeta theta iota alfa beta gamma delta epsilon zeta theta").unwrap();
+        assert_eq!(a, Advance { to: 1, rule: Rule::EndOfSlide });
+    }
+
+    #[test]
+    fn scattered_words_bring_back_the_chorus() {
+        let s: Vec<String> = vec![CH.into(), V2.into(), CH.into()];
+        let mut f = Follower::new(&s, Params::default());
+        f.set_current(1, 0);
+        f.finalize("beta");
+        f.finalize("delta [unk]");
+        // Mid-chorus words, never its opening line in one go: forward to the next chorus copy.
+        assert_eq!(f.partial("zeta theta").unwrap(), Advance { to: 2, rule: Rule::Jump });
+        // At the last chorus, more chorus words keep it there.
+        assert_eq!(f.partial("zeta theta epsilon alfa"), None);
+    }
+
+    #[test]
     fn stays_at_the_last_slide() {
         let mut f = Follower::new(&slides(), Params::default());
         f.set_current(2, 0);
@@ -319,8 +405,8 @@ mod tests {
     #[test]
     fn words_across_pauses_count() {
         let mut f = Follower::new(&slides(), Params::default());
-        assert_eq!(f.finalize("quinto sesto"), None);
-        let a = f.partial("settimo ottavo").unwrap();
+        assert_eq!(f.finalize("terzo quarto"), None);
+        let a = f.partial("quinto sesto").unwrap();
         assert_eq!(a.to, 1);
     }
 }

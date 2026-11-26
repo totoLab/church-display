@@ -37,12 +37,35 @@ clean and mixed with pink noise + a low drone. Spoken, not sung.
 | Word list vs open vocabulary | Word list: near-perfect transcript. Open: garbage on the same audio ("città di napoli", "temevo chat"), 5x slower. |
 | Speed | 57-73x real time on one CPU core; model loads in 0.5 s. |
 | Follower, clean / noisy / heavy noise | 3/3 slide changes, 0 wrong, every time; switches 0.8-2.1 s before the new slide's first word (one 2 s late at the heaviest noise). |
-| Real singing | **Not tested.** No recording here; next step needs a real one (see README). |
+| Real singing | See "Real recording" below. |
+
+### Real recording (2026-11-26)
+A phone recording from church, 174 s: a few seconds of speech, then one song with band and congregation
+(Grande è il Signore 171, 3 slides: chorus marked "(x2)", verse, chorus). Lyrics read from the user's songbook with
+`vp-song.py`, kept out of git. Slide times estimated from the recognised words (nobody marked them by ear): chorus
+repeat ends ~96 s, verse to ~133 s, chorus after.
+
+| | Result |
+|---|---|
+| Open vocabulary | Speech: near-perfect. Singing: fragments of whole lines, mostly the repeated chorus; the rest invented words (place names). |
+| Word list | 43 recognised utterances, all real song words; many short (1-3 words). 21x real time open, 50-58x with the list. |
+| Follower | Chorus held for its "(x2)" repeat; verse shown 4.8 s **before** the estimated change (during the chorus's last line, as an operator would); last chorus **13.6 s late**; 0 wrong moves. |
+| Why late | 108-160 s is the loudest part (band + full congregation, ~-17 dB): Vosk caught almost no content words there, so neither rule had anything to go on. |
+
+Verdict: following works where words get through and never went wrong; when the room gets loud, recognition gets
+sparse. Usable as an assistant that the operator can override with → at any time, not as a hands-off driver. Next tests:
+a recording from the sound desk (cleaner) instead of a phone in the room, and more songs.
 
 Follower lessons (all in `follow.rs` tests):
-- Ignore short function words (`e`, `la`, `ci`, `tua`...): they are the first lost under noise and say nothing about position.
-- A chorus pasted twice (as VideoPsalm stores it) made the follower hop between the copies. Fix: a jump must explain more of
-  the heard words than the slide on air does, and never jump while most heard words belong to the slide on air.
+- Track the position inside the slide, forward only: each heard word must come after the last one matched (up to 6 words
+  ahead; further only if the previous word sits just before it). A chorus that starts and ends with the same line made the
+  "last line heard" rule fire on the next pass's first line.
+- Move on with 2 content words left: that is the slide's last line, the moment a good operator presses next. Waiting for the
+  very last word missed the change when it was swallowed by the music.
+- Honour repeat markers at the end of a slide ("(x2)", "x 3", "(bis)"): VideoPsalm writes them in the lyrics.
+- Jumps: real singing gives scattered words, never a whole opening line, so judge which slide explains the recent words
+  best anywhere in it (at least 3 words, 2 more than the slide on air); nearest forward copy wins between identical choruses.
+- Ignore short function words (`e`, `la`, `ci`, `tua`, `[unk]`...): they are the first lost under noise and say nothing about position.
 - Track words "since the last change": Vosk partials hold the whole utterance until a pause, so after moving on, the
   already-heard words of that utterance are skipped.
 
@@ -50,7 +73,7 @@ Packaging notes: `libvosk.so` is 26 MB (Linux); the Windows zip brings `libvosk.
 next to the exe. The model (48 MB) should be downloaded on first use of autopilot, not bundled.
 
 ## Still to verify
-1. Accuracy on real congregational singing over music, recorded in church (the big unknown).
+1. More real songs, and a recording from the sound desk instead of a phone in the room (one phone recording tested so far, see above).
 2. Windows build and the mic path on real hardware (`--features mic` compiles on Linux; not run, no mic here).
 3. Songs with words missing from the model's vocabulary (names, archaic words): how many, and whether to fall back to the
    `[unk]` token or to sound-alike spellings.

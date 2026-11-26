@@ -24,10 +24,12 @@ target/release/autopilot-spike --model ... --song fixtures/canto-di-prova.txt --
 ```
 `--free` switches off the word list (open vocabulary) to compare. `--quiet` hides the partial results.
 
-To try a real recording: convert it with `ffmpeg -i in.m4a -ac 1 -ar 16000 -sample_fmt s16 out.wav`, write the song as a
+To try a real recording, take the song from a VideoPsalm songbook with
+`./vp-song.py SONGBOOK.json 171 > /tmp/song.txt` (number or part of the title), convert the audio with `ffmpeg -i in.m4a -ac 1 -ar 16000 -sample_fmt s16 out.wav`, write the song as a
 text file (slides separated by a blank line) and, for scoring, a truth file with one `seconds slide_index` line per slide
 (index from 0). Keep real lyrics and recordings out of git (copyright).
 
 ## Code
-- `src/follow.rs`: the follower (pure logic, unit-tested): end-of-slide rule, jump rule, stay-inside rule.
+- `src/follow.rs`: the follower (pure logic, unit-tested): position inside the slide, repeats, jumps.
 - `src/main.rs`: Vosk setup, word list, WAV / microphone input, scoring.
+- `vp-song.py`: one song from a VideoPsalm songbook in the spike's format (same parsing as `src-tauri/src/import.rs`).
