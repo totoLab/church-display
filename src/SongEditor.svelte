@@ -1,4 +1,5 @@
 <script>
+  import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import { api, post, send, live } from './live.svelte.js';
   import BookPicker from './BookPicker.svelte';
@@ -224,8 +225,8 @@
     <h1>{song?.id ? 'Modifica canto' : 'Nuovo canto'}</h1>
     {#if song?.id}
       <div class="tabs">
-        <button class:primary={tab === 'edit'} onclick={() => (tab = 'edit')}>Testo</button>
-        <button class:primary={tab === 'history'} onclick={() => (tab = 'history')}>Cronologia ({history.length})</button>
+        <button class:primary={tab === 'edit'} onclick={() => (tab = 'edit')}><Icon name="text" />Testo</button>
+        <button class:primary={tab === 'history'} onclick={() => (tab = 'history')}><Icon name="history" />Cronologia ({history.length})</button>
       </div>
     {/if}
   </div>
@@ -237,7 +238,7 @@
       {#if deleted}
         <div class="banner">
           <span>Questo canto è stato eliminato. Qui sotto c'è l'ultima versione.</span>
-          <button class="primary" onclick={() => restore(history.find((h) => h.song).hlc)}>Ripristina il canto</button>
+          <button class="primary" onclick={() => restore(history.find((h) => h.song).hlc)}><Icon name="undo" />Ripristina il canto</button>
         </div>
       {/if}
       <fieldset class="meta" disabled={deleted}>
@@ -265,25 +266,25 @@
             <div class="bar">
               <input class="label" bind:value={s.label} aria-label="Etichetta della diapositiva {i + 1}" placeholder="S{i + 1}" />
               <span class="grow"></span>
-              <button aria-label="Sposta su" disabled={i === 0} onclick={() => move(i, -1)}>↑</button>
-              <button aria-label="Sposta giù" disabled={i === song.sections.length - 1} onclick={() => move(i, 1)}>↓</button>
-              <button onclick={() => add(s.label, i + 1, s.text)}>Copia</button>
-              <button aria-label="Togli la diapositiva {i + 1}" disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}>Togli</button>
+              <button aria-label="Sposta su" disabled={i === 0} onclick={() => move(i, -1)}><Icon name="arrow-up" /></button>
+              <button aria-label="Sposta giù" disabled={i === song.sections.length - 1} onclick={() => move(i, 1)}><Icon name="arrow-down" /></button>
+              <button onclick={() => add(s.label, i + 1, s.text)}><Icon name="copy" />Copia</button>
+              <button aria-label="Togli la diapositiva {i + 1}" disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}><Icon name="trash" />Togli</button>
             </div>
             <textarea bind:this={areas[i]} bind:value={s.text} rows={rows(s.text)} aria-label="Testo della diapositiva {i + 1}"></textarea>
             {#if s.text.trim() && tooSmall(fits[i] ?? 99)}
               <p class="warn long">
                 {fits[i] ? 'Troppo lungo: sullo schermo il testo diventa piccolo.' : 'Troppo lungo: non entra nello schermo.'}
-                {#if s.text.trim().includes('\n')}<button onclick={() => halve(i)}>Dividi in due</button>{/if}
+                {#if s.text.trim().includes('\n')}<button onclick={() => halve(i)}><Icon name="scissors" />Dividi in due</button>{/if}
               </p>
             {/if}
             <div class="measure" aria-hidden="true"><Screen theme={live.theme} text={s.text} reference="—" bind:fit={fits[i]} /></div>
           </div>
         {/each}
         <div class="adds">
-          <button onclick={() => add(nextVerse())}>+ Strofa</button>
-          <button onclick={() => add('Rit.')}>+ Ritornello</button>
-          {#if !pasting}<button onclick={() => (pasting = true)}>Incolla tutto il testo</button>{/if}
+          <button onclick={() => add(nextVerse())}><Icon name="plus" />Strofa</button>
+          <button onclick={() => add('Rit.')}><Icon name="plus" />Ritornello</button>
+          {#if !pasting}<button onclick={() => (pasting = true)}><Icon name="clipboard" />Incolla tutto il testo</button>{/if}
         </div>
         {#if pasting}
           <div class="paste">
@@ -309,17 +310,17 @@
             <span>Copia in un'altra raccolta</span>
             <div class="row">
               <div class="grow">{#key song.id}<BookPicker bind:value={copyBook} books={books.filter((b) => b.name !== song.book)} label="Raccolta della copia" />{/key}</div>
-              <button disabled={!copyBook.trim() || isDirty} onclick={copyTo}>Crea copia</button>
+              <button disabled={!copyBook.trim() || isDirty} onclick={copyTo}><Icon name="copy" />Crea copia</button>
             </div>
             {#if isDirty}<small class="hint">Salva prima le modifiche.</small>{/if}
           </div>
           <div class="row">
             {#if ask === 'delete'}
               <span>Eliminare «{song.title}»? Si può ripristinare da «Canti eliminati».</span>
-              <button class="on" onclick={remove}>Sì, elimina</button>
+              <button class="on" onclick={remove}><Icon name="trash" />Sì, elimina</button>
               <button onclick={() => (ask = '')}>No</button>
             {:else}
-              <button onclick={() => (ask = 'delete')}>Elimina canto</button>
+              <button onclick={() => (ask = 'delete')}><Icon name="trash" />Elimina canto</button>
             {/if}
           </div>
         </div>
@@ -342,7 +343,7 @@
             {#if shown.song}<small>{shown.song.book}{shown.song.number ? ` · ${shown.song.number}` : ''}</small>{/if}
           </div>
           {#if pick > 0 && shown.song}
-            <button class="primary" onclick={() => restore(shown.hlc)}>Ripristina questa versione</button>
+            <button class="primary" onclick={() => restore(shown.hlc)}><Icon name="undo" />Ripristina questa versione</button>
             <p class="hint">Ripristinare crea una nuova versione: la cronologia non si perde.</p>
           {:else if pick === 0}<p class="hint">Questa è la versione attuale.</p>{/if}
           {#each shown.song?.sections ?? [] as s, i (i)}
@@ -364,10 +365,10 @@
       <!-- Only for the song on air: puts the saved version on screen, staying on the slide already showing (a typo fix
            mid-service). Showing a song is the song list's job, not the editor's. -->
       {#if song?.id && live.kind === 'song' && live.song_id === song.id && !isDirty && !deleted}
-        <button onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}>Aggiorna lo schermo</button>
+        <button onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}><Icon name="refresh" />Aggiorna lo schermo</button>
       {/if}
-      <button onclick={close}>Chiudi</button>
-      {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}>Salva<small>Ctrl S</small></button>{/if}
+      <button onclick={close}><Icon name="x" />Chiudi</button>
+      {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}><Icon name="check" />Salva<small>Ctrl S</small></button>{/if}
     {/if}
   </div>
 </div>

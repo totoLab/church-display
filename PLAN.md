@@ -37,7 +37,8 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
 ## Data model
 - **Song:** id, title, author, copyright, sections `[{label: "V1"|"C"|…, lines}]`, order, tags.
 - **Bible:** translation → books → chapters → verses. Imported as files, read-only, not edited.
-- **Themes (global):** font, size, colours, background (solid colour or image), image effects, logo image.
+- **Themes (global):** font, size, colours, text effects (weight, italic, caps, outline, shadow, alignment, vertical position,
+  line/letter spacing, band behind the text), background (solid colour or image), image effects, logo image.
   Themes are global: a theme styles whole content, never a single slide or a single song.
   Each songbook and the Bible can have a default theme; showing a song from that songbook (or a verse) applies it automatically.
   Content without its own default uses the global default theme. The operator can still switch theme live; that changes what is on air
@@ -118,7 +119,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - VideoPsalm song + Bible import: parsers ✔, first-run import from `samples/` ✔ (1,306 songs + Bible). Still to do: an import screen (pick files, add a songbook or swap the Bible on an existing library), since installed builds have no `samples/` folder.
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
 - Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).
-- Global themes ✔ (font, size, colours, shadow, solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.
+- Global themes ✔ (font, size, colours, text effects: weight, italic, caps, outline, shadow controls, alignment, vertical position, spacing, band; solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.
 - Settings ✔: output monitor (listed by name, remembered; automatic = first monitor the operator window isn't on; moving between two real monitors verified on Windows, still to verify on Linux; hot-plug not handled), themes and their defaults. Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
 - Google Drive sync + history/restore.

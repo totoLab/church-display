@@ -1,4 +1,5 @@
 <script>
+  import Icon from './Icon.svelte';
   import { api, post } from './live.svelte.js';
   import Screen from './Screen.svelte';
 
@@ -33,6 +34,10 @@
   }
 
   let theme = $derived(s?.themes.find((t) => t.id === cur));
+  // Themes saved before the text effects existed lack those fields until the core fills them in; read with a fallback.
+  const FALLBACK = { weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000', shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4, align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50 };
+  const v = (k) => theme[k] ?? FALLBACK[k];
+  const set = (k, val) => ((theme[k] = val), save());
   const sample = 'Testo di prova sullo schermo\nseconda riga, per vedere il tema';
 
   const newId = () => 't' + Date.now().toString(36);
@@ -74,21 +79,21 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
+<svelte:window onkeydown={(e) => (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key === ',')) && (e.preventDefault(), onclose())} />
 
 <div class="overlay" role="dialog" aria-modal="true" aria-label="Impostazioni">
   <header>
     <b>Impostazioni</b>
     <div class="tabs">
-      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}>Temi</button>
-      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}>Tema per contenuto</button>
-      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}>Schermo</button>
+      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="palette" />Temi</button>
+      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />Tema per contenuto</button>
+      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />Schermo</button>
     </div>
     <span class="grow"></span>
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
       {status === 'saving' ? 'Salvataggio…' : status === 'saved' ? 'Salvato' : status}
     </span>
-    <button class="primary close" onclick={onclose}>Chiudi</button>
+    <button class="primary close" onclick={onclose}><Icon name="x" />Chiudi</button>
   </header>
 
   {#if !s}
@@ -102,7 +107,7 @@
             <span class="meta"><b>{t.name}</b><small>{usage(t.id)}</small></span>
           </button>
         {/each}
-        <button onclick={() => addTheme()}>+ Nuovo tema</button>
+        <button onclick={() => addTheme()}><Icon name="plus" />Nuovo tema</button>
       </aside>
 
       {#if theme}
@@ -124,9 +129,55 @@
                   <option value="condensed">Stretto</option>
                 </select>
               </label>
+              <label>Spessore
+                <select value={v('weight')} onchange={(e) => set('weight', e.currentTarget.value)}>
+                  <option value="light">Sottile</option>
+                  <option value="normal">Normale</option>
+                  <option value="bold">Grassetto</option>
+                </select>
+              </label>
               <label>Grandezza {theme.size}%<input type="range" min="50" max="200" step="5" bind:value={theme.size} oninput={save} /></label>
               <label class="row">Colore<input type="color" bind:value={theme.color} oninput={save} /></label>
+              <label class="row"><input type="checkbox" checked={v('italic')} onchange={(e) => set('italic', e.currentTarget.checked)} />Corsivo</label>
+              <label class="row"><input type="checkbox" checked={v('uppercase')} onchange={(e) => set('uppercase', e.currentTarget.checked)} />TUTTO MAIUSCOLO</label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Contorno e ombra</legend>
+              <label>Contorno {v('outline') ? v('outline') : 'nessuno'}<input type="range" min="0" max="15" value={v('outline')} oninput={(e) => set('outline', +e.currentTarget.value)} /></label>
+              {#if v('outline')}<label class="row">Colore contorno<input type="color" value={v('outline_color')} oninput={(e) => set('outline_color', e.currentTarget.value)} /></label>{/if}
               <label class="row"><input type="checkbox" bind:checked={theme.shadow} onchange={save} />Ombra dietro il testo</label>
+              {#if theme.shadow}
+                <label class="row">Colore ombra<input type="color" value={v('shadow_color')} oninput={(e) => set('shadow_color', e.currentTarget.value)} /></label>
+                <label>Intensità ombra {v('shadow_opacity')}%<input type="range" min="0" max="100" step="5" value={v('shadow_opacity')} oninput={(e) => set('shadow_opacity', +e.currentTarget.value)} /></label>
+                <label>Sfumatura ombra {v('shadow_blur')}<input type="range" min="0" max="50" value={v('shadow_blur')} oninput={(e) => set('shadow_blur', +e.currentTarget.value)} /></label>
+                <label>Distanza ombra {v('shadow_distance')}<input type="range" min="0" max="30" value={v('shadow_distance')} oninput={(e) => set('shadow_distance', +e.currentTarget.value)} /></label>
+              {/if}
+            </fieldset>
+
+            <fieldset>
+              <legend>Disposizione</legend>
+              <label>Allineamento
+                <select value={v('align')} onchange={(e) => set('align', e.currentTarget.value)}>
+                  <option value="center">Al centro</option>
+                  <option value="left">A sinistra</option>
+                  <option value="right">A destra</option>
+                </select>
+              </label>
+              <label>Posizione verticale
+                <select value={v('valign')} onchange={(e) => set('valign', e.currentTarget.value)}>
+                  <option value="middle">Al centro</option>
+                  <option value="top">In alto</option>
+                  <option value="bottom">In basso</option>
+                </select>
+              </label>
+              <label>Interlinea {v('line_height')}%<input type="range" min="70" max="200" step="5" value={v('line_height')} oninput={(e) => set('line_height', +e.currentTarget.value)} /></label>
+              <label>Spaziatura lettere {v('letter_spacing')}<input type="range" min="-5" max="30" value={v('letter_spacing')} oninput={(e) => set('letter_spacing', +e.currentTarget.value)} /></label>
+              <label class="row"><input type="checkbox" checked={v('band')} onchange={(e) => set('band', e.currentTarget.checked)} />Fascia dietro il testo</label>
+              {#if v('band')}
+                <label class="row">Colore fascia<input type="color" value={v('band_color')} oninput={(e) => set('band_color', e.currentTarget.value)} /></label>
+                <label>Opacità fascia {v('band_opacity')}%<input type="range" min="0" max="100" step="5" value={v('band_opacity')} oninput={(e) => set('band_opacity', +e.currentTarget.value)} /></label>
+              {/if}
             </fieldset>
 
             <fieldset>
@@ -154,8 +205,8 @@
               <legend>Sfondo</legend>
               <label class="row">Colore<input type="color" bind:value={theme.bg_color} oninput={save} /></label>
               <div class="row">
-                <label class="file">{theme.bg_image ? 'Cambia immagine' : 'Scegli immagine'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'bg_image')} /></label>
-                {#if theme.bg_image}<button onclick={() => ((theme.bg_image = ''), save())}>Togli immagine</button>{/if}
+                <label class="file"><Icon name="image" />{theme.bg_image ? 'Cambia immagine' : 'Scegli immagine'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'bg_image')} /></label>
+                {#if theme.bg_image}<button onclick={() => ((theme.bg_image = ''), save())}><Icon name="x" />Togli immagine</button>{/if}
               </div>
               {#if theme.bg_image}
                 <label>Sfocatura {theme.blur}<input type="range" min="0" max="40" bind:value={theme.blur} oninput={save} /></label>
@@ -168,21 +219,21 @@
             <fieldset>
               <legend>Logo (pulsante Logo)</legend>
               <div class="row">
-                <label class="file">{theme.logo ? 'Cambia logo' : 'Scegli logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'logo')} /></label>
-                {#if theme.logo}<button onclick={() => ((theme.logo = ''), save())}>Togli logo</button>{/if}
+                <label class="file"><Icon name="image" />{theme.logo ? 'Cambia logo' : 'Scegli logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'logo')} /></label>
+                {#if theme.logo}<button onclick={() => ((theme.logo = ''), save())}><Icon name="x" />Togli logo</button>{/if}
               </div>
             </fieldset>
             {#if uploadError}<p class="error">{uploadError}</p>{/if}
 
             <div class="row wide">
-              <button onclick={() => addTheme(theme)}>Duplica</button>
+              <button onclick={() => addTheme(theme)}><Icon name="copy" />Duplica</button>
               {#if s.themes.length > 1}
                 {#if confirmDelete}
                   <span>Eliminare «{theme.name}»?</span>
-                  <button class="on" onclick={removeTheme}>Sì, elimina</button>
+                  <button class="on" onclick={removeTheme}><Icon name="trash" />Sì, elimina</button>
                   <button onclick={() => (confirmDelete = false)}>No</button>
                 {:else}
-                  <button onclick={() => (confirmDelete = true)}>Elimina</button>
+                  <button onclick={() => (confirmDelete = true)}><Icon name="trash" />Elimina</button>
                 {/if}
               {/if}
             </div>
@@ -273,7 +324,7 @@
   input[type='range'] { height: 28px; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
   input[type='color'] { width: 56px; height: 40px; padding: 2px; }
   input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; accent-color: var(--accent); }
-  .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; }
+  .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; gap: 8px; }
   .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 

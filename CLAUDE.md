@@ -28,12 +28,14 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 ### Workflow
 - Operator window: the three columns are resizable (drag, remembered).
 - Live-first: no service schedule. Everything is searched and shown live.
+- Buttons carry an icon next to their text label wherever it helps recognition (never icon-only except obvious arrows).
 
 ### Content
 - Songs: lyrics only (no chords), single language, no CCLI reporting. Songbooks are expandable toggles with their songs underneath (search keeps that grouping); searched by title, lyrics or song number. Songs inside a songbook are ordered by their VideoPsalm song number.
 - Bible: one translation at a time (no side-by-side).
 - Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse).
 - Backgrounds: solid colour and image.
+- Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
 - Blank screen and logo screen.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
 - PowerPoint and PDF display (post-MVP).

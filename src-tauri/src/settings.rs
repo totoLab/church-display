@@ -15,7 +15,32 @@ pub struct Theme {
     /// Text size in % of the automatic size.
     pub size: u16,
     pub color: String,
+    /// "light" | "normal" | "bold".
+    pub weight: String,
+    pub italic: bool,
+    pub uppercase: bool,
+    /// Outline around the letters, in 1/100 em; 0 = none.
+    pub outline: u8,
+    pub outline_color: String,
     pub shadow: bool,
+    pub shadow_color: String,
+    /// 0–100 %.
+    pub shadow_opacity: u8,
+    /// Blur and downward distance of the shadow, in 1/100 em.
+    pub shadow_blur: u8,
+    pub shadow_distance: u8,
+    /// Text block: "center" | "left" | "right", and "middle" | "top" | "bottom".
+    pub align: String,
+    pub valign: String,
+    /// Line spacing in % of the default (1.3).
+    pub line_height: u16,
+    /// Letter spacing in 1/100 em (may be negative).
+    pub letter_spacing: i8,
+    /// A coloured band behind the text, for readability on busy images.
+    pub band: bool,
+    pub band_color: String,
+    /// 0–100 %.
+    pub band_opacity: u8,
     pub bg_color: String,
     /// Asset hash of the background image; "" = solid colour only.
     pub bg_image: String,
@@ -46,7 +71,23 @@ impl Default for Theme {
             font: "sans".into(),
             size: 100,
             color: "#ffffff".into(),
+            weight: "bold".into(),
+            italic: false,
+            uppercase: false,
+            outline: 0,
+            outline_color: "#000000".into(),
             shadow: true,
+            shadow_color: "#000000".into(),
+            shadow_opacity: 75,
+            shadow_blur: 15,
+            shadow_distance: 4,
+            align: "center".into(),
+            valign: "middle".into(),
+            line_height: 100,
+            letter_spacing: 0,
+            band: false,
+            band_color: "#000000".into(),
+            band_opacity: 50,
             bg_color: "#000000".into(),
             bg_image: String::new(),
             blur: 0,
@@ -103,7 +144,7 @@ impl Settings {
             if t.id.is_empty() || !t.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || !seen.insert(t.id.clone()) {
                 return Err(format!("id del tema non valido: {:?}", t.id));
             }
-            if ![&t.color, &t.bg_color, &t.tint].iter().all(|c| hex_color(c)) || !asset_ref(&t.bg_image) || !asset_ref(&t.logo) {
+            if ![&t.color, &t.bg_color, &t.tint, &t.outline_color, &t.shadow_color, &t.band_color].iter().all(|c| hex_color(c)) || !asset_ref(&t.bg_image) || !asset_ref(&t.logo) {
                 return Err(format!("valori non validi nel tema {:?}", t.name));
             }
             if !FONTS.contains(&t.font.as_str()) {
@@ -119,6 +160,21 @@ impl Settings {
             if !["center", "left", "right"].contains(&t.ref_align.as_str()) {
                 t.ref_align = "center".into();
             }
+            let pick = |v: &mut String, ok: &[&str]| {
+                if !ok.contains(&v.as_str()) {
+                    *v = ok[0].into();
+                }
+            };
+            pick(&mut t.weight, &["bold", "normal", "light"]);
+            pick(&mut t.align, &["center", "left", "right"]);
+            pick(&mut t.valign, &["middle", "top", "bottom"]);
+            t.outline = t.outline.min(15);
+            t.shadow_opacity = t.shadow_opacity.min(100);
+            t.shadow_blur = t.shadow_blur.min(50);
+            t.shadow_distance = t.shadow_distance.min(30);
+            t.line_height = t.line_height.clamp(70, 200);
+            t.letter_spacing = t.letter_spacing.clamp(-5, 30);
+            t.band_opacity = t.band_opacity.min(100);
             t.ref_size = t.ref_size.clamp(50, 200);
             t.size = t.size.clamp(50, 200);
             t.blur = t.blur.min(40);
@@ -179,6 +235,19 @@ mod tests {
     }
 
     #[test]
+    fn text_effects_clamp_and_old_themes_get_defaults() {
+        let t = Theme { weight: "heavy".into(), align: "justify".into(), valign: "x".into(), outline: 99, shadow_blur: 200, line_height: 10, letter_spacing: -100, band_opacity: 200, ..theme("a") };
+        let v = Settings { themes: vec![t], ..Settings::default() }.validated().unwrap();
+        let t = &v.themes[0];
+        assert_eq!((t.weight.as_str(), t.align.as_str(), t.valign.as_str()), ("bold", "center", "middle"));
+        assert_eq!((t.outline, t.shadow_blur, t.line_height, t.letter_spacing, t.band_opacity), (15, 50, 70, -5, 100));
+
+        // A theme saved before text effects existed loads with the defaults.
+        let old: Theme = serde_json::from_str(r##"{"id":"o","name":"Old","shadow":false,"color":"#eeeeee"}"##).unwrap();
+        assert_eq!((old.weight.as_str(), old.outline, old.shadow, old.shadow_opacity, old.line_height), ("bold", 0, false, 75, 100));
+    }
+
+    #[test]
     fn validation_clamps_and_drops_dangling_defaults() {
         let mut s = Settings { themes: vec![Theme { size: 900, blur: 255, ref_size: 5, ref_position: "middle".into(), ref_align: "x;".into(), ..theme("a") }], default_theme: "gone".into(), bible_theme: "gone".into(), ..Settings::default() };
         s.book_themes.insert("L".into(), "gone".into());
@@ -192,6 +261,8 @@ mod tests {
         assert!(bad(Theme { color: "red; background: url(x)".into(), ..theme("a") }));
         assert!(bad(Theme { bg_image: "../../etc/passwd".into(), ..theme("a") }));
         assert!(bad(theme("a b")));
+        assert!(bad(Theme { outline_color: "#000; x".into(), ..theme("a") }));
+        assert!(bad(Theme { band_color: "black".into(), ..theme("a") }));
         assert!(Settings { themes: vec![], ..Settings::default() }.validated().is_err());
         assert!(Settings { themes: vec![theme("a"), theme("a")], ..Settings::default() }.validated().is_err());
     }

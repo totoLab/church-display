@@ -1,4 +1,5 @@
 <script>
+  import Icon from './Icon.svelte';
   // Songbook picker: the existing songbooks, or "+ Nuova raccolta…" to type a new name.
   // A songbook exists as soon as one song is saved in it.
   let { value = $bindable(''), books = [], startNew = false, label = 'Raccolta' } = $props();
@@ -20,7 +21,7 @@
 {#if typing}
   <div class="row">
     <input bind:this={input} bind:value aria-label="Nome della nuova raccolta" placeholder="Nome della nuova raccolta" />
-    {#if books.length}<button onclick={() => ((typing = false), (value = books[0].name))}>Elenco</button>{/if}
+    {#if books.length}<button onclick={() => ((typing = false), (value = books[0].name))}><Icon name="list" />Elenco</button>{/if}
   </div>
 {:else}
   <select {value} onchange={pick} aria-label={label}>

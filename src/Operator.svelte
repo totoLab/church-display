@@ -1,4 +1,5 @@
 <script>
+  import Icon from './Icon.svelte';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
   import { live, send, api, liveKey } from './live.svelte.js';
@@ -105,6 +106,7 @@
       return;
     }
     const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key === ',') return e.preventDefault(), (settingsOpen = true);
     if (ctrl && e.key.toLowerCase() === 'k') return e.preventDefault(), focusSearch();
     if (ctrl && (e.key === '1' || e.key === '2')) return e.preventDefault(), showTab(e.key === '1' ? 'songs' : 'bible');
     // Ctrl ← / → : Canti / Bibbia. Not in the editor's fields, where Ctrl ← → jumps by word.
@@ -144,7 +146,7 @@
       ['Ctrl S', "nell'editor: salva"],
       ['Esc', "nell'editor: chiudi (o «Resta» se chiede conferma)"],
     ]],
-    ['Altro', [['?  oppure  F1', 'questo elenco']]],
+    ['Altro', [['Ctrl ,', 'impostazioni (Esc o di nuovo Ctrl , per chiudere)'], ['?  oppure  F1', 'questo elenco']]],
   ];
 
   let slide = $derived(live.slides[live.index]);
@@ -157,17 +159,16 @@
   <header>
     <b class="brand">ChurchDisplay</b>
     <div class="tabs">
-      <button class:primary={tab === 'songs'} title="Ctrl ←" onclick={() => (tab = 'songs')}>Canti</button>
-      <button class:primary={tab === 'bible'} title="Ctrl →" onclick={() => (tab = 'bible')}>Bibbia</button>
+      <button class:primary={tab === 'songs'} title="Ctrl ←" onclick={() => (tab = 'songs')}><Icon name="music" />Canti</button>
+      <button class:primary={tab === 'bible'} title="Ctrl →" onclick={() => (tab = 'bible')}><Icon name="book" />Bibbia</button>
     </div>
     {#if tab === 'songs'}
-      <button class="new" onclick={() => edit('')}>+ Nuovo canto</button>
-      <button class="new" onclick={() => edit('', '', true)}>+ Nuova raccolta</button>
+      <button class="new" onclick={() => edit('')}><Icon name="plus" />Nuovo canto</button>
+      <button class="new" onclick={() => edit('', '', true)}><Icon name="folder-plus" />Nuova raccolta</button>
     {/if}
     <span class="grow"></span>
     <button class="gear" onclick={() => (settingsOpen = true)} aria-label="Impostazioni">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
-      Impostazioni
+      <Icon name="gear" />Impostazioni<small>Ctrl ,</small>
     </button>
     <span class="status"><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'} connessi` : 'core non raggiungibile'}</span>
   </header>
@@ -194,7 +195,7 @@
           <span>{live.subtitle}</span>
           {#if live.kind === 'song' && live.song_id}
             <span class="grow"></span>
-            <button class="edit" onclick={() => edit(live.song_id)}>Modifica canto<small>Ctrl E</small></button>
+            <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />Modifica canto<small>Ctrl E</small></button>
           {/if}
         </div>
         <div class="slides scrolls"><SlideList /></div>
@@ -202,7 +203,7 @@
           <span><kbd>↑</kbd> <kbd>↓</kbd> diapositiva</span>
           {#if live.kind === 'song'}<span><kbd>1</kbd>…<kbd>9</kbd> strofa</span><span><kbd>R</kbd> ritornello</span>{/if}
           <span><kbd>B</kbd> nero</span><span><kbd>L</kbd> logo</span><span><kbd>Ctrl K</kbd> cerca</span>
-          <button class="all" onclick={() => (help = true)}>Tutti i tasti <kbd>?</kbd></button>
+          <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />Tutti i tasti <kbd>?</kbd></button>
         </div>
       {:else}
         <div class="empty">Scegli un canto o un versetto: andrà in onda qui.</div>
@@ -225,8 +226,8 @@
         </select>
       </label>
       <div class="btns">
-        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}>Schermo nero<small>B</small></button>
-        <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}>Logo<small>L</small></button>
+        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo nero<small>B</small></button>
+        <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo<small>L</small></button>
       </div>
       <span class="grow"></span>
       <div class="remote">
@@ -247,7 +248,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="veil" onclick={() => (help = false)}>
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Tasti rapidi" tabindex="-1" onclick={(e) => e.stopPropagation()}>
-      <div class="sheet-head"><h2>Tasti rapidi</h2><button onclick={() => (help = false)}>Chiudi<small>Esc</small></button></div>
+      <div class="sheet-head"><h2>Tasti rapidi</h2><button onclick={() => (help = false)}><Icon name="x" />Chiudi<small>Esc</small></button></div>
       <div class="groups">
         {#each KEYS as [name, rows] (name)}
           <div class="kgroup">
@@ -284,7 +285,7 @@
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 4px 4px; }
   .head .edit { display: flex; align-items: center; gap: 8px; }
-  .head .edit small, .sheet-head small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+  .head .edit small, .sheet-head small, .gear small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; }
   kbd { font: inherit; font-weight: 700; font-size: 0.8rem; padding: 1px 6px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); background: var(--panel); white-space: nowrap; }
   .keys .all { margin-left: auto; min-height: 32px; padding: 0 10px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
@@ -306,9 +307,10 @@
   .preview.next { width: 60%; }
   .theme { display: flex; flex-direction: column; gap: 6px; }
   .gear { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
-  .gear svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .btns button { height: 72px; font-size: 1.1rem; font-weight: 700; border-width: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  /* min-height, not height: in a narrow column "Schermo nero" wraps, and the icon and key must still fit. */
+  .btns button { min-height: 88px; padding: 8px 6px; line-height: 1.15; font-size: 1.1rem; font-weight: 700; border-width: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .btns button :global(.icon) { width: 1.5em; height: 1.5em; margin-bottom: 2px; }
   .btns small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .remote { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
   .qr { width: 96px; flex: none; background: #fff; padding: 6px; border-radius: 6px; }

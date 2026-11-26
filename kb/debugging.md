@@ -25,7 +25,7 @@ node tools/ui-shot.mjs http://localhost:1420/ 1440 900 /tmp/resize.png "drag:403
 Set `CHROME=/path/to/chrome` (defaults to Playwright's headless shell in `~/.cache/ms-playwright`).
 `sel:<css>` clicks the first element matching a CSS selector (e.g. `"sel:.overlay .tabs button:nth-child(3)"`),
 needed when an overlay hides buttons with the same label underneath.
-Caveats: `click:` matches the first button whose text *starts with* the label (`click:3` can hit "3 Giovanni").
+Caveats: `click:` matches the first button whose text *starts with* the label (icons add no text, so use the label alone) (`click:3` can hit "3 Giovanni").
 Avoid clicking things that send commands (song rows, verse numbers) when someone is using the live app.
 It renders in Chromium, not WebKitGTK, so it checks layout and CSS, not the native window.
 Below 600px wide it turns on phone emulation: a page without a viewport meta (a static HTML file, a design-system preview)
@@ -39,10 +39,22 @@ core headless on another port, with a temp library filled from synthetic VideoPs
 XDG_DATA_HOME=$TMP/data CHURCHDISPLAY_PORT=7788 CHURCHDISPLAY_HEADLESS=1 CHURCHDISPLAY_SONGS=$TMP/songs \
   src-tauri/target/debug/churchdisplay &
 CD_CORE=http://127.0.0.1:7788 npx vite --port 1421 &
-node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "click:+ Nuovo canto" "fill:.meta .title input=Prova"
+node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "click:Nuovo canto" "fill:.meta .title input=Prova"
 ```
 `CHURCHDISPLAY_HEADLESS` (debug builds only) opens no windows. `fill:<css>=<text>` types into any input/textarea (`\n` = new line); `pick:<css>=<value>` chooses a `<select>` option.
 Kill both afterwards: the test core is the one started with the full binary path; `tauri dev`'s is `target/debug/churchdisplay`.
+
+## 2c. Screenshots in WebKitGTK: `tools/wk-shot.py`
+
+`ui-shot.mjs` renders in Chromium (= Windows' WebView2). The Linux app runs on WebKitGTK, which renders some CSS differently
+(it drops `text-shadow` when `paint-order` is set). To see what the Linux app sees:
+```
+WEBKIT_DISABLE_DMABUF_RENDERER=1 GDK_BACKEND=wayland python3 -I tools/wk-shot.py "http://localhost:1421/#/operator" /tmp/wk.png \
+  "[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Impostazioni')).click()"
+```
+Needs `python-gobject` + `webkit2gtk-4.1` and a running desktop session. Without `GDK_BACKEND=wayland` it aborts with
+"GDK is not able to create a GL context". The JS argument runs 1.5 s after load, and the shot is taken at 3 s.
+Also: never `pkill -f <pattern>` from a shell whose own command line contains the pattern: it kills that shell (exit 144).
 
 ## 3. Driving the live state: `tools/ws-flow.mjs`
 
