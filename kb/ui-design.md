@@ -29,7 +29,11 @@ Three resizable columns (drag the dividers or ←/→ on a focused divider; widt
    - Canti (`SongsPanel.svelte`): one search box (title, lyrics or song number); songbooks as expandable toggles with
      their songs underneath in song-number order; searching keeps the same grouping with only matches.
    - Bibbia (`BiblePanel.svelte`): typed reference resolved live ("→ Giovanni 3:16", Enter shows it), plus
-     Libro (Nuovo/Antico Testamento toggle) → Capitolo → Versetto grids. Clicking a verse sends it live.
+     Libro (Nuovo/Antico Testamento toggle) → Capitolo → Versetto grids.
+     Books are grouped by section, each with a coloured heading and a colour stripe/tint on its buttons (AT: Pentateuco,
+     Libri storici, Libri poetici, Profeti maggiori, Profeti minori; NT: Vangeli, Atti, Lettere di Paolo, Lettere generali,
+     Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Names over 16
+     characters take a full row. Clicking a verse sends it live.
 2. **Middle: the item on air** (`SlideList.svelte`): title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
    Keyboard hints: ↑↓ slide, B blank, L logo, Ctrl K search.

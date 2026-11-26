@@ -31,7 +31,25 @@
     return () => clearTimeout(t);
   });
 
-  let shownBooks = $derived(books.filter((b) => (b.no <= 39) === ot));
+  // Traditional sections of the 66-book canon, by book number; each gets a colour (`--c1`…`--c5`).
+  const SECTIONS = [
+    [5, 'Pentateuco'], [17, 'Libri storici'], [22, 'Libri poetici'], [27, 'Profeti maggiori'], [39, 'Profeti minori'],
+    [43, 'Vangeli'], [44, 'Atti'], [57, 'Lettere di Paolo'], [65, 'Lettere generali'], [66, 'Apocalisse'],
+  ];
+  const sectionOf = (no) => {
+    const i = SECTIONS.findIndex(([last]) => no <= last);
+    return i < 0 ? { name: 'Altri libri', color: 0 } : { name: SECTIONS[i][1], color: (i % 5) + 1 };
+  };
+  let groups = $derived(
+    books
+      .filter((b) => (b.no <= 39) === ot)
+      .reduce((gs, b) => {
+        const sec = sectionOf(b.no);
+        if (gs.at(-1)?.name !== sec.name) gs.push({ ...sec, books: [] });
+        gs.at(-1).books.push(b);
+        return gs;
+      }, []),
+  );
   let book = $derived(books.find((b) => b.no === sel.book));
   let chapters = $derived(book ? book.chapters.map((_, i) => i + 1) : []);
   let verses = $derived(book && sel.chapter ? Array.from({ length: book.chapters[sel.chapter - 1] }, (_, i) => i + 1) : []);
@@ -87,11 +105,16 @@
     {#if !compact || step === 'book'}
       <div class="col">
         <div class="cap">LIBRO · {ot ? 'ANTICO' : 'NUOVO'} TESTAMENTO</div>
-        <div class="grid books">
-          {#each shownBooks as b (b.no)}
-            <button class:primary={sel.book === b.no} onclick={() => pickBook(b.no)}>{b.name}</button>
-          {/each}
-        </div>
+        {#each groups as g (g.name)}
+          <div class="section" style="--c: var(--c{g.color})">
+            <div class="sec-name"><i></i>{g.name}</div>
+            <div class="grid books">
+              {#each g.books as b (b.no)}
+                <button class:primary={sel.book === b.no} class:long={b.name.length > 16} onclick={() => pickBook(b.no)}>{b.name}</button>
+              {/each}
+            </div>
+          </div>
+        {/each}
         <button class="dashed" onclick={() => (ot = !ot)}>{ot ? 'Nuovo' : 'Antico'} Testamento…</button>
       </div>
     {/if}
@@ -123,6 +146,17 @@
 </div>
 
 <style>
+  /* Section colours: ≥3:1 against the panel in each palette. */
+  .panel { --c0: var(--muted); --c1: #b45309; --c2: #15803d; --c3: #7e22ce; --c4: #0f766e; --c5: #be185d; }
+  @media (prefers-color-scheme: dark) {
+    .panel { --c1: #fbbf24; --c2: #4ade80; --c3: #c084fc; --c4: #2dd4bf; --c5: #f472b6; }
+  }
+  .section { display: flex; flex-direction: column; gap: 4px; }
+  .sec-name { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 700; color: var(--c); }
+  .sec-name i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .books .long { grid-column: span 2; }
+  .section .books button:not(.primary) { border-left: 5px solid var(--c); background: color-mix(in srgb, var(--c) 9%, var(--panel)); }
+  .section .books button:not(.primary):hover { background: color-mix(in srgb, var(--c) 18%, var(--panel)); }
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; overflow-y: auto; }
   label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
   .row { display: flex; gap: 8px; }

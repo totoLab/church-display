@@ -33,6 +33,8 @@ Newest first. One line of decision, one line of why.
 - **The song editor lives in the middle column, not a full-screen overlay**; while it is open, a click in the song list opens
   that song in the editor. Why: user feedback, they need to see the other hymns while editing.
 - **No "+" on songbook headers** (2026-11-26): new songs come from "+ Nuovo canto" only. Why: user request; keeps the list clean.
+- **Bible books are grouped by section with colours** (2026-11-26), on PC and phone. Colour is always paired with the
+  section name (not colour alone). Five colours reused per testament, ≥3:1 on the panel in light and dark. Why: user request.
 - **"+ Nuovo canto" and "+ Nuova raccolta" are in the top bar**, after the Canti | Bibbia tabs, shown only on the Canti tab (2026-11-26). Why: user request.
 - **A songbook is just the `book` name on its songs**: it appears once one song is saved in it, disappears when its last song
   is moved or deleted. Creating one = "+ Nuova raccolta" and saving its first song. Why: no separate entity to sync; enough for now.
