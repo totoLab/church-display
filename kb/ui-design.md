@@ -37,8 +37,24 @@ Three resizable columns (drag the dividers or ←/→ on a focused divider; widt
      characters take a full row. Clicking a verse sends it live.
 2. **Middle: the item on air** (`SlideList.svelte`): title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
-   Keyboard hints: ↑↓ slide, B blank, L logo, Ctrl K search.
+   Keyboard hints under it (see "Keyboard shortcuts" below) and a **Tutti i tasti ?** button for the help sheet.
 3. **Right: live.** On-air preview, next preview, **Schermo nero** and **Logo** buttons, QR code + URL for the phone.
+
+## Keyboard shortcuts
+
+One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the slides (`KEYS` in `Operator.svelte`).
+- **On air** (`liveKey` in `live.svelte.js`, shared by the operator and the projector window, so a stray click on the
+  projector or a presenter clicker still works): → ↓ PgDn Space next · ← ↑ PgUp previous · Home/End first/last ·
+  1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo. Ignored with
+  Ctrl/Alt/Cmd held (Ctrl L must not show the logo) and while typing in a field, except PgUp/PgDn in a search box.
+- **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
+  Ctrl ← / Ctrl → (also Ctrl 1 / 2) switch Canti / Bibbia and focus that search; not in the editor's fields (word jump).
+  In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);
+  in the Bible box Enter shows the typed reference. Enter then leaves the box, so the arrows drive the slides at once;
+  Esc clears the box and leaves it.
+- **Editor:** Ctrl E edits the song on air · Ctrl S saves · Esc closes, or answers "Resta"/"No" when a confirmation is
+  showing (it used to discard on the second Esc). Esc in a search box or on the help sheet is `preventDefault`ed and the
+  editor skips events with `defaultPrevented` (Svelte's delegated input handlers run before `svelte:window` ones).
 
 ## Song editor (`src/SongEditor.svelte`, PC only)
 

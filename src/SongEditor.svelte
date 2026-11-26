@@ -202,7 +202,12 @@
   let shown = $derived(history[pick]);
 
   function onkey(e) {
-    if (e.key === 'Escape') return pending ? onkeep() : close();
+    if (e.defaultPrevented) return; // a search box or the help sheet already used it
+    if (e.key === 'Escape') {
+      if (pending) return onkeep();
+      if (ask) return (ask = ''); // Esc on a confirmation means "no / Resta", never "discard"
+      return close();
+    }
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
       save();

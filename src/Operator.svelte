@@ -1,6 +1,7 @@
 <script>
   import qrcode from 'qrcode-generator';
-  import { live, send, api } from './live.svelte.js';
+  import { tick } from 'svelte';
+  import { live, send, api, liveKey } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -79,20 +80,72 @@
     qr = code.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   });
 
+  // Search box of the tab showing: focused, text selected so typing replaces it, and a short flash to spot it.
+  function focusSearch() {
+    const el = document.querySelector('[data-search]');
+    if (!el) return;
+    el.focus();
+    el.select();
+    el.classList.remove('flash');
+    void el.offsetWidth; // restart the animation on a second Ctrl K
+    el.classList.add('flash');
+    el.addEventListener('animationend', () => el.classList.remove('flash'), { once: true });
+  }
+  function showTab(t) {
+    tab = t;
+    tick().then(focusSearch);
+  }
+
+  // Every shortcut is listed in the help sheet (? key) below; keep the two in step.
+  let help = $state(false);
   function onkey(e) {
     if (settingsOpen) return; // the overlay handles its own keys
-    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-      document.querySelector('[data-search]')?.focus();
-      return e.preventDefault();
+    if (help) {
+      if (e.key === 'Escape' || e.key === '?') (help = false), e.preventDefault(); // before the editor sees Esc
+      return;
     }
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === 'k') return e.preventDefault(), focusSearch();
+    if (ctrl && (e.key === '1' || e.key === '2')) return e.preventDefault(), showTab(e.key === '1' ? 'songs' : 'bible');
+    // Ctrl ← / → : Canti / Bibbia. Not in the editor's fields, where Ctrl ← → jumps by word.
+    const typing = ['TEXTAREA', 'SELECT'].includes(e.target.tagName) || (e.target.tagName === 'INPUT' && !e.target.matches('[data-search]'));
+    if (ctrl && !typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return e.preventDefault(), showTab(e.key === 'ArrowLeft' ? 'songs' : 'bible');
+    if (ctrl && e.key.toLowerCase() === 'e' && live.kind === 'song' && live.song_id) {
+      e.preventDefault();
+      if (tab !== 'songs') tab = 'songs';
+      return edit(live.song_id);
+    }
+    // In a search box, Page Up/Down still change the slide (they do nothing useful in a one-line box).
+    if (e.target.matches?.('[data-search]') && (e.key === 'PageUp' || e.key === 'PageDown')) return liveKey(e);
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-    if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(e.key)) send({ cmd: 'next' });
-    else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) send({ cmd: 'prev' });
-    else if (e.key === 'b') send({ cmd: 'blank' });
-    else if (e.key === 'l') send({ cmd: 'logo' });
-    else return;
-    e.preventDefault();
+    if (e.key === '?' || e.key === 'F1') return e.preventDefault(), (help = true);
+    liveKey(e);
   }
+
+  const KEYS = [
+    ['In onda', [
+      ['→  ↓  Pag↓  Spazio', 'diapositiva successiva'],
+      ['←  ↑  Pag↑', 'diapositiva precedente'],
+      ['Inizio  Fine', 'prima / ultima diapositiva'],
+      ['1 … 9', 'strofa 1 … 9 del canto'],
+      ['R', 'ritornello (il prossimo)'],
+      ['B  oppure  .', 'schermo nero (di nuovo: lo toglie)'],
+      ['L', 'logo (di nuovo: lo toglie)'],
+    ]],
+    ['Cercare', [
+      ['Ctrl K', 'vai alla casella di ricerca'],
+      ['Ctrl ←  /  Ctrl →', 'Canti / Bibbia (anche Ctrl 1 / Ctrl 2)'],
+      ['↓  ↑', 'nei risultati: scegli il canto'],
+      ['Invio', 'mostra il canto scelto o il versetto scritto'],
+      ['Esc', 'svuota la ricerca ed esci dalla casella'],
+    ]],
+    ['Canti', [
+      ['Ctrl E', 'modifica il canto in onda'],
+      ['Ctrl S', "nell'editor: salva"],
+      ['Esc', "nell'editor: chiudi (o «Resta» se chiede conferma)"],
+    ]],
+    ['Altro', [['?  oppure  F1', 'questo elenco']]],
+  ];
 
   let slide = $derived(live.slides[live.index]);
   let after = $derived(live.slides[live.index + 1]);
@@ -104,8 +157,8 @@
   <header>
     <b class="brand">ChurchDisplay</b>
     <div class="tabs">
-      <button class:primary={tab === 'songs'} onclick={() => (tab = 'songs')}>Canti</button>
-      <button class:primary={tab === 'bible'} onclick={() => (tab = 'bible')}>Bibbia</button>
+      <button class:primary={tab === 'songs'} title="Ctrl ←" onclick={() => (tab = 'songs')}>Canti</button>
+      <button class:primary={tab === 'bible'} title="Ctrl →" onclick={() => (tab = 'bible')}>Bibbia</button>
     </div>
     {#if tab === 'songs'}
       <button class="new" onclick={() => edit('')}>+ Nuovo canto</button>
@@ -141,11 +194,16 @@
           <span>{live.subtitle}</span>
           {#if live.kind === 'song' && live.song_id}
             <span class="grow"></span>
-            <button class="edit" onclick={() => edit(live.song_id)}>Modifica canto</button>
+            <button class="edit" onclick={() => edit(live.song_id)}>Modifica canto<small>Ctrl E</small></button>
           {/if}
         </div>
         <div class="slides scrolls"><SlideList /></div>
-        <div class="keys"><span>↑ ↓ diapositiva</span><span>B schermo nero</span><span>L logo</span><span>Ctrl K cerca</span></div>
+        <div class="keys">
+          <span><kbd>↑</kbd> <kbd>↓</kbd> diapositiva</span>
+          {#if live.kind === 'song'}<span><kbd>1</kbd>…<kbd>9</kbd> strofa</span><span><kbd>R</kbd> ritornello</span>{/if}
+          <span><kbd>B</kbd> nero</span><span><kbd>L</kbd> logo</span><span><kbd>Ctrl K</kbd> cerca</span>
+          <button class="all" onclick={() => (help = true)}>Tutti i tasti <kbd>?</kbd></button>
+        </div>
       {:else}
         <div class="empty">Scegli un canto o un versetto: andrà in onda qui.</div>
       {/if}
@@ -185,6 +243,23 @@
 
 {#if settingsOpen}<Settings onclose={() => ((settingsOpen = false), loadThemes())} />{/if}
 
+{#if help}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="veil" onclick={() => (help = false)}>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Tasti rapidi" tabindex="-1" onclick={(e) => e.stopPropagation()}>
+      <div class="sheet-head"><h2>Tasti rapidi</h2><button onclick={() => (help = false)}>Chiudi<small>Esc</small></button></div>
+      <div class="groups">
+        {#each KEYS as [name, rows] (name)}
+          <div class="kgroup">
+            <h3>{name}</h3>
+            <dl>{#each rows as [k, what] (k + what)}<dt><kbd>{k}</kbd></dt><dd>{what}</dd>{/each}</dl>
+          </div>
+        {/each}
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
   .app { height: 100vh; display: flex; flex-direction: column; }
   header { height: 64px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
@@ -208,7 +283,21 @@
   .head span { color: var(--muted); }
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 4px 4px; }
-  .keys { display: flex; gap: 18px; color: var(--muted); font-size: 0.85rem; }
+  .head .edit { display: flex; align-items: center; gap: 8px; }
+  .head .edit small, .sheet-head small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+  .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; }
+  kbd { font: inherit; font-weight: 700; font-size: 0.8rem; padding: 1px 6px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); background: var(--panel); white-space: nowrap; }
+  .keys .all { margin-left: auto; min-height: 32px; padding: 0 10px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .veil { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.45); display: grid; place-items: center; padding: 24px; }
+  .sheet { background: var(--panel); color: var(--text); border-radius: 14px; padding: 20px 24px; max-width: 760px; width: 100%; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .sheet-head { display: flex; align-items: center; gap: 12px; }
+  .sheet-head h2 { margin: 0; flex: 1; font-size: 1.3rem; }
+  .sheet-head button { min-height: 44px; padding: 0 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 28px; }
+  .kgroup { display: flex; flex-direction: column; gap: 8px; }
+  h3 { margin: 0; font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: baseline; }
+  dd { margin: 0; }
   .empty { margin: auto; color: var(--muted); font-size: 1.1rem; }
   .cap { font-size: 0.8rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
   .cap.air { color: var(--live-ink); }

@@ -42,3 +42,43 @@ function connect() {
 connect();
 
 export const send = (msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
+
+// ---- keys that drive what is on air: the operator and the projector window share them ----
+const CHORUS = /^(rit|coro|chorus|refrain)/i;
+/** Next chorus after the slide on air, wrapping round; -1 if the song has none. */
+function chorusAfter() {
+  const n = live.slides.length;
+  for (let k = 1; k <= n; k++) {
+    const i = (live.index + k) % n;
+    if (CHORUS.test(live.slides[i].label)) return i;
+  }
+  return -1;
+}
+/**
+ * Handle a live key (slides, blank, logo). Returns true if it was one, after sending the command.
+ * → ↓ PgDn Space: next · ← ↑ PgUp: previous · Home/End: first/last · 1–9: verse S1–S9 · R: chorus · B or .: blank · L: logo.
+ * Keys with Ctrl/Alt/Cmd are left alone (Ctrl B must not blank the screen).
+ */
+export function liveKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const last = live.slides.length - 1;
+  let msg = null;
+  if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(k)) msg = { cmd: 'next' };
+  else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(k)) msg = { cmd: 'prev' };
+  else if (k === 'Home' && last >= 0) msg = { cmd: 'goto', index: 0 };
+  else if (k === 'End' && last >= 0) msg = { cmd: 'goto', index: last };
+  else if (k === 'b' || k === '.') msg = { cmd: 'blank' };
+  else if (k === 'l') msg = { cmd: 'logo' };
+  else if (k === 'r' && live.kind === 'song') {
+    const i = chorusAfter();
+    if (i >= 0) msg = { cmd: 'goto', index: i };
+  } else if (/^[1-9]$/.test(k) && live.kind === 'song') {
+    const i = live.slides.findIndex((s) => s.label === 'S' + k);
+    if (i >= 0) msg = { cmd: 'goto', index: i };
+  }
+  if (!msg) return false;
+  e.preventDefault();
+  send(msg);
+  return true;
+}
