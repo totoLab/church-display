@@ -79,12 +79,6 @@
 </script>
 
 <div class="panel" class:big>
-  {#if onedit}
-    <div class="top">
-      <button class="new" onclick={() => onedit('', '')}>+ Nuovo canto</button>
-      <button class="new" onclick={() => onedit('', '', true)}>+ Nuova raccolta</button>
-    </div>
-  {/if}
   <label for="song-q">Cerca canto (titolo, testo o numero)</label>
   {#if onpick}<p class="mode">Stai modificando: un clic su un canto lo apre nell'editor.</p>{/if}
   <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} autocomplete="off" />
@@ -137,8 +131,6 @@
 <style>
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }
   label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
-  .top { display: flex; gap: 8px; flex-wrap: wrap; }
-  .new { flex: 1 1 auto; white-space: nowrap; min-height: 40px; padding: 0 12px; font-weight: 600; color: var(--accent-ink); border-color: var(--accent); }
   li { display: flex; align-items: center; gap: 4px; }
   .edit { flex: none; width: 36px; height: 36px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 1.1rem; opacity: 0; }
   li:hover .edit, .edit:focus-visible { opacity: 1; }

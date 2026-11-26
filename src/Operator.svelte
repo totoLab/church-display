@@ -107,6 +107,10 @@
       <button class:primary={tab === 'songs'} onclick={() => (tab = 'songs')}>Canti</button>
       <button class:primary={tab === 'bible'} onclick={() => (tab = 'bible')}>Bibbia</button>
     </div>
+    {#if tab === 'songs'}
+      <button class="new" onclick={() => edit('')}>+ Nuovo canto</button>
+      <button class="new" onclick={() => edit('', '', true)}>+ Nuova raccolta</button>
+    {/if}
     <span class="grow"></span>
     <button class="gear" onclick={() => (settingsOpen = true)} aria-label="Impostazioni">
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
@@ -185,6 +189,7 @@
   .app { height: 100vh; display: flex; flex-direction: column; }
   header { height: 64px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
   .brand { font-size: 1.1rem; }
+  .new { height: 44px; padding: 0 14px; font-weight: 600; white-space: nowrap; color: var(--accent-ink); border-color: var(--accent); }
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 40px; padding: 0 20px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
@@ -198,7 +203,7 @@
   section { padding: 16px; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
   .left { background: var(--panel); }
   .right { background: var(--panel); overflow-y: auto; }
-  .head { display: flex; align-items: baseline; gap: 12px; }
+  .head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
   h1 { margin: 0; font-size: 1.5rem; }
   .head span { color: var(--muted); }
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
