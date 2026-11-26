@@ -31,6 +31,22 @@ Fields: `weight` (light/normal/bold), `italic`, `uppercase`, `outline` + `outlin
 - **Gotcha (auto-fit):** the fit loop measures the text block's own height, not `scrollHeight`. With `valign: bottom`
   (`justify-content: flex-end`) the overflow goes upwards, `scrollHeight` never counts it, and the first lines were cut off.
 
+## Transitions
+
+Fields: `transition` ("fade" | "rise" | "none"), `transition_ms` (100–2000, default fade 400). Only `Screen` with `animate`
+(the projector, and the big preview in Settings with its "Prova nell'anteprima" button) plays them; operator previews,
+thumbnails and the editor's measuring copy cut instantly.
+- Each layer is its own `{#key}`: background (colour + image + tint), text-or-logo, reference, blank overlay. Only what
+  changed animates, so a song's reference stays still from verse to verse; old and new copies overlap (absolute layers) =
+  crossfade. Blank is a black overlay that fades in, not a background swap.
+- **Gotcha (Svelte local transitions):** a `transition:` only plays when its *own* block is created/destroyed. Elements inside
+  an `{#if}` inside the `{#key}` need `|global`, or a key change destroys them with no animation.
+- **Gotcha (auto-fit during a crossfade):** two `.fit` copies exist at once, so the fit loop is an `{@attach}` per element,
+  not `bind:this` + one effect (the outgoing copy could steal or null the binding).
+- The fade multiplies the element's own opacity (the reference is 0.85), otherwise it ends at 1 and snaps back.
+- Verified with a CDP probe sampling opacities every 80 ms on the projector view (Chromium); not yet watched in WebKitGTK
+  (Svelte uses the Web Animations API, which WebKitGTK supports).
+
 ## API
 
 - `GET /api/settings` → `{ settings, monitors: [{name, width, height, operator}] }`.

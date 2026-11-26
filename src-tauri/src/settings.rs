@@ -61,6 +61,10 @@ pub struct Theme {
     pub ref_align: String,
     /// Reference size in % of its default (4.5% of the screen height).
     pub ref_size: u16,
+    /// How the projector changes slide: "fade" (crossfade) | "rise" (fade in from slightly below) | "none" (cut).
+    pub transition: String,
+    /// Transition length in milliseconds.
+    pub transition_ms: u16,
 }
 
 impl Default for Theme {
@@ -99,6 +103,8 @@ impl Default for Theme {
             ref_position: "bottom".into(),
             ref_align: "center".into(),
             ref_size: 100,
+            transition: "fade".into(),
+            transition_ms: 400,
         }
     }
 }
@@ -168,6 +174,8 @@ impl Settings {
             pick(&mut t.weight, &["bold", "normal", "light"]);
             pick(&mut t.align, &["center", "left", "right"]);
             pick(&mut t.valign, &["middle", "top", "bottom"]);
+            pick(&mut t.transition, &["fade", "rise", "none"]);
+            t.transition_ms = t.transition_ms.clamp(100, 2000);
             t.outline = t.outline.min(15);
             t.shadow_opacity = t.shadow_opacity.min(100);
             t.shadow_blur = t.shadow_blur.min(50);
@@ -235,10 +243,24 @@ mod tests {
     }
 
     #[test]
+    fn transitions_validate() {
+        let ok = |kind: &str, ms: u16| {
+            let v = Settings { themes: vec![Theme { transition: kind.into(), transition_ms: ms, ..theme("a") }], ..Settings::default() }.validated().unwrap();
+            (v.themes[0].transition.clone(), v.themes[0].transition_ms)
+        };
+        assert_eq!(ok("rise", 800), ("rise".into(), 800));
+        assert_eq!(ok("none", 0), ("none".into(), 100));
+        assert_eq!(ok("spin", 9000), ("fade".into(), 2000));
+        let old: Theme = serde_json::from_str(r##"{"id":"o","name":"Old"}"##).unwrap();
+        assert_eq!((old.transition.as_str(), old.transition_ms), ("fade", 400));
+    }
+
+    #[test]
     fn text_effects_clamp_and_old_themes_get_defaults() {
         let t = Theme { weight: "heavy".into(), align: "justify".into(), valign: "x".into(), outline: 99, shadow_blur: 200, line_height: 10, letter_spacing: -100, band_opacity: 200, ..theme("a") };
         let v = Settings { themes: vec![t], ..Settings::default() }.validated().unwrap();
         let t = &v.themes[0];
+        assert_eq!((t.transition.as_str(), t.transition_ms), ("fade", 400)); // untouched defaults survive
         assert_eq!((t.weight.as_str(), t.align.as_str(), t.valign.as_str()), ("bold", "center", "middle"));
         assert_eq!((t.outline, t.shadow_blur, t.line_height, t.letter_spacing, t.band_opacity), (15, 50, 70, -5, 100));
 
