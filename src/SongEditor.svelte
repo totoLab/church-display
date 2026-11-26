@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { api, post, send, live } from './live.svelte.js';
   import BookPicker from './BookPicker.svelte';
+  import Screen from './Screen.svelte';
 
   // Song editor + history, shown in the operator's middle column (the song list stays visible on the left).
   // `id` = '' for a new song, in songbook `book` (or a new songbook if `newBook`).
@@ -151,6 +152,51 @@
   }
   const rows = (t) => Math.max(3, t.split('\n').length + 1);
 
+  // ---- paste the whole song: a blank line starts a new slide ----
+  let pasting = $state(false);
+  let pasted = $state('');
+  // A block whose first line is just a heading ("Rit.", "Coro", "2.", "Strofa 2"...) uses it as the label.
+  const CHORUS = /^(rit(ornello)?|coro|chorus|refrain)\s*[.:]?$/i;
+  const VERSE = /^((strofa|verse)\s*)?\d+\s*[.:)]?$/i;
+  function split(text) {
+    let n = 0;
+    return text.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map((b) => b.split('\n').map((l) => l.trim())).map((lines) => {
+      while (lines.length && !lines[0]) lines.shift();
+      const head = lines[0] ?? '';
+      if (lines.length > 1 && CHORUS.test(head)) return { label: 'Rit.', text: lines.slice(1).join('\n').trim() };
+      if (lines.length > 1 && VERSE.test(head)) lines.shift();
+      return { label: 'S' + ++n, text: lines.join('\n').trim() };
+    }).filter((x) => x.text);
+  }
+  let parts = $derived(split(pasted));
+  let empty = $derived(song?.sections.every((x) => !x.text.trim()));
+  function usePasted(append) {
+    if (!parts.length) return;
+    if (append) {
+      // Keep numbering on from the verses already there.
+      let n = song.sections.filter((x) => /^S\d+$/.test(x.label)).length;
+      song.sections.push(...parts.map((x) => ({ ...x, label: x.label === 'Rit.' ? x.label : 'S' + ++n })));
+    } else song.sections = parts;
+    pasting = false;
+    pasted = '';
+  }
+
+  // ---- slides too long for the screen ----
+  // Each slide is drawn on a hidden miniature of the projector with the theme on air; the projector shrinks long
+  // text to fit, so a slide whose text ends up small (or doesn't fit at all) gets a warning.
+  let fits = $state([]);
+  const tooSmall = (f) => f < 5.5 * ((live.theme?.size ?? 100) / 100); // cqh: about 60px on a 1080 screen
+  // Split at the blank line nearest the middle, or else at the middle line.
+  function halve(i) {
+    const lines = song.sections[i].text.split('\n');
+    const mid = lines.length / 2;
+    const blanks = lines.map((l, j) => (l.trim() ? -1 : j)).filter((j) => j > 0);
+    const at = blanks.length ? blanks.reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a)) : Math.ceil(mid);
+    const [a, b] = [lines.slice(0, at), lines.slice(at)].map((x) => x.join('\n').trim());
+    song.sections[i].text = a;
+    song.sections.splice(i + 1, 0, { label: song.sections[i].label, text: b });
+  }
+
   // ---- history ----
   const when = (hlc) => new Date(Number(hlc.slice(0, 13))).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
   let shown = $derived(history[pick]);
@@ -220,12 +266,36 @@
               <button aria-label="Togli la diapositiva {i + 1}" disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}>Togli</button>
             </div>
             <textarea bind:this={areas[i]} bind:value={s.text} rows={rows(s.text)} aria-label="Testo della diapositiva {i + 1}"></textarea>
+            {#if s.text.trim() && tooSmall(fits[i] ?? 99)}
+              <p class="warn long">
+                {fits[i] ? 'Troppo lungo: sullo schermo il testo diventa piccolo.' : 'Troppo lungo: non entra nello schermo.'}
+                {#if s.text.trim().includes('\n')}<button onclick={() => halve(i)}>Dividi in due</button>{/if}
+              </p>
+            {/if}
+            <div class="measure" aria-hidden="true"><Screen theme={live.theme} text={s.text} reference="—" bind:fit={fits[i]} /></div>
           </div>
         {/each}
         <div class="adds">
           <button onclick={() => add(nextVerse())}>+ Strofa</button>
           <button onclick={() => add('Rit.')}>+ Ritornello</button>
+          {#if !pasting}<button onclick={() => (pasting = true)}>Incolla tutto il testo</button>{/if}
         </div>
+        {#if pasting}
+          <div class="paste">
+            <b>Incolla qui tutto il testo del canto</b>
+            <span class="hint">Una riga vuota separa una diapositiva dall'altra. Una riga con solo «Rit.» (o «Coro») segna il ritornello.</span>
+            <textarea bind:value={pasted} rows="10" aria-label="Testo intero del canto" placeholder="Prima strofa…&#10;&#10;Rit.&#10;Ritornello…&#10;&#10;Seconda strofa…"></textarea>
+            <div class="row">
+              {#if empty}
+                <button class="primary" disabled={!parts.length} onclick={() => usePasted(false)}>Crea {parts.length || ''} diapositive</button>
+              {:else}
+                <button class="primary" disabled={!parts.length} onclick={() => usePasted(false)}>Sostituisci il testo ({parts.length})</button>
+                <button disabled={!parts.length} onclick={() => usePasted(true)}>Aggiungi in fondo ({parts.length})</button>
+              {/if}
+              <button onclick={() => ((pasting = false), (pasted = ''))}>Annulla</button>
+            </div>
+          </div>
+        {/if}
       </fieldset>
 
       {#if song.id && !deleted}
@@ -286,8 +356,10 @@
       <button onclick={pending ? onkeep : () => (ask = '')}>Resta</button>
     {:else}
       <span class="status" class:err={isError}>{messages[status] ?? status}</span>
-      {#if song?.id && !isDirty && !deleted}
-        <button onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}>Metti in onda</button>
+      <!-- Only for the song on air: puts the saved version on screen, staying on the slide already showing (a typo fix
+           mid-service). Showing a song is the song list's job, not the editor's. -->
+      {#if song?.id && live.kind === 'song' && live.song_id === song.id && !isDirty && !deleted}
+        <button onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}>Aggiorna lo schermo</button>
       {/if}
       <button onclick={close}>Chiudi</button>
       {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}>Salva<small>Ctrl S</small></button>{/if}
@@ -326,6 +398,12 @@
   .label { width: 90px; height: 36px; font-weight: 700; border-width: 1px; border-color: var(--control-border); }
   textarea { font: inherit; font-size: 1.05rem; line-height: 1.45; color: var(--text); background: var(--panel); border: 2px solid var(--control-border); border-radius: 10px; padding: 10px 12px; resize: vertical; width: 100%; }
   textarea:focus-visible { outline: none; border-color: var(--accent); }
+  .long { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.9rem; }
+  .long button { margin-left: 0; }
+  /* Hidden 16:9 miniature of the projector, only to measure how big the text ends up (all sizes are in cqh). */
+  .measure { position: absolute; left: -10000px; top: 0; width: 640px; height: 360px; visibility: hidden; pointer-events: none; }
+  .paste { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px dashed var(--control-border); border-radius: 12px; }
+  .paste button { min-height: 44px; padding: 0 16px; font-weight: 600; }
   .adds, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px; border-radius: 12px; background: var(--live-bg); color: var(--live-ink); font-weight: 600; }
   .more { display: flex; flex-direction: column; gap: 16px; padding-top: 14px; border-top: 1px solid var(--border); }

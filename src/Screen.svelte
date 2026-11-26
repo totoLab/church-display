@@ -4,7 +4,8 @@
   // What the projector shows, drawn with a theme. Used full-size by the projector and scaled down by every preview:
   // all sizes are in container units (cqh), so a preview is an exact miniature of the real screen.
   // The parent gives the box its size (the projector: the viewport; previews: a 16:9 box).
-  let { theme = null, text = '', reference = '', blank = false, logo = false } = $props();
+  // `fit` reports the font size the text ended up at (cqh), so the editor can flag slides too long for the screen.
+  let { theme = null, text = '', reference = '', blank = false, logo = false, fit = $bindable() } = $props();
 
   const FONTS = {
     sans: '"Inter Variable", Inter, system-ui, "Segoe UI", Arial, sans-serif',
@@ -26,6 +27,7 @@
       k *= 0.92;
       el.style.fontSize = `${base * k}cqh`;
     }
+    fit = el.scrollHeight > el.clientHeight + 1 ? 0 : base * k; // 0: doesn't fit even at the smallest size
   });
 
   // The reference sits in a fixed strip at the top or bottom edge, so it never moves with the text.
