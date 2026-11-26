@@ -83,3 +83,4 @@ Newest first. One line of decision, one line of why.
 - 2026-11-26: Slide list long moves are faked: jump silently to 160px short of the slide on air, then smooth-scroll the rest (a new song/chapter centres it). A real smooth scroll from the top raced through the whole chapter on every typed Bible reference.
 - 2026-11-26: The on-screen reference is a fixed strip at the bottom/top edge (theme fields ref_show, ref_position, ref_align, ref_size), not part of the centred text block, which made it jump with every verse length. Songs get one too: "12. Titolo (Raccolta)".
 - 2026-11-26: No ✎ edit button on song rows: clicks near it kept opening the editor instead of showing the song. Edit via "Modifica canto" on the song on air.
+- 2026-11-26: Song numbers in the list are left-aligned in a column as wide as the songbook's longest number (padding before the number was wasted space).

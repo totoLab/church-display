@@ -76,6 +76,8 @@
     send({ cmd: 'show_song', id });
     onshown();
   }
+  // Number column as wide as the longest number in the list, so numbers line up without wasted space.
+  const numWidth = (list) => String(Math.max(0, ...(list ?? []).map((s) => s.number || 0)) || '').length;
 </script>
 
 <div class="panel" class:big>
@@ -94,11 +96,12 @@
           <span class="count">{g.songs && results ? g.songs.length : g.count}</span>
         </button>
         {#if g.expanded}
-          <ul>
+          {@const w = numWidth(g.songs)}
+          <ul style:--numw="{w}ch">
             {#if g.songs}
               {#each g.songs as s (s.id)}
                 <li>
-                  <button class="song" class:cur={s.id === current} onclick={() => show(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}</span></button>
+                  <button class="song" class:cur={s.id === current} onclick={() => show(s.id)}>{#if w}<span class="num">{s.number || ''}</span>{/if}<span>{s.title}</span></button>
                 </li>
               {/each}
             {:else}
@@ -117,9 +120,10 @@
           <span class="name">Canti eliminati</span>
         </button>
         {#if showDeleted}
-          <ul>
+          {@const w = numWidth(deleted)}
+          <ul style:--numw="{w}ch">
             {#each deleted ?? [] as s (s.id)}
-              <li><button class="song" class:cur={s.id === current} onclick={() => onedit(s.id)}><span class="num">{s.number || ''}</span><span>{s.title}<small>{` · ${s.book}`}</small></span></button></li>
+              <li><button class="song" class:cur={s.id === current} onclick={() => onedit(s.id)}>{#if w}<span class="num">{s.number || ''}</span>{/if}<span>{s.title}<small>{` · ${s.book}`}</small></span></button></li>
             {:else}
               <li class="empty">{deleted ? 'Nessun canto eliminato' : 'Caricamento…'}</li>
             {/each}
@@ -148,9 +152,9 @@
   svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
   svg.turned { transform: rotate(90deg); }
   ul { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--border); margin-left: 8px; }
-  .song { flex: 1; min-width: 0; width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 10px 8px; border: 0; background: transparent; text-align: left; border-radius: 8px; font-size: 1.02rem; }
+  .song { flex: 1; min-width: 0; width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 10px 6px; border: 0; background: transparent; text-align: left; border-radius: 8px; font-size: 1.02rem; }
   .song:hover { background: var(--accent-soft); }
-  .num { flex: none; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--muted); }
+  .num { flex: none; min-width: var(--numw, 3ch); font-size: 0.9em; text-align: left; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--muted); }
   .empty { color: var(--muted); padding: 10px 12px; margin: 0; }
   .big .head { min-height: 56px; }
   .big .song { min-height: 52px; font-size: 1.1rem; font-weight: 500; }
