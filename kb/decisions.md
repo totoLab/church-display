@@ -80,3 +80,4 @@ Newest first. One line of decision, one line of why.
 - **2026-11-25: bundle Inter instead of relying on installed fonts.** `@fontsource-variable/inter` (OFL-1.1), upright weight
   axis only (~200 kB, browsers fetch only the subsets they use). Why: the church PC, phones and the projector must look
   the same and work offline; the stack named Inter but almost no machine had it.
+- 2026-11-26: Slide list jumps instantly (centred) to the slide on air when a new song/chapter arrives; smooth scroll only within the same list. A smooth scroll from the top raced through the whole chapter on every typed Bible reference.

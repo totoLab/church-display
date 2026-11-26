@@ -7,8 +7,14 @@
   let onAir = $derived(!live.blank && !live.logo);
 
   // Keep the slide that is on air in view as the singer moves through the song.
+  // A new song or chapter jumps straight there: a smooth scroll from the top would race through every verse before it.
+  let shown = '';
   $effect(() => {
-    els[live.index]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const el = els[live.index];
+    if (!el) return;
+    const fresh = shown !== live.title;
+    shown = live.title;
+    el.scrollIntoView(fresh ? { block: 'center', behavior: 'instant' } : { block: 'nearest', behavior: 'smooth' });
   });
 </script>
 
