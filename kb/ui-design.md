@@ -5,6 +5,14 @@ Artboards: PC · Canti, PC · Bibbia, Telefono · In onda / Canti / Bibbia, Proi
 The canvas uses invented placeholder lyrics; the app was built from it, then changed as listed below
 (the canvas was not updated for those later changes).
 
+Design system (extracted from the code at 22ab44a, private to the project owner): https://claude.ai/code/artifact/820630f7-647b-442f-8dbd-25d8f18054eb
+
+Contrast (fixed 2026-11-25): `--border` was 1.5:1 / 1.8:1 on `--panel`, too faint for the edge of a button. Clickable edges
+(buttons, selects, column splitters, monitor cards) now use `--control-border` (#848c99 light, #6b7280 dark: 3.2:1+ on panel and bg);
+`--border` stays for dividers and frames. The remote's active tab text moved from `--accent` (3.7:1 on the dark panel) to `--accent-ink`.
+Font: Inter ships with the app (`@fontsource-variable/inter`, weight axis only, family `Inter Variable`), imported once in
+`main.js`; both the UI and the projector's "Senza grazie" stack name it first. Before, most machines silently used `system-ui`.
+
 ## Principles
 
 - Built for a rotating crew with no training: big obvious controls, Italian labels (English with the IT/EN switch later).

@@ -73,5 +73,5 @@
   svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   nav { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 64px; background: var(--panel); border-top: 1px solid var(--border); }
   nav button { border: 0; border-radius: 0; border-top: 3px solid transparent; background: transparent; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
-  nav button.cur { border-top-color: var(--accent); color: var(--accent); font-weight: 700; }
+  nav button.cur { border-top-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
 </style>

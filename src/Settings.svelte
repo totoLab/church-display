@@ -260,7 +260,7 @@
   .hint { color: var(--muted); margin-top: 0; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px 16px; align-items: center; }
   .monitors { display: flex; flex-direction: column; gap: 10px; }
-  .mon { flex-direction: row; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); cursor: pointer; }
+  .mon { flex-direction: row; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); cursor: pointer; }
   .mon.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 13px; }
   .mon span { display: flex; flex-direction: column; }
   .mon small { color: var(--muted); }
