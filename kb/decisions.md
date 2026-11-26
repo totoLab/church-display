@@ -33,6 +33,9 @@ Newest first. One line of decision, one line of why.
 - **The song editor lives in the middle column, not a full-screen overlay**; while it is open, a click in the song list opens
   that song in the editor. Why: user feedback, they need to see the other hymns while editing.
 - **No "+" on songbook headers** (2026-11-26): new songs come from "+ Nuovo canto" only. Why: user request; keeps the list clean.
+- **Thin scrollbars with their own gutter** (2026-11-26): `scrollbar-width: thin` everywhere, and scrolling lists get the
+  `.scrolls` class (`scrollbar-gutter: stable` + 10px right padding; components with their own padding set the right side
+  explicitly). Why: user feedback, the scrollbar sat flush against the rightmost buttons.
 - **Testament switch is a two-option control above the books**, not a toggle button under them (2026-11-26).
   Why: user feedback, the old "Antico Testamento…" button at the bottom wasn't ergonomic (hidden below a long list, and
   it named the testament you were *not* in).

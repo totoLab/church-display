@@ -182,7 +182,7 @@
   {#if !song}
     <p class="empty">{status || 'Caricamento…'}</p>
   {:else if tab === 'edit'}
-    <div class="page">
+    <div class="page scrolls">
       {#if deleted}
         <div class="banner">
           <span>Questo canto è stato eliminato. Qui sotto c'è l'ultima versione.</span>
@@ -252,7 +252,7 @@
     </div>
   {:else}
     <div class="hist">
-      <aside>
+      <aside class="scrolls">
         {#each history as h, i (h.hlc)}
           <button class="item" class:cur={i === pick} onclick={() => (pick = i)}>
             <b>{when(h.hlc)}</b>
@@ -260,7 +260,7 @@
           </button>
         {/each}
       </aside>
-      <div class="version">
+      <div class="version scrolls">
         {#if shown}
           <div class="vhead">
             <b>{shown.song ? shown.song.title : 'Canto eliminato'}</b>
@@ -308,7 +308,7 @@
   .status.err, .warn { color: var(--live-ink); font-weight: 600; }
   .empty { margin: auto; color: var(--muted); }
 
-  .page { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 4px 8px; display: flex; flex-direction: column; gap: 12px; }
+  .page { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 10px 8px 4px; display: flex; flex-direction: column; gap: 12px; }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
   .meta { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; }
   .meta .title { grid-column: 1 / -1; }
@@ -335,11 +335,11 @@
   .foot small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
 
   .hist { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 12px; }
-  aside { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px; }
+  aside { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px 10px 2px 2px; }
   .item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; text-align: left; }
   .item.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 9px 11px; }
   .item small { color: var(--muted); }
-  .version { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px; }
+  .version { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 10px 2px 2px; }
   .version > button { align-self: flex-start; min-height: 44px; padding: 0 16px; font-weight: 600; }
   .vhead { display: flex; flex-direction: column; }
   .vhead b { font-size: 1.3rem; }

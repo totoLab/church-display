@@ -85,7 +85,7 @@
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
     <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} autocomplete="off" />
   </div>
-  <div class="books">
+  <div class="books scrolls">
     {#each groups as g (g.name)}
       <div class="group">
         <button class="head" aria-expanded={g.expanded} onclick={() => toggle(g.name)}>

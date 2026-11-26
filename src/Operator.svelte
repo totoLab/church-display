@@ -144,7 +144,7 @@
             <button class="edit" onclick={() => edit(live.song_id)}>Modifica canto</button>
           {/if}
         </div>
-        <div class="slides"><SlideList /></div>
+        <div class="slides scrolls"><SlideList /></div>
         <div class="keys"><span>↑ ↓ diapositiva</span><span>B schermo nero</span><span>L logo</span><span>Ctrl K cerca</span></div>
       {:else}
         <div class="empty">Scegli un canto o un versetto: andrà in onda qui.</div>
@@ -207,7 +207,7 @@
   h1 { margin: 0; font-size: 1.5rem; }
   .head span { color: var(--muted); }
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
-  .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px; }
+  .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 4px 4px; }
   .keys { display: flex; gap: 18px; color: var(--muted); font-size: 0.85rem; }
   .empty { margin: auto; color: var(--muted); font-size: 1.1rem; }
   .cap { font-size: 0.8rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }

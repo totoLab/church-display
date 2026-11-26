@@ -74,7 +74,7 @@
   const label = $derived(found ? `${found.name} ${found.chapter}:${found.verse}${found.to > found.verse ? '-' + found.to : ''}` : '');
 </script>
 
-<div class="panel" class:compact>
+<div class="panel scrolls" class:compact>
   <label for="bible-ref">Scrivi il riferimento</label>
   <div class="row">
     <div class="search">
