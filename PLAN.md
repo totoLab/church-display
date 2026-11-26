@@ -136,6 +136,12 @@ Its public pages document **no API, SDK or import/export format**, so the design
 **M3**
 - PowerPoint: convert PPTX → PDF (LibreOffice headless if installed; PowerPoint via COM on Windows), then show it like a PDF.
 
+## Backlog
+Small issues raised during use, not yet scheduled.
+- **Editor "Metti in onda" should work only on the current slide** (raised 2026-11-26). Today it shows the saved song
+  and stays on the slide already on air (`show_song` `keep: true`). Exact meaning still to clarify with the user:
+  show the section being edited, refresh only the slide on screen, or offer the button only when the song is on air.
+
 ## Risks
 - **VideoPsalm format is undocumented**: verify in M0 with real files.
 - **Google OAuth app**: `drive.file` is non-sensitive, but the consent screen still needs a
