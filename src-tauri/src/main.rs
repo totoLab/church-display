@@ -4,6 +4,7 @@ mod bible;
 mod db;
 mod docs;
 mod import;
+mod service_log;
 mod settings;
 mod sync;
 mod update;
@@ -142,7 +143,7 @@ struct AwayItem {
 
 /// A PC offline longer than this, with edits it never sent, asks before syncing.
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 enum Cmd {
     Next,
@@ -195,6 +196,8 @@ struct Core {
     /// Held for a whole backup, restore or sync round: they never run together.
     job: Mutex<()>,
     backups: std::path::PathBuf,
+    /// Every on-air command, timestamped (see `service_log`).
+    log: service_log::ServiceLog,
 }
 type Shared = Arc<Core>;
 
@@ -341,8 +344,11 @@ impl Core {
         self.broadcast();
     }
 
-    fn apply(&self, cmd: Cmd) {
-        {
+    /// Run a command from `by` ("operator" or "phone") and log it with the state it led to.
+    fn apply(&self, cmd: Cmd, by: &str) {
+        let t = service_log::now_ms();
+        let sent = serde_json::to_value(&cmd).unwrap_or_default();
+        let line = {
             let mut l = self.live.lock().unwrap();
             // A new page of the same PDF starts from the whole page again (see the end of this block).
             let (page, doc) = (l.index, l.pdf.as_ref().map(|v| v.hash.clone()));
@@ -444,8 +450,14 @@ impl Core {
                     v.reset();
                 }
             }
-        }
+            serde_json::json!({
+                "t": t, "by": by, "cmd": sent, "kind": l.kind, "song_id": l.song_id, "title": l.title,
+                "index": l.index, "label": l.slides.get(l.index).map(|s| s.label.as_str()), "slides": l.slides.len(),
+                "blank": l.blank, "logo": l.logo,
+            })
+        };
         self.broadcast();
+        self.log.write(line);
     }
 
     fn set_phones(&self, delta: isize) {
@@ -466,14 +478,14 @@ async fn ws(ws: WebSocketUpgrade, Query(q): Query<WsQuery>, State(core): State<S
         if phone {
             core.set_phones(1);
         }
-        client(s, core.clone()).await;
+        client(s, core.clone(), if phone { "phone" } else { "operator" }).await;
         if phone {
             core.set_phones(-1);
         }
     })
 }
 
-async fn client(mut socket: WebSocket, core: Shared) {
+async fn client(mut socket: WebSocket, core: Shared, by: &'static str) {
     let mut rx = core.tx.subscribe();
     let mut out = Some(core.state_json());
     loop {
@@ -485,7 +497,7 @@ async fn client(mut socket: WebSocket, core: Shared) {
         tokio::select! {
             msg = socket.recv() => match msg {
                 Some(Ok(Message::Text(t))) => match serde_json::from_str(&t) {
-                    Ok(cmd) => core.apply(cmd),
+                    Ok(cmd) => core.apply(cmd, by),
                     Err(e) => eprintln!("bad command {t}: {e}"),
                 },
                 Some(Ok(_)) => {}
@@ -1512,6 +1524,7 @@ fn main() {
             let core = Arc::new(Core {
                 db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), docs: Mutex::new(docs), assets,
                 phones: AtomicUsize::new(0), tx, app: app.handle().clone(), job: Mutex::new(()), backups: app.path().app_data_dir()?.join("backups"),
+                log: service_log::ServiceLog::new(app.path().app_data_dir()?.join("service-log")),
             });
             {
                 let mut l = core.live.lock().unwrap();

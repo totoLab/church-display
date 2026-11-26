@@ -29,6 +29,9 @@ To try a real recording, take the song from a VideoPsalm songbook with
 text file (slides separated by a blank line) and, for scoring, a truth file with one `seconds slide_index` line per slide
 (index from 0). Keep real lyrics and recordings out of git (copyright).
 
+From a real service, `./log-to-truth.py` writes both files from the app's service log and the time the recording
+started (see the script's header and kb/autopilot.md).
+
 ## Code
 - `src/follow.rs`: the follower (pure logic, unit-tested): position inside the slide, repeats, jumps.
 - `src/main.rs`: Vosk setup, word list, WAV / microphone input, scoring.

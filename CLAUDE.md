@@ -67,6 +67,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 ### Autopilot (post-MVP)
 - Listens to the room and moves through the slides of the song on air as it is sung. Nothing else: it never picks songs or Bible verses by itself.
 - Off by default; the operator turns it on on purpose, and it switches itself off when that song leaves the air.
+- Service log (now, to gather data for it): every on-air command (operator or phone) is appended with its time to a local file, always on, no lyrics in it.
 
 ### Remote control
 - Phone browser, no app install, no PIN.

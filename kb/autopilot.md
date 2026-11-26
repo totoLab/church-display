@@ -26,7 +26,7 @@ Integration plan: `cpal` mic capture → 16 kHz mono → `vosk` crate (MIT; ship
 download the model on first use) with the word list of the song on air, reloaded when the song changes → fuzzy match of
 partial results against the slides → advance → WebSocket to the UI.
 
-## Spike results (2026-11-26, branch `claude/autopilot-spike`, code in `spikes/autopilot/`)
+## Spike results (2026-11-26, branch `autopilot-spike`, code in `spikes/autopilot/`)
 Test audio: a synthetic Italian song (`fixtures/canto-di-prova.txt`, 4 slides, chorus twice) read by espeak-ng,
 clean and mixed with pink noise + a low drone. Spoken, not sung.
 
@@ -71,6 +71,19 @@ Follower lessons (all in `follow.rs` tests):
 
 Packaging notes: `libvosk.so` is 26 MB (Linux); the Windows zip brings `libvosk.dll` plus MinGW runtime DLLs to ship
 next to the exe. The model (48 MB) should be downloaded on first use of autopilot, not bundled.
+
+## Service log: real slide timings from Sundays (2026-11-26)
+The app appends every on-air command to `<app data>/service-log/YYYY-MM-DD.jsonl` (UTC date; Linux
+`~/.local/share/org.churchdisplay.app/`, Windows `%APPDATA%\org.churchdisplay.app\`). One JSON line per command:
+`t` (Unix ms), `by` (`operator` or `phone`), the command as sent, and the state it led to (`kind`, `song_id`, `title`,
+`index`, `label`, `slides`, `blank`, `logo`). Always on: the crew would not remember to switch it on. No lyrics in it.
+
+To get test data: record the room during the service and note when the recording started (the phone's file time is
+usually enough; clap and press → at the same moment if you want it exact), then
+`spikes/autopilot/log-to-truth.py LOG --start "2026-11-29 10:31:05" --db library.sqlite --out DIR` writes, per song
+on air, `NN-truth.txt` for `--truth` and `NN-song.txt` for `--song` (seconds from the start of the recording). Cut the
+WAV or not: times are from the recording's start. The operator's presses are a human's timing (often a little late or
+early), so the truth is "when the operator moved", not "when the first word was sung".
 
 ## Still to verify
 1. More real songs, and a recording from the sound desk instead of a phone in the room (one phone recording tested so far, see above).
