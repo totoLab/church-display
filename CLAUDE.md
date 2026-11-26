@@ -14,6 +14,9 @@ The Requirements section below is the source of truth.
 - If code you're writing would conflict with a requirement, stop and ask; don't silently diverge.
 - Record decisions, not discussion. One line per item.
 
+## Keyboard shortcuts (rule for Claude)
+Whenever you add or change an operator feature, ask whether it needs a keyboard shortcut (anything used live, repeatedly, or mid-service). If it does, add it through the existing handlers (`liveKey` in `src/live.svelte.js` for on-air keys, `onkey` in `src/Operator.svelte` for the rest), list it in the help sheet (`KEYS` in `Operator.svelte`, opened with ?), show the key on the button (`<small>`/`<kbd>`), and update the shortcut list in `kb/ui-design.md`. Never bind a bare letter while the user is typing in a field, and never bind Ctrl-letter combos the webview needs (Ctrl C/V/X/Z/A).
+
 ## Requirements
 
 ### Users & scope

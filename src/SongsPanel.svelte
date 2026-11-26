@@ -1,5 +1,5 @@
 <script>
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { live, send, api } from './live.svelte.js';
 
   // `big`: phone sizing. `onshown`: called after a song is sent live (the phone jumps back to "In onda").
@@ -76,17 +76,48 @@
     send({ cmd: 'show_song', id });
     onshown();
   }
+
+  // Keyboard in the search box: ↓ ↑ move through the hits in the order shown, Enter shows the highlighted one
+  // (the first by default) and leaves the box so the arrows drive the slides again; Esc clears and leaves.
+  let hits = $derived(results ? groups.filter((g) => g.expanded).flatMap((g) => g.songs) : []);
+  let hi = $state(0);
+  let panel;
+  $effect(() => {
+    results;
+    hi = 0;
+  });
+  $effect(() => {
+    hi, hits;
+    tick().then(() => panel?.querySelector('.song.hi')?.scrollIntoView({ block: 'nearest' }));
+  });
+  function onkey(e) {
+    const el = e.currentTarget;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!hits.length) return;
+      e.preventDefault();
+      hi = Math.max(0, Math.min(hits.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1)));
+    } else if (e.key === 'Enter' && hits[hi]) {
+      e.preventDefault();
+      show(hits[hi].id);
+      el.blur();
+    } else if (e.key === 'Escape') {
+      e.preventDefault(); // the editor's Esc (close) must not fire too
+      q = '';
+      el.blur();
+    }
+  }
   // Number column as wide as the longest number in the list, so numbers line up without wasted space.
   const numWidth = (list) => String(Math.max(0, ...(list ?? []).map((s) => s.number || 0)) || '').length;
 </script>
 
-<div class="panel" class:big>
+<div class="panel" class:big bind:this={panel}>
   <label for="song-q">Cerca canto (titolo, testo o numero)</label>
   {#if onpick}<p class="mode">Stai modificando: un clic su un canto lo apre nell'editor.</p>{/if}
   <div class="search">
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-    <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} autocomplete="off" />
+    <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} onkeydown={onkey} autocomplete="off" />
   </div>
+  {#if results?.length && !big}<p class="keyhint"><kbd>↓</kbd> <kbd>↑</kbd> scegli · <kbd>Invio</kbd> mostra · <kbd>Esc</kbd> esci</p>{/if}
   <div class="books scrolls">
     {#each groups as g (g.name)}
       <div class="group">
@@ -101,7 +132,7 @@
             {#if g.songs}
               {#each g.songs as s (s.id)}
                 <li>
-                  <button class="song" class:cur={s.id === current} onclick={() => show(s.id)}>{#if w}<span class="num">{s.number || ''}</span>{/if}<span>{s.title}</span></button>
+                  <button class="song" class:cur={s.id === current} class:hi={results && hits[hi] === s} onclick={() => show(s.id)}>{#if w}<span class="num">{s.number || ''}</span>{/if}<span>{s.title}</span></button>
                 </li>
               {/each}
             {:else}
@@ -141,6 +172,9 @@
   .trash .name, .trash small { color: var(--muted); }
   .mode { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; font-size: 0.9rem; }
   .song.cur { background: var(--accent-soft); }
+  .song.hi { box-shadow: inset 0 0 0 2px var(--accent); }
+  .keyhint { margin: -4px 0 0; font-size: 0.8rem; color: var(--muted); }
+  kbd { font: inherit; font-weight: 700; font-size: 0.75rem; padding: 0 5px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); }
   input { font-size: 1.1rem; font-weight: 500; }
   .search { position: relative; flex: none; }
   .search input { padding-left: 46px; }

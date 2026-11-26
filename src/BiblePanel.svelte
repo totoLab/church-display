@@ -63,6 +63,17 @@
   function submit() {
     if (found) show(found.book, found.chapter, found.verse);
   }
+  // Enter shows the verse and leaves the box, so the arrows go verse by verse; Esc clears and leaves.
+  function onkey(e) {
+    if (e.key === 'Enter' && found) {
+      submit();
+      e.currentTarget.blur();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      ref = '';
+      e.currentTarget.blur();
+    }
+  }
   function pickBook(no) {
     sel = { book: no, chapter: null, verse: null };
     step = 'chapter';
@@ -79,7 +90,7 @@
   <div class="row">
     <div class="search">
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-      <input id="bible-ref" data-search placeholder="gv 3 16" bind:value={ref} onkeydown={(e) => e.key === 'Enter' && submit()} autocomplete="off" />
+      <input id="bible-ref" data-search placeholder="gv 3 16" bind:value={ref} onkeydown={onkey} autocomplete="off" />
     </div>
     {#if compact}<button class="on go" disabled={!found} onclick={submit}>Mostra</button>{/if}
   </div>
@@ -88,7 +99,7 @@
   {:else if error}
     <div class="err">{error}</div>
   {:else}
-    <div class="hint">Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16 — Invio per mostrare</div>
+    <div class="hint">Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16 — Invio per mostrare, Esc per uscire</div>
   {/if}
   {#if !translation && books.length === 0}<div class="err">Nessuna Bibbia importata</div>{/if}
 
