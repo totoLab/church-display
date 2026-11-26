@@ -64,6 +64,10 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 ### Updates
 - The app checks GitHub Releases for a new version (per-PC switch, default on; «Controlla ora» checks on demand) and offers it in Settings; it installs only when the operator clicks (the app restarts), never on its own, after a backup.
 
+### Autopilot (post-MVP)
+- Listens to the room and moves through the slides of the song on air as it is sung. Nothing else: it never picks songs or Bible verses by itself.
+- Off by default; the operator turns it on on purpose, and it switches itself off when that song leaves the air.
+
 ### Remote control
 - Phone browser, no app install, no PIN.
 - Can do: search and show a song, next/previous slide, search and show Bible verses, switch the active Bible, next/previous verse, blank, logo, pick the active logo (a picker in the header replaces the theme picker; the theme of what is on air is changed from the PC).

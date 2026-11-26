@@ -291,6 +291,7 @@ End to end by hand: a debug-only env var `CD_UPDATE_URL` points the updater at a
 
 **Later**
 - innari.it integration (see "Later: innari.it integration").
+- Autopilot for the song on air (see kb/autopilot.md): off by default, toggled on by the operator (planned key `A`, button in the slide column, also on the phone), off again when the song leaves the air. Manual next/prev stays possible while it runs. Engine: Vosk small Italian model, recognition limited to the words of the song on air; first a spike to check accuracy on real singing.
 
 **M3**
 - Video: see "Video (M3)".
@@ -311,6 +312,7 @@ Small issues raised during use, not yet scheduled.
 - **Video codecs differ per webview**: WebView2 plays H.264/AAC MP4 and WebM; WebKitGTK needs GStreamer plugins
   (`gst-libav` for H.264), otherwise only WebM plays. Import rejects what this PC can't play. HEVC/.mov are not promised.
 - **Audio device**: video sound goes to the system's default output, not necessarily the projector's HDMI.
+- **Autopilot on congregational singing**: speech recognition is weak on music and crowds. Unproven until the spike; if it is not reliable it stays a suggestion, not an automatic advance.
 
 ## Open decisions
 - **What else goes in Settings** beyond the output monitor, themes, sync folder and language (e.g. remote address).

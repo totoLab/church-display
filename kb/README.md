@@ -18,6 +18,7 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [debugging.md](debugging.md) | Debugging without seeing the screen: `/api/debug`, headless screenshots, WebSocket flows |
 | [sync.md](sync.md) | Sync through a shared folder: layout, what syncs, rules, testing |
 | [themes-settings.md](themes-settings.md) | Themes, which theme applies, Settings screen, image assets, output monitor picker |
+| [autopilot.md](autopilot.md) | Autopilot (follow the song on air by ear): scope, streaming speech engine choice |
 | [ui-design.md](ui-design.md) | The UI design, the design canvas, and every UI decision made since |
 | [pdf.md](pdf.md) | PDF display: storage (never synced), live view, drawing with pdf.js, import, gotchas |
 | [updates.md](updates.md) | Auto-update: releasing, signing key, platforms, local testing |
