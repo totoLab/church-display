@@ -1,6 +1,7 @@
 <script>
   import { tick, untrack } from 'svelte';
   import { live, send, api } from './live.svelte.js';
+  import Icon from './Icon.svelte';
 
   // `big`: phone sizing. `onshown`: called after a song is sent live (the phone jumps back to "In onda").
   // `onedit(id, book, newBook)`: PC only; opens the editor from the deleted-songs list ('' = new song).
@@ -116,6 +117,7 @@
   <div class="search">
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
     <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} onkeydown={onkey} autocomplete="off" />
+    {#if q}<button class="clear" aria-label="Cancella ricerca" onclick={(e) => { q = ''; e.currentTarget.previousElementSibling.focus(); }}><Icon name="x" /></button>{/if}
   </div>
   {#if results?.length && !big}<p class="keyhint"><kbd>↓</kbd> <kbd>↑</kbd> scegli · <kbd>Invio</kbd> mostra · <kbd>Esc</kbd> esci</p>{/if}
   <div class="books scrolls">
@@ -178,7 +180,7 @@
   input { font-size: 1.1rem; font-weight: 500; }
   .search { position: relative; flex: none; }
   .search input { padding-left: 46px; }
-  .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; color: var(--muted); pointer-events: none; }
+  .search > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; color: var(--muted); pointer-events: none; }
   .books { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; flex: 1; }
   .head { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; text-align: left; font-weight: 600; font-size: 1.05rem; }
   .name { flex: 1; }

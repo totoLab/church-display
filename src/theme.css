@@ -73,6 +73,9 @@ input::placeholder { color: var(--muted); }
   0%, 60% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
+.search .clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; padding: 0; border: none; background: none; color: var(--muted); }
+.search .clear:hover { background: var(--hover); color: var(--text); }
+.search:has(.clear) input { padding-right: 46px; }
 [data-search].flash { animation: search-flash 0.9s ease-out; }
 /* A button with an icon lays it out next to its label (components may override, e.g. icon above the label). */
 button:has(> .icon) { display: inline-flex; align-items: center; justify-content: center; gap: 0.45em; }
