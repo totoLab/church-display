@@ -12,6 +12,7 @@
 
   let tab = $state('songs'); // songs | bible
   let settingsOpen = $state(false);
+  let newMenu = $state();
   // Song editor in the middle column: { id, book, newBook } while open ('' id = new song).
   let editing = $state(null);
   let editorDirty = $state(false);
@@ -153,7 +154,7 @@
   let after = $derived(live.slides[live.index + 1]);
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onpointerdown={(e) => newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
 
 <div class="app">
   <header>
@@ -163,14 +164,18 @@
       <button class:primary={tab === 'bible'} title="Ctrl →" onclick={() => (tab = 'bible')}><Icon name="book" />Bibbia</button>
     </div>
     {#if tab === 'songs'}
-      <button class="new" onclick={() => edit('')}><Icon name="plus" />Nuovo canto</button>
-      <button class="new" onclick={() => edit('', '', true)}><Icon name="folder-plus" />Nuova raccolta</button>
+      <!-- One "Nuovo" menu instead of two header buttons; picking an item closes it. -->
+      <details class="new" bind:this={newMenu} onclick={(e) => e.target.closest('button') && e.currentTarget.removeAttribute('open')}>
+        <summary><Icon name="plus" />Nuovo</summary>
+        <div class="menu">
+          <button onclick={() => edit('')}><Icon name="music" />Canto</button>
+          <button onclick={() => edit('', '', true)}><Icon name="folder-plus" />Raccolta</button>
+        </div>
+      </details>
     {/if}
     <span class="grow"></span>
-    <button class="gear" onclick={() => (settingsOpen = true)} aria-label="Impostazioni">
-      <Icon name="gear" />Impostazioni<small>Ctrl ,</small>
-    </button>
-    <span class="status"><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'} connessi` : 'core non raggiungibile'}</span>
+    <button class="gear" title="Ctrl ," onclick={() => (settingsOpen = true)}><Icon name="gear" />Impostazioni</button>
+    <span class="status" title={live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono connesso' : 'telefoni connessi'} come telecomando` : 'Il core non risponde'}><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'}` : 'non connesso'}</span>
   </header>
 
   <div class="cols" style="grid-template-columns: {widths[tab]}px 6px minmax(0, 1fr) 6px {widths.right}px">
@@ -265,7 +270,13 @@
   .app { height: 100vh; display: flex; flex-direction: column; }
   header { height: 64px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
   .brand { font-size: 1.1rem; }
-  .new { height: 44px; padding: 0 14px; font-weight: 600; white-space: nowrap; color: var(--accent-ink); border-color: var(--accent); }
+  .new { position: relative; }
+  .new summary { list-style: none; height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 0.45em; font-weight: 600; white-space: nowrap; color: var(--accent-ink); border: 1px solid var(--accent); border-radius: 10px; cursor: pointer; }
+  .new summary::-webkit-details-marker { display: none; }
+  .new summary:hover { background: var(--hover); }
+  .new summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .new .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 180px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+  .new .menu button { height: 44px; padding: 0 12px; justify-content: flex-start; font-weight: 600; border: 0; }
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 40px; padding: 0 20px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
@@ -285,7 +296,7 @@
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 4px 4px; }
   .head .edit { display: flex; align-items: center; gap: 8px; }
-  .head .edit small, .sheet-head small, .gear small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+  .head .edit small, .sheet-head small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; }
   kbd { font: inherit; font-weight: 700; font-size: 0.8rem; padding: 1px 6px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); background: var(--panel); white-space: nowrap; }
   .keys .all { margin-left: auto; min-height: 32px; padding: 0 10px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
