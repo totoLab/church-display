@@ -226,7 +226,7 @@
     {#if song?.id}
       <div class="tabs">
         <button class:primary={tab === 'edit'} onclick={() => (tab = 'edit')}><Icon name="text" />Testo</button>
-        <button class:primary={tab === 'history'} onclick={() => (tab = 'history')}><Icon name="history" />Cronologia ({history.length})</button>
+        <button class:primary={tab === 'history'} onclick={() => (tab = 'history')}><Icon name="history" />Cronologia{#if history.length}<span class="badge">{history.length}</span>{/if}</button>
       </div>
     {/if}
   </div>
@@ -381,6 +381,8 @@
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 36px; padding: 0 14px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
+  .badge { min-width: 1.5em; padding: 0 0.4em; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 0.75rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .primary .badge { background: rgb(255 255 255 / 0.25); color: #fff; }
   .grow { flex: 1; min-width: 0; }
   .status { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: 0.9rem; }
   .status.err, .warn { color: var(--live-ink); font-weight: 600; }
