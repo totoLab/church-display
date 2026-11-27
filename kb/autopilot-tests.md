@@ -245,6 +245,45 @@ Totals: 30/33 changes, 5 wrong moves, mean ~3.8 s. Caveat: parameters were tuned
 marks on fresh copies to confirm. The 2 s hold is a fixed delay on every change.
 - **Held-out check** (4 fresh copies marked after tuning: 127 rec624, 171 rec379, 204 rec325, 371 rec640): 19/19 changes,
   mean ~2 s. Wrong moves were mostly the first seconds (it began on whatever slide the first frame matched best).
-  Now it starts on slide 1, as the operator puts the song on air. All 9 marked tests: **52/54 changes, 9 wrong moves**
-  (several are a 2 s visit to another slide and back), mean ~3 s; misses = the final repeat of slides 1-2 in 371 rec304,
-  which the vocals-bus reference doesn't contain.
+  Now it starts on slide 1, as the operator puts the song on air. All 11 marked tests (including the two rec1003
+  copies of the reference performance): **50/52 changes, 9 wrong moves** (several are a 2 s visit to another slide and
+  back), mean ~3 s; misses = the final repeat of slides 1-2 in 371 rec304, which the vocals-bus reference doesn't contain.
+  With "start on slide 1", 204 rec521 is 5/5 (the 4/5 in the table above is from before it).
+- **Superseded by T14:** these numbers normalise the test audio with its whole file (not possible live), score with a
+  −20/+40 s window, and mix tuned, held-out and same-performance tests.
+
+## T14. Honest rescore of T13, 2026-11-27
+Three changes to `refalign.py`, then `research/ref-board.sh` and `research/vosk-board.sh` rerun:
+1. One scoring rule for both followers: `score_moves` now does what `score` in `src/main.rs` does (first move to the
+   slide after the previous true change and before the next one; other moves wrong). Alone, it changed nothing: still
+   50/52, 9 wrong.
+2. Live normalisation: the test's log-mel is normalised with running mean/std of the frames so far (`features(live=True)`);
+   the reference keeps its whole file. `--whole-file` restores the old setting.
+3. Tests reported in three groups, and "within 5 s" counted, since the rule above accepts a move 40 s early.
+
+Live per test (`made, wrong | delta per change`):
+
+| Test | Live | Vosk deltas |
+|---|---|---|
+| 127 rec1003 (same) | 5/5, 2 wrong, +2.1 ×5 | |
+| 171 rec1003 (same) | 2/2, 0 wrong, +2.1 ×2 | |
+| 127 rec263 | 5/5, 1 wrong: +1.9 +10.6 +11.4 −0.6 −2.2 | 0/5 |
+| 127 rec368 | 5/5, 5 wrong: +1.4 −1.6 +1.0 −1.0 −3.8 | 0/5 |
+| 171 rec516 | 2/2, 0 wrong: +6.5 +3.0 | 0/2 |
+| 204 rec521 | 5/5, 0 wrong: +1.6 +1.5 +13.8 +4.5 +2.8 | 0/5 |
+| 371 rec304 | 5/9, 4 wrong: +1.2 +14.9 +1.5 miss +12.0 miss miss miss +22.9 | 1/9, 2 wrong |
+| 127 rec624 † | 5/5, 2 wrong: −21.8 −2.1 +13.9 −1.1 −2.7 | +2.9 −2.7 miss +8.8 −13.6 |
+| 171 rec379 † | 2/2, 2 wrong: −39.8 +4.1 | +17.5 +14.9 |
+| 204 rec325 † | 5/5, 2 wrong: −23.0 −28.5 +20.7 −0.0 +2.6 | −4.0 −3.5 +8.6 +2.1 −3.1 |
+| 371 rec640 † | 7/7, 0 wrong: +2.6 +1.3 +2.9 +1.7 +1.9 +1.7 +2.6 | +17.2 +7.5 −1.3 −1.3 −1.7 −1.1 −1.2 |
+
+† held out, but "start on slide 1" was added after seeing them.
+
+| Group | Live | Whole-file | Vosk |
+|---|---|---|---|
+| Tuned (5 tests, 26 changes) | 22 made, 15 within 5 s, 10 wrong | 24, 19, 5 wrong | 1, 1, 2 wrong |
+| Held out (4 tests, 19 changes) | 19 made, 13 within 5 s, 6 wrong | 19, 19, 4 wrong | 18, 10, 0 wrong |
+
+Also tried, not kept: seeding the running statistics with the reference's, worth `w` frames (env `PRIOR`, all 11 tests):
+w=0 48/52 made, 18 wrong; w=50 44/52, 12 wrong; w=300 38/52, 11 wrong; w=1000 33/52, 5 wrong. No weight helps
+consistently, and choosing one here would be tuning on the test set again.

@@ -1,7 +1,8 @@
 # Autopilot (post-MVP, not built)
 
 **Research summary (every approach, results, conclusions): [autopilot-research.md](autopilot-research.md).** As of
-2026-11-27 speech-to-text is set aside; following an earlier marked performance per slide section is the direction.
+2026-11-27 neither engine can drive the screen alone: speech-to-text goes deaf in a loud room, following an earlier
+marked performance per slide section keeps going but makes wrong moves (honest scores: T14).
 Every test run, with its setup, command and score: [autopilot-tests.md](autopilot-tests.md).
 
 Follow the song on air by ear: listen to the room and move to the next slide as it is sung.

@@ -3,11 +3,15 @@
 The question: can ChurchDisplay move through the slides of the song on air by itself, by listening to the room, on the
 church's plain laptop (CPU only), in Italian, with a band and a congregation singing? This page sums up everything tried,
 with the numbers. Every run, its exact command and full output is in the test register,
-[autopilot-tests.md](autopilot-tests.md) (T1-T13); scope and design notes are in [autopilot.md](autopilot.md).
+[autopilot-tests.md](autopilot-tests.md) (T1-T14); scope and design notes are in [autopilot.md](autopilot.md).
 
-**Answer so far:** speech-to-text is not reliable enough (user's call, 2026-11-27). Following the room's audio
-against an earlier, marked performance of the same song, slide section by slide section, found 50 of 52 slide changes on
-11 marked test recordings, at about 3 s from the operator, with 9 wrong moves. That is the direction to build on.
+**Answer so far:** neither approach can drive the screen yet. Speech-to-text (Vosk) goes deaf on loud or older room
+recordings, but where it hears it makes no wrong moves (user's call, 2026-11-27: "speech to text is not it"). Following
+the room's audio against an earlier, marked performance of the same song, slide section by slide section, keeps going
+where Vosk is deaf, but makes about one wrong move per song. Scored honestly (live-only normalisation, one scoring rule,
+test groups kept apart, T14), on the 9 test recordings that aren't the reference itself it lands 28 of 45 changes
+within 5 s of the operator with 16 wrong moves; Vosk lands 11 with 2. An earlier, flattering count (50/52) used
+non-causal features and mixed tuned, held-out and same-performance tests.
 
 ## Data
 
@@ -75,40 +79,44 @@ changes, so references could build themselves.
   inside one); free start; starts on slide 1, as the operator puts the song on air; a new slide must lead 2 s before
   it goes on air. Slides with identical text (a chorus written out twice) count as one.
 
-### Results on the 11 marked test copies
+### Results on the 11 marked test copies (T14)
 
-| Test | Per-section follower | Vosk follower |
-|---|---|---|
-| 127 rec1003 (same performance) | 5/5, 0 wrong, +2.2 s | 2/5 |
-| 127 rec263 (youth group) | 5/5, 1 wrong, mean 5.4 s (worst +15.7) | 0/5 |
-| 127 rec368 | 5/5, 0 wrong, 1.5 s | 0/5 |
-| 127 rec624 * | 5/5, 2 wrong, 1.2 s | 4/5, 7.0 s |
-| 171 rec1003 (same performance) | 2/2, 0 wrong, +2.1 s | 2/2 |
-| 171 rec379 * | 2/2, 0 wrong, 2.2 s | 2/2, 16.2 s |
-| 171 rec516 | 2/2, 0 wrong, 8.4 s (worst +13.9) | 0/2 |
-| 204 rec325 * | 5/5, 0 wrong, 2.4 s | 5/5, 4.3 s |
-| 204 rec521 (cut starts on slide 2) | 5/5, 2 wrong, 5.5 s (worst +15.8) | 0/5 |
-| 371 rec304 | 7/9, 2 wrong, 3.2 s | 1/9, 2 wrong |
-| 371 rec640 * | 7/7, 2 wrong, 2.1 s | 7/7, 4.5 s |
-| **Total** | **50/52, 9 wrong** | **23/52, 2 wrong** |
+Both followers scored by the same rule (`score` in `src/main.rs`, copied into `refalign.py`): a change counts if the
+first move to its slide comes after the previous true change and before the next one; every other move is wrong.
+That rule still accepts a move 40 s early, so "within 5 s" is the column that matters. The section follower
+normalises the live audio with running statistics only (frames up to now); `--whole-file` gives the old, non-causal
+numbers.
 
-\* marked after the parameters were tuned (held out): 19/19 changes, ~2 s.
-The jump penalties and the hold were tuned on the other 7, so those numbers are optimistic.
-The two misses are the final repeat of slides 1-2 in 371 rec304: its reference (the vocals bus) doesn't contain it.
+| Group | Section follower, live | Section follower, whole-file (old) | Vosk |
+|---|---|---|---|
+| Same performance as the reference (127, 171 rec1003): proves nothing, not counted | 7/7 within 5 s, 2 wrong | 7/7, 0 wrong | 4/7 made |
+| Tuned on (127 rec263, rec368; 171 rec516; 204 rec521; 371 rec304): penalties and hold chosen here | 22/26 made, **15/26 within 5 s**, 10 wrong | 24/26, 19/26, 5 wrong | 1/26 made, 2 wrong |
+| Held out (127 rec624, 171 rec379, 204 rec325, 371 rec640)† | 19/19 made, **13/19 within 5 s**, 6 wrong | 19/19, 19/19, 4 wrong | 18/19 made, **10/19 within 5 s**, 0 wrong |
+
+† Not cleanly held out any more: "start on slide 1" was added after seeing their results. New marked copies are needed
+for a true held-out score.
+
+Per test (live): [autopilot-tests.md, T14](autopilot-tests.md). The non-causal normalisation was doing real work: going
+live, the first seconds are normalised on almost nothing and the follower lands 20-40 s early on 4 changes. Seeding the
+running statistics with the reference's did not help consistently (bus references don't fit room audio).
+371 rec304 misses the final repeat of slides 1-2 in every setting: its reference (the vocals bus) doesn't contain it.
 
 ## Conclusions
 1. Speech-to-text works on clean vocals and on recent, quiet recordings, and goes deaf on loud or older ones. On this
    hardware nothing hears enough better to fix that. Not the engine to build on.
-2. Following a reference performance per slide section is the most reliable approach found: it follows melody, which
-   survives the room, and handles repeats, cut starts and different lead-ins.
+2. Following a reference performance per slide section keeps following where Vosk is deaf (tuned group: 15/26 within
+   5 s against 1/26): it follows melody, which survives the room, and handles repeats, cut starts and different lead-ins.
+   On recordings where Vosk hears (held out) it is only a little better on timing and makes wrong moves Vosk doesn't.
+   The two fail differently, so a combination is worth testing: sections for position, Vosk words as a check before a move.
 3. What it needs:
    - one marked reference performance per song. Recording the room audio alongside the existing service log would make
      every Sunday a new marked reference;
    - a reference with the whole song: a vocals-only bus misses parts sung by a soloist (371).
 4. Still open:
+   - a causal normalisation that doesn't throw the first seconds off (live: 4 changes 20-40 s early);
+   - fresh marked copies for a clean held-out score;
    - the fixed 2 s hold before every change;
-   - three changes 14-16 s late;
-   - ~1 wrong move per song (often a 2 s visit to another slide and back), which is visible on the projector;
+   - ~1-2 wrong moves per song (often a 2 s visit to another slide and back), which is visible on the projector;
    - choosing among several references per song;
    - songs sung in a structure the reference never had;
    - a live run on the mic, and a Rust port.
@@ -119,7 +127,7 @@ The two misses are the final repeat of slides 1-2 in 371 rec304: its reference (
 spikes/autopilot/research/prepare.sh       # slide files (songs/) + vocal buses, from samples/
 spikes/autopilot/research/ref-board.sh     # per-section follower on every marked copy (env P_END P_ANY HOLD)
 spikes/autopilot/research/vosk-board.sh    # Vosk follower on every marked recording (needs the release build)
-spikes/autopilot/refalign.py REF REF_TRUTH TEST [--truth T] [--sections --song FILE | --anywhere]
+spikes/autopilot/refalign.py REF REF_TRUTH TEST [--truth T] [--sections --song FILE | --anywhere] [--whole-file]
 ```
 Setup (libvosk, models, venvs): [autopilot-tests.md](autopilot-tests.md#setup-home-laptop-linux-12-threads-7-gb-ram).
 
