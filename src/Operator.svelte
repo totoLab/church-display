@@ -206,8 +206,6 @@
         <div class="slides scrolls"><SlideList /></div>
         <div class="keys">
           <span><kbd>↑</kbd> <kbd>↓</kbd> diapositiva</span>
-          {#if live.kind === 'song'}<span><kbd>1</kbd>…<kbd>9</kbd> strofa</span><span><kbd>R</kbd> ritornello</span>{/if}
-          <span><kbd>B</kbd> nero</span><span><kbd>L</kbd> logo</span><span><kbd>Ctrl K</kbd> cerca</span>
           <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />Tutti i tasti <kbd>?</kbd></button>
         </div>
       {:else}
