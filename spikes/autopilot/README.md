@@ -32,7 +32,37 @@ text file (slides separated by a blank line) and, for scoring, a truth file with
 From a real service, `./log-to-truth.py` writes both files from the app's service log and the time the recording
 started (see the script's header and kb/autopilot.md).
 
+## Against the real app
+Start ChurchDisplay (`npm run tauri dev`), put a song on air, then:
+```
+./drive.py RECORDING.mp3                 # autopilot listens, then plays it aloud and moves the slides in the app
+./drive.py RECORDING.mp3 --mark t.txt    # you move the slides while it plays: saves your timing as truth
+./drive.py RECORDING.mp3 --truth t.txt   # autopilot, scored against your timing
+```
+The word list is built from the slides on air in the app. The terminal shows what Vosk hears (partial words
+in grey, final words in bold, position in the slide) and each slide change. Live state only, no library writes.
+
+## Whisper (engine comparison and background check)
+A separate venv, not needed for the rest: `uv venv -p 3.13 ~/.local/share/autopilot-whisper && uv pip install -p ~/.local/share/autopilot-whisper/bin/python faster-whisper`.
+```
+~/.local/share/autopilot-whisper/bin/python -I whisper-hints.py SONG.txt REC.wav --no-prompt > hints.txt
+target/release/autopilot-spike --model ... --song SONG.txt --wav REC.wav --hints hints.txt --truth t.txt
+```
+`--predict` moves on when a slide's predicted end has passed. Every run so far and its score:
+[../../kb/autopilot-tests.md](../../kb/autopilot-tests.md).
+
 ## Code
 - `src/follow.rs`: the follower (pure logic, unit-tested): position inside the slide, repeats, jumps.
 - `src/main.rs`: Vosk setup, word list, WAV / microphone input, scoring.
+- `whisper-hints.py`: Whisper tiny as a late background check of which slide is sung (`--hints`).
+- `whisper-stream.py`: Whisper as simulated streaming against a Vosk log (lyric words heard, compute per step).
+- `drive.py`: replays the autopilot on the app over its WebSocket, or records the operator's timing.
 - `vp-song.py`: one song from a VideoPsalm songbook in the spike's format (same parsing as `src-tauri/src/import.rs`).
+- `mark.py`: record the operator's timing without the app (plays the file, shows the slides, Enter = next slide).
+- `refalign.py`: follows a song against an earlier marked performance, no speech recognition (`--sections` = per
+  slide section, the best approach so far). See [../../kb/autopilot-research.md](../../kb/autopilot-research.md).
+- `research/`: `prepare.sh` (slide files + vocal buses into `samples/autopilot/`), `vosk-board.sh` and `ref-board.sh`
+  (score every marked recording), `ctc_hear.py`/`ctc_follow.py` (lyrics CTC model test, T9).
+
+Data for all of it lives in `samples/autopilot/` (gitignored): `room/`, `multitrack/`, `copies/` (recordings and
+`*-truth.txt` marks), `songs/` (slide files, lyrics), `work/` (16 kHz WAVs, regenerable).

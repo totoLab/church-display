@@ -1,5 +1,9 @@
 # Autopilot (post-MVP, not built)
 
+**Research summary (every approach, results, conclusions): [autopilot-research.md](autopilot-research.md).** As of
+2026-11-27 speech-to-text is set aside; following an earlier marked performance per slide section is the direction.
+Every test run, with its setup, command and score: [autopilot-tests.md](autopilot-tests.md).
+
 Follow the song on air by ear: listen to the room and move to the next slide as it is sung.
 
 ## Scope (user's decision, 2026-11-26)
@@ -85,9 +89,100 @@ on air, `NN-truth.txt` for `--truth` and `NN-song.txt` for `--song` (seconds fro
 WAV or not: times are from the recording's start. The operator's presses are a human's timing (often a little late or
 early), so the truth is "when the operator moved", not "when the first word was sung".
 
+### Sound-desk recordings (2026-11-26)
+Four songs from one service, recorded from the sound desk (171, 108, 127, 253 of "Grande è il Signore"; 2.5-7 min).
+- Even from the desk, Vosk gets about **one word every 2-5 s** while the congregation sings, often a short one
+  (`io`, `ma`, `tu`). That sparseness, not vocabulary, is the limit.
+- 171: same as the phone recording (verse on time, last chorus ~13 s late). 253: one slide, no wrong moves.
+- 108: chorus shown ~15 s late. Its last slide only repeats the chorus's last line, so it can't be told apart by ear.
+- 127 (7 min, sung in a different order and with more repeats than the slides): many jumps, some only 0.3 s apart.
+  Can't be scored without the operator's real timing (`drive.py --mark`).
+- Fixes: `(×2)` (multiplication sign) is a repeat marker too; markers are kept out of the word list; curly `’`
+  elisions; the small model spells elisions as the bare letter (`t` + `innalziamo`); lyrics' dropped endings
+  (`eleviam`, `adorazion`, `passeran`) are listened for as the full word and matched back by prefix. Vocabulary
+  coverage went to 100% except `moristi`, with no change in decisions.
+- `drive.py` plays a recording and moves the slides in the running app as the autopilot decided, with the word
+  list taken from the song on air, and shows what Vosk hears in the terminal.
+
+### Pace prediction (2026-11-26)
+- `follow::Pace`: seconds per content word measured from the first placed word of the slide to the latest
+  (not from when the slide went on air, so an intro or a lost word doesn't skew it); with fewer than 3 placed
+  words, the median pace of the finished slides. Predicted end = latest placed word + words left × pace;
+  "(x2)" counts both passes.
+- 171's verse: predicted end 132.2 s vs ~133 s estimated real change, where the follower was 14 s late. Chorus:
+  97.5 s vs ~96 s. 108 is too sparse (pace swings 1.5-5.7 s/word).
+- `--predict` (opt-in) moves on 1.5 s after the predicted end, if ≥ 40% of the slide was heard with its own pace (was 50%, see the scored run below).
+  No effect on 171/108 (the verse had only 40% heard); on 127 it replaced some jumps. Unscored until truth exists.
+- User: the change to the next slide came too early (when the last line started). `EndOfSlide` fires with
+  2 content words left, which is the *start* of a short last line. Now the change is held for
+  2 × pace (max 5 s), or until words of the new slide arrive: 171 moved from 91.2 s to 94.9 s. A 1 s head start
+  (2 × pace − 1 s) was still "a second too early" for the user, so there is none.
+- 2026-11-27, from the user's marks on multitrack vocals: `end_remaining` is now 1, and the old slide's leftover words
+  are swallowed after a move (371 double-stepped because all its slides end the same way). See T11 in
+  [autopilot-tests.md](autopilot-tests.md).
+
+### Ranking with distinctive words (2026-11-26)
+- User: slides share words, so rank them. Every result now scores every slide (`Follower::ranking`, shown on the
+  "at" line): a weighted LCS of the recent words, each slide word weighing 1 / number of *different* slides holding
+  it (the chorus written twice counts once, so its words stay distinctive against the verses). Jumps use these
+  scores with the same thresholds as before.
+- Effect: 127 went from 11 to 8 changes (two jumps on shared words gone); 108's chorus jump 1.9 s later; 171 and
+  the synthetic songs unchanged.
+
+### First scored run: the user's own timing of 171 (`drive.py --mark`, 2026-11-26)
+User's changes: 96.9 s, 130.2 s. Autopilot: 94.9 s (−2.0 s), 146.6 s (+16.4 s), 0 wrong. The prediction had put
+the verse's end at 132.2 s, but `--predict` needed 50% of the slide heard and only 40% was. At 40%: +3.6 s,
+same moves on 108/127/253. Tuned on the song it was scored on, so it needs confirming on others.
+Marked times include the operator's reaction to the sound, while the user also judged 93.9 s "a second early"
+by watching: both point to changing right at the line's end, not before.
+
+### Bigger model? Whisper as simulated streaming (2026-11-26)
+User: "maybe the model is too small or the pc is too slow", and it must stream. Test: faster-whisper (int8, 4 threads,
+separate venv), every 2 s transcribe the last 8 s with the song's lyrics as prompt; first 170 s of 127, home laptop (7 GB RAM).
+| | lyric words heard | cost per 2 s step |
+|---|---|---|
+| Vosk small + word list | 23 | 23x real time |
+| Whisper base | 55 | median 2.8 s: can't keep up |
+| Whisper tiny | 117 (inflated by loops) | median 1.4 s, spikes of 17-25 s |
+- Whisper hears whole lines where Vosk gets single words, and shows a spoken prayer at ~90-110 s (one cause of 127's wrong jumps).
+- Whisper encodes a full 30 s window on every pass however little audio is new, so streaming it costs a lot on a CPU.
+- The lyrics prompt makes it hallucinate: it writes out lines not being sung, or loops one (slide 4's opening line three times in one result). Never trust
+  a Whisper result that is longer than the audio could hold.
+- "small" was killed for running out of memory (7 GB laptop with the app and the editor open); the spikes are likely memory too.
+- Direction: Vosk stays the live engine (timing); Whisper tiny as a slower background check of *which slide* is sung.
+  Re-measure on the church PC before deciding.
+
+### Background check with Whisper tiny (2026-11-27)
+- `whisper-hints.py`: one worker, whenever free, transcribes the latest 8 s; each result counts from audio time +
+  measured compute time (honest lateness). The spike takes them with `--hints`; `Follower::hint` ranks the slides on
+  them and jumps only if another slide wins by the usual margin, never back to the slide just left within 10 s.
+- Moving the position on hints was tried and removed: stale words ended a "(x2)" pass early, then a hint jumped to the
+  chorus copy.
+- **The lyrics prompt is harmful**: Whisper writes the prompt's lines into every window (slide 4's lines from 48 to 60 s
+  while something else was sung), and into a spoken prayer. A per-result loop filter can't catch the same invented
+  line in every window. Without a prompt it misspells but invents nothing.
+- Scores with the prompt: 171 −2.0/+16.4 s → +5.1/−4.2 s (1 extra); 127 worse (1/5). Without prompt: 171 same as Vosk
+  alone, 127 same changes but 6 wrong moves instead of 3. Every run: [autopilot-tests.md](autopilot-tests.md).
+- Unprompted Whisper shows what 127's recording really holds: 0-40 s and 40-72 s other singing (words not in the
+  song), 75-125 s a spoken prayer, the song itself from ~130 s (slide 1), slide 2 ~161 s, chorus
+  ~180 s. Resolved: that was a stale WAV of an older merge; the current 321 s file fits the user's marks (T7).
+
+## 127 on the current recording, and the large Vosk model (2026-11-27)
+- Small + word list: → 2 −0.4 s, → 3 +1.9 s (`--predict`), then stuck on the chorus. From 115 to 170 s (verse 2,
+  bridge) it hears ~8 content words, mostly shared by 3-6 slides. The limit is hearing, not the follower.
+- The large Italian model (2 GB) can't take a word list, runs at 6x real time, and scores worse (127 1/5, 171 1/2):
+  more words heard, mostly not in the song. Small + word list stays the engine. Details: T8 in
+  [autopilot-tests.md](autopilot-tests.md).
+- Compute on the laptop: median 0.7 s per pass, 90th percentile 2-8 s, worst 9-25 s.
+
 ## Still to verify
-1. More real songs, and a recording from the sound desk instead of a phone in the room (one phone recording tested so far, see above).
-2. Windows build and the mic path on real hardware (`--features mic` compiles on Linux; not run, no mic here).
-3. Songs with words missing from the model's vocabulary (names, archaic words): how many, and whether to fall back to the
-   `[unk]` token or to sound-alike spellings.
-4. Test audio must be public-domain hymns or self-written text (no copyrighted lyrics, see CLAUDE.md).
+Speech-to-text items (word-list vocabulary gaps, `--predict` threshold, 108 marks) are on hold since 2026-11-27.
+For reference following, see "Still open" in [autopilot-research.md](autopilot-research.md#conclusions):
+1. A live run on the mic, then a Rust port of `refalign.py --sections`.
+2. Recording the room audio next to the service log, so each Sunday becomes a marked reference.
+3. Choosing among several references of a song; songs sung in a structure no reference has.
+4. Automatic advance or suggestion only, decided on the live run.
+5. Windows build and the mic path on real hardware (`--features mic` compiles on Linux; not run, no mic here).
+6. Test audio in the repo must be public-domain hymns or self-written text (no copyrighted lyrics, see CLAUDE.md).
+
+Gotcha: shell scripts that do arithmetic with `printf`/`bc` must run under `LC_ALL=C`; an Italian locale prints decimal commas (`make-test-audio.sh` produced a wrong truth file until it did).
