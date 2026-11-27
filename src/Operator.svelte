@@ -174,7 +174,7 @@
       </details>
     {/if}
     <span class="grow"></span>
-    <button class="gear" title="Ctrl ," onclick={() => (settingsOpen = true)}><Icon name="gear" />Impostazioni</button>
+    <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />Impostazioni<small>Ctrl ,</small></button>
     <span class="status" title={live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono connesso' : 'telefoni connessi'} come telecomando` : 'Il core non risponde'}><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'}` : 'non connesso'}</span>
   </header>
 
@@ -294,7 +294,7 @@
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 4px 4px; }
   .head .edit { display: flex; align-items: center; gap: 8px; }
-  .head .edit small, .sheet-head small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+  .head .edit small, .sheet-head small, .gear small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; }
   kbd { font: inherit; font-weight: 700; font-size: 0.8rem; padding: 1px 6px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); background: var(--panel); white-space: nowrap; }
   .keys .all { margin-left: auto; min-height: 32px; padding: 0 10px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
