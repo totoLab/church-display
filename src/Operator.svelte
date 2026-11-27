@@ -229,7 +229,7 @@
         </select>
       </label>
       <div class="btns">
-        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Nero<small>B</small></button>
+        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto<small>B</small></button>
         <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo<small>L</small></button>
       </div>
       <span class="grow"></span>
@@ -323,6 +323,8 @@
   .btns small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .remote { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
   .qr { width: 96px; flex: none; background: #fff; padding: 6px; border-radius: 6px; }
+  /* The scalable SVG has no intrinsic size: make it fill the white box. */
+  .qr :global(svg) { display: block; width: 100%; height: auto; }
   .remote p { margin: 4px 0; font-size: 0.8rem; color: var(--muted); }
   code { font-size: 0.75rem; overflow-wrap: anywhere; }
 </style>
