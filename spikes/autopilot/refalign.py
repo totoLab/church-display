@@ -4,6 +4,7 @@
 refalign.py REF_AUDIO REF_TRUTH TEST_AUDIO [--truth TEST_TRUTH] [--anywhere | --sections]
 --sections: follow per slide section with jumps between them (env P_END, P_ANY, HOLD tune it).
 --song FILE: the song's slides (vp-song.py format); slides with identical text count as one.
+--whole-file: normalise the test with its whole file (not causal; the old, optimistic setting).
 --anywhere: the test may start and end anywhere in the reference (not only within 15 s of its ends).
 
 Features every 0.1 s: chroma (melody) + log-mel shape normalised per file (so a vocals-only reference
@@ -36,7 +37,10 @@ def mel_bank(n_mels=40, lo=80.0, hi=5000.0):
     return fb
 
 
-def features(x):
+def features(x, live=False):
+    """Chroma and log-mel per frame, log-mel normalised per band. A reference was recorded earlier, so it uses its
+    whole file's statistics; `live` (the test) uses running statistics of the frames up to now, as a live follower
+    must. Seeding them with the reference's statistics was tried and did not help (kb/autopilot-tests.md, T14)."""
     starts = np.arange(0, max(len(x) - N, 1), HOP)
     frames = np.stack([x[s:s + N] for s in starts]) * np.hanning(N)
     S = np.abs(np.fft.rfft(frames, axis=1)) ** 2
@@ -45,7 +49,13 @@ def features(x):
     pc = ((np.round(12 * np.log2(f[band] / 440)) + 9) % 12).astype(int)
     chroma = np.sqrt(S[:, band] @ np.eye(12)[pc])
     logmel = np.log(S @ mel_bank() + 1e-8)
-    logmel = (logmel - logmel.mean(0)) / (logmel.std(0) + 1e-8)
+    if live:
+        n = np.arange(1, len(logmel) + 1)[:, None]
+        mean = np.cumsum(logmel, 0) / n
+        std = np.sqrt(np.maximum(np.cumsum(logmel ** 2, 0) / n - mean ** 2, 0))
+    else:
+        mean, std = logmel.mean(0), logmel.std(0)
+    logmel = (logmel - mean) / (std + 1e-8)
     unit = lambda a: a / (np.linalg.norm(a, axis=1, keepdims=True) + 1e-8)
     return unit(chroma), unit(logmel)
 
@@ -131,16 +141,19 @@ def sections(test, ref, marks, p_end, p_any, hold, canon):
 
 
 def score_moves(got, want, label, canon):
-    """Each true change is matched to the next move to the same slide within -20/+40 s; the rest are wrong moves."""
+    """Same rule as the Vosk spike's `score` (src/main.rs): a true change counts if the first move to its slide
+    comes after the previous true change and before the next one; every other move is wrong."""
     print(f"  {label}")
-    used, deltas, k = set(), [], 0
-    for wt, ws in want:
-        hit = next((j for j in range(k, len(got)) if canon[got[j][1]] == canon[ws] and -20 <= got[j][0] - wt <= 40), None)
+    deltas, frm = [], 0.0
+    for k, (wt, ws) in enumerate(want):
+        until = want[k + 1][0] if k + 1 < len(want) else np.inf
+        hit = next((g for g in got if canon[g[1]] == canon[ws] and frm < g[0] < until), None)
+        frm = wt
         if hit is None:
             print(f"    {wt:7.1f}s slide {ws + 1}  missed"); continue
-        used.add(hit); k = hit + 1; d = got[hit][0] - wt; deltas.append(d)
-        print(f"    {wt:7.1f}s slide {ws + 1}  {got[hit][0]:7.1f}s  {d:+6.1f}s")
-    wrong = len(got) - len(used)
+        d = hit[0] - wt; deltas.append(d)
+        print(f"    {wt:7.1f}s slide {ws + 1}  {hit[0]:7.1f}s  {d:+6.1f}s")
+    wrong = len(got) - len(deltas)
     print(f"    {len(deltas)}/{len(want)} matched, {wrong} wrong moves" +
           (f", mean |delta| {np.mean(np.abs(deltas)):.1f} s, worst {max(deltas, key=abs):+.1f} s" if deltas else ""))
 
@@ -176,12 +189,12 @@ def main():
     a = sys.argv[1:]
     ref_audio, ref_truth, test_audio = a[:3]
     marks = read_truth(ref_truth)
-    ref, test = features(load(ref_audio)), features(load(test_audio))
+    env = lambda k, d: float(__import__("os").environ.get(k, d))
+    ref, test = features(load(ref_audio)), features(load(test_audio), live="--whole-file" not in a)
     global SLACK
     if "--anywhere" in a:
         SLACK = len(ref[0])
     if "--sections" in a:
-        env = lambda k, d: float(__import__("os").environ.get(k, d))
         canon = same_text(a[a.index("--song") + 1]) if "--song" in a else list(range(max(m[1] for m in marks) + 1))
         got = sections(test, ref, marks, env("P_END", 100), env("P_ANY", 300), int(env("HOLD", 20)), canon)
         print(f"{test_audio.split('/')[-1]}: {len(test[0]) / 10:.0f} s vs reference {len(ref[0]) / 10:.0f} s")

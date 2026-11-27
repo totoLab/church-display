@@ -60,7 +60,7 @@ target/release/autopilot-spike --model ... --song SONG.txt --wav REC.wav --hints
 - `vp-song.py`: one song from a VideoPsalm songbook in the spike's format (same parsing as `src-tauri/src/import.rs`).
 - `mark.py`: record the operator's timing without the app (plays the file, shows the slides, Enter = next slide).
 - `refalign.py`: follows a song against an earlier marked performance, no speech recognition (`--sections` = per
-  slide section, the best approach so far). See [../../kb/autopilot-research.md](../../kb/autopilot-research.md).
+  slide section; `--whole-file` = the old, non-causal normalisation). See [../../kb/autopilot-research.md](../../kb/autopilot-research.md).
 - `research/`: `prepare.sh` (slide files + vocal buses into `samples/autopilot/`), `vosk-board.sh` and `ref-board.sh`
   (score every marked recording), `ctc_hear.py`/`ctc_follow.py` (lyrics CTC model test, T9).
 
