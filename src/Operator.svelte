@@ -229,7 +229,7 @@
         </select>
       </label>
       <div class="btns">
-        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo nero<small>B</small></button>
+        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Nero<small>B</small></button>
         <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo<small>L</small></button>
       </div>
       <span class="grow"></span>
@@ -317,7 +317,7 @@
   .theme { display: flex; flex-direction: column; gap: 6px; }
   .gear { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  /* min-height, not height: in a narrow column "Schermo nero" wraps, and the icon and key must still fit. */
+  /* min-height, not height: in a very narrow column a label can still wrap, and the icon and key must fit. */
   .btns button { min-height: 88px; padding: 8px 6px; line-height: 1.15; font-size: 1.1rem; font-weight: 700; border-width: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .btns button :global(.icon) { width: 1.5em; height: 1.5em; margin-bottom: 2px; }
   .btns small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
