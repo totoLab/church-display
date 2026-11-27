@@ -180,13 +180,13 @@ pub fn videopsalm_songs(src: &str) -> Result<Vec<Song>, serde_json::Error> {
         .collect())
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Bible {
     pub translation: String,
     pub verses: Vec<Verse>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Verse(pub u8, pub String, pub u16, pub u16, pub String); // book_no, book_name, chapter, verse, text
 
 pub fn json_bible(src: &str) -> Result<Bible, serde_json::Error> {

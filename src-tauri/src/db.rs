@@ -3,11 +3,12 @@
 //! The `changes` table is the source of truth and the edit history: one row per change to a song
 //! (the full song, or a deletion), stamped with a hybrid logical clock (HLC). `songs` and `songs_fts`
 //! are a materialized view of the latest change per song, so "last edit wins" is just `max(hlc)`.
-//! Sync will exchange `changes` rows between machines (see PLAN.md "Sync"); merging them is idempotent.
+//! Themes, the theme defaults and the active Bible are logged the same way (`kind`), so sync (`sync.rs`)
+//! exchanges every `changes` row between machines; merging them is idempotent.
 use crate::import::{Bible, Song, Verse};
 use crate::settings::Settings;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS changes (
     song_id TEXT NOT NULL,
     song TEXT                      -- full song as JSON; NULL = deleted
 );
+CREATE TABLE IF NOT EXISTS sync_seen (name TEXT PRIMARY KEY);   -- sync files from other PCs already merged
 CREATE INDEX IF NOT EXISTS changes_song ON changes (song_id, hlc);
 CREATE TABLE IF NOT EXISTS songs (
     rowid INTEGER PRIMARY KEY,
@@ -47,7 +49,7 @@ CREATE TABLE IF NOT EXISTS bible_verses (
 ) WITHOUT ROWID;
 ";
 
-/// One entry of a song's history (and of the sync log).
+/// One entry of a song's history.
 #[derive(Debug, Clone, Serialize)]
 pub struct Change {
     pub hlc: String,
@@ -55,6 +57,48 @@ pub struct Change {
     pub song_id: String,
     /// `None` = the song was deleted.
     pub song: Option<Song>,
+}
+
+/// What a change is about. `song` and `theme` ids are song/theme ids; `defaults` and `bible` have one id each.
+pub const KINDS: [&str; 4] = ["song", "theme", "defaults", "bible"];
+
+/// Any change, as it travels between PCs: one line of a sync file. `data` is the JSON stored in `changes.song`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Entry {
+    pub hlc: String,
+    pub machine: String,
+    pub kind: String,
+    pub id: String,
+    pub data: Option<serde_json::Value>,
+}
+
+/// The synced part of the settings: which theme each kind of content uses. The output monitor stays per PC.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Defaults {
+    pub default_theme: String,
+    pub bible_theme: String,
+    pub book_themes: std::collections::BTreeMap<String, String>,
+}
+
+impl Defaults {
+    fn of(s: &Settings) -> Self {
+        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), book_themes: s.book_themes.clone() }
+    }
+}
+
+/// The Bible on sync: its file is `assets/<hash>` (plain JSON Bible format).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BibleRef {
+    pub translation: String,
+    pub hash: String,
+}
+
+/// What a merge changed, so the core knows what to reload.
+#[derive(Debug, Default, PartialEq)]
+pub struct Touched {
+    pub songs: bool,
+    pub settings: bool,
+    pub bible: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -98,6 +142,11 @@ impl Db {
     fn init(conn: Connection) -> Result<Self> {
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
         conn.execute_batch(SCHEMA)?;
+        // Libraries from before themes were synced: every existing change is a song.
+        let has_kind: bool = conn.query_row("SELECT count(*) FROM pragma_table_info('changes') WHERE name = 'kind'", [], |r| r.get(0))?;
+        if !has_kind {
+            conn.execute_batch("ALTER TABLE changes ADD COLUMN kind TEXT NOT NULL DEFAULT 'song'")?;
+        }
         let machine: String = match conn.query_row("SELECT value FROM meta WHERE key = 'machine'", [], |r| r.get(0)).optional()? {
             Some(m) => m,
             None => {
@@ -108,7 +157,51 @@ impl Db {
         };
         let last: Option<String> = conn.query_row("SELECT max(hlc) FROM changes", [], |r| r.get(0))?;
         let clock = last.as_deref().and_then(parse_hlc).unwrap_or((0, 0));
-        Ok(Db { conn, machine, clock })
+        let mut db = Db { conn, machine, clock };
+        db.log_existing_settings()?;
+        Ok(db)
+    }
+
+    /// Libraries from before themes were synced: log the themes and defaults once, so other PCs get them.
+    /// Untouched defaults are not logged: a fresh PC must never overwrite another PC's customised "default" theme.
+    fn log_existing_settings(&mut self) -> Result<()> {
+        let logged: bool = self.conn.query_row("SELECT count(*) FROM changes WHERE kind IN ('theme', 'defaults')", [], |r| r.get(0))?;
+        if logged {
+            return Ok(());
+        }
+        let fresh = Settings::default();
+        let s = self.settings()?;
+        for t in s.themes.iter().filter(|t| !fresh.themes.contains(t)) {
+            self.log("theme", &t.id, Some(serde_json::to_value(t).map_err(json_err)?))?;
+        }
+        if Defaults::of(&s) != Defaults::of(&fresh) {
+            self.log("defaults", "defaults", Some(serde_json::to_value(Defaults::of(&s)).map_err(json_err)?))?;
+        }
+        Ok(())
+    }
+
+    /// Log a local change that isn't a song (songs go through `save_song`/`delete_song`).
+    fn log(&mut self, kind: &str, id: &str, data: Option<serde_json::Value>) -> Result<()> {
+        let hlc = self.tick();
+        let json = data.map(|d| d.to_string());
+        self.conn.execute("INSERT INTO changes (hlc, machine, kind, song_id, song) VALUES (?1, ?2, ?3, ?4, ?5)", params![hlc, self.machine, kind, id, json])?;
+        Ok(())
+    }
+
+    fn meta(&self, key: &str) -> Result<Option<String>> {
+        self.conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0)).optional()
+    }
+
+    fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)", [key, value])?;
+        Ok(())
+    }
+
+    /// Latest data logged for a non-song entity (`None` = never logged, `Some(None)` = deleted).
+    fn latest(&self, kind: &str, id: &str) -> Result<Option<Option<String>>> {
+        self.conn
+            .query_row("SELECT song FROM changes WHERE kind = ?1 AND song_id = ?2 ORDER BY hlc DESC LIMIT 1", [kind, id], |r| r.get(0))
+            .optional()
     }
 
     pub fn machine(&self) -> &str {
@@ -165,7 +258,7 @@ impl Db {
 
     /// Every change to a song, newest first.
     pub fn history(&self, song_id: &str) -> Result<Vec<Change>> {
-        let mut st = self.conn.prepare("SELECT hlc, machine, song_id, song FROM changes WHERE song_id = ?1 ORDER BY hlc DESC")?;
+        let mut st = self.conn.prepare("SELECT hlc, machine, song_id, song FROM changes WHERE kind = 'song' AND song_id = ?1 ORDER BY hlc DESC")?;
         let rows = st.query_map([song_id], |r| {
             let song: Option<String> = r.get(3)?;
             Ok(Change { hlc: r.get(0)?, machine: r.get(1)?, song_id: r.get(2)?, song: song.map(|s| serde_json::from_str(&s)).transpose().map_err(json_err)? })
@@ -177,7 +270,7 @@ impl Db {
     pub fn restore(&mut self, song_id: &str, hlc: &str) -> Result<bool> {
         let old: Option<Option<String>> = self
             .conn
-            .query_row("SELECT song FROM changes WHERE song_id = ?1 AND hlc = ?2", [song_id, hlc], |r| r.get(0))
+            .query_row("SELECT song FROM changes WHERE kind = 'song' AND song_id = ?1 AND hlc = ?2", [song_id, hlc], |r| r.get(0))
             .optional()?;
         match old {
             None => Ok(false),
@@ -186,18 +279,128 @@ impl Db {
         }
     }
 
-    #[allow(dead_code)] // used by sync (M1), tested below
-    /// Changes from other machines (sync). Already-known changes are ignored, so merging twice is harmless.
-    pub fn merge(&mut self, changes: &[Change]) -> Result<()> {
+    // ---- sync (see sync.rs) ----
+
+    /// This PC's changes after `after` (an HLC; "" = all), oldest first: what still has to go to the sync folder.
+    pub fn local_changes(&self, after: &str) -> Result<Vec<Entry>> {
+        let mut st = self.conn.prepare("SELECT hlc, machine, kind, song_id, song FROM changes WHERE machine = ?1 AND hlc > ?2 ORDER BY hlc")?;
+        let rows = st.query_map([&self.machine, after], |r| {
+            let data: Option<String> = r.get(4)?;
+            Ok(Entry { hlc: r.get(0)?, machine: r.get(1)?, kind: r.get(2)?, id: r.get(3)?, data: data.map(|d| serde_json::from_str(&d)).transpose().map_err(json_err)? })
+        })?;
+        rows.collect()
+    }
+
+    /// HLC of the last own change written to the sync folder ("" = nothing yet).
+    pub fn pushed(&self) -> Result<String> {
+        Ok(self.meta("sync_pushed")?.unwrap_or_default())
+    }
+
+    pub fn set_pushed(&self, hlc: &str) -> Result<()> {
+        self.set_meta("sync_pushed", hlc)
+    }
+
+    pub fn seen(&self, name: &str) -> Result<bool> {
+        self.conn.query_row("SELECT count(*) FROM sync_seen WHERE name = ?1", [name], |r| r.get(0))
+    }
+
+    /// The shared folder ("" = not syncing). Per PC. Changing it starts over: everything is written to and read from the new folder.
+    pub fn sync_folder(&self) -> Result<String> {
+        Ok(self.meta("sync_folder")?.unwrap_or_default())
+    }
+
+    pub fn set_sync_folder(&self, folder: &str) -> Result<()> {
+        self.conn.execute_batch("DELETE FROM sync_seen; DELETE FROM meta WHERE key = 'sync_pushed'")?;
+        self.set_meta("sync_folder", folder)
+    }
+
+    /// Changes from other PCs (one sync file each, by name), merged in one transaction and remembered as seen.
+    /// Already-known changes are ignored, so merging twice is harmless. Unknown kinds (a newer version) are skipped.
+    pub fn merge(&mut self, files: &[(String, Vec<Entry>)]) -> Result<Touched> {
+        let mut touched = Touched::default();
+        let (mut themes, mut defaults) = (vec![], false);
         self.conn.execute_batch("BEGIN")?;
-        let r = changes.iter().try_for_each(|c| {
-            if let Some(t) = parse_hlc(&c.hlc) {
-                self.clock = self.clock.max(t);
+        let r = (|| {
+            for (name, entries) in files {
+                for e in entries.iter().filter(|e| KINDS.contains(&e.kind.as_str())) {
+                    let Some(t) = parse_hlc(&e.hlc) else { continue };
+                    self.clock = self.clock.max(t);
+                    let json = e.data.as_ref().map(|d| d.to_string());
+                    if e.kind == "song" {
+                        let song = json.as_deref().map(serde_json::from_str::<Song>).transpose().map_err(json_err)?;
+                        self.record(&Change { hlc: e.hlc.clone(), machine: e.machine.clone(), song_id: e.id.clone(), song })?;
+                        touched.songs = true;
+                        continue;
+                    }
+                    self.conn.execute(
+                        "INSERT OR IGNORE INTO changes (hlc, machine, kind, song_id, song) VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![e.hlc, e.machine, e.kind, e.id, json],
+                    )?;
+                    match e.kind.as_str() {
+                        "theme" => themes.push(e.id.clone()),
+                        "defaults" => defaults = true,
+                        _ => touched.bible = true,
+                    }
+                }
+                self.conn.execute("INSERT OR IGNORE INTO sync_seen (name) VALUES (?1)", [name])?;
             }
-            self.record(c)
-        });
+            if !themes.is_empty() || defaults {
+                touched.settings = self.apply_settings(&themes)?;
+            }
+            Ok(())
+        })();
         self.conn.execute_batch(if r.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
-        r
+        r.map(|_| touched)
+    }
+
+    /// Rebuild the settings from the latest logged themes and defaults. Keeps the per-PC output monitor and the theme order
+    /// (new themes go last). A merged state that doesn't validate (e.g. every theme deleted) is not applied.
+    fn apply_settings(&self, themes: &[String]) -> Result<bool> {
+        let mut s = self.settings()?;
+        for id in themes {
+            match self.latest("theme", id)? {
+                Some(Some(json)) => {
+                    let t: crate::settings::Theme = serde_json::from_str(&json).map_err(json_err)?;
+                    match s.themes.iter_mut().find(|x| x.id == *id) {
+                        Some(x) => *x = t,
+                        None => s.themes.push(t),
+                    }
+                }
+                _ => s.themes.retain(|x| x.id != *id),
+            }
+        }
+        if let Some(Some(json)) = self.latest("defaults", "defaults")? {
+            let d: Defaults = serde_json::from_str(&json).map_err(json_err)?;
+            (s.default_theme, s.bible_theme, s.book_themes) = (d.default_theme, d.bible_theme, d.book_themes);
+        }
+        let Ok(s) = s.validated() else { return Ok(false) };
+        let changed = s != self.settings()?;
+        self.write_settings(&s)?;
+        Ok(changed)
+    }
+
+    /// The Bible other PCs chose, if this PC doesn't have it yet.
+    pub fn wanted_bible(&self) -> Result<Option<BibleRef>> {
+        let Some(Some(json)) = self.latest("bible", "bible")? else { return Ok(None) };
+        let b: BibleRef = serde_json::from_str(&json).map_err(json_err)?;
+        Ok((self.meta("bible_hash")?.as_deref() != Some(b.hash.as_str())).then_some(b))
+    }
+
+    /// Whether the active Bible has been logged for sync yet (libraries from before sync haven't).
+    pub fn bible_logged(&self) -> Result<bool> {
+        Ok(self.latest("bible", "bible")?.is_some())
+    }
+
+    /// Log the Bible just imported here (its file is already in `assets/<hash>`), so other PCs switch to it too.
+    pub fn log_bible(&mut self, b: &BibleRef) -> Result<()> {
+        self.set_meta("bible_hash", &b.hash)?;
+        self.log("bible", "bible", Some(serde_json::to_value(b).map_err(json_err)?))
+    }
+
+    /// A Bible that came through sync: import it and remember which file it was, without logging it again.
+    pub fn use_synced_bible(&mut self, bible: &Bible, hash: &str) -> Result<()> {
+        self.import_bible(bible)?;
+        self.set_meta("bible_hash", hash)
     }
 
     /// Append a change to the log, then refresh that song's materialized row from its latest change.
@@ -208,7 +411,7 @@ impl Db {
             params![c.hlc, c.machine, c.song_id, json],
         )?;
         let (hlc, latest): (String, Option<String>) =
-            self.conn.query_row("SELECT hlc, song FROM changes WHERE song_id = ?1 ORDER BY hlc DESC LIMIT 1", [&c.song_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            self.conn.query_row("SELECT hlc, song FROM changes WHERE kind = 'song' AND song_id = ?1 ORDER BY hlc DESC LIMIT 1", [&c.song_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         let current: Option<(i64, String)> =
             self.conn.query_row("SELECT rowid, hlc FROM songs WHERE id = ?1", [&c.song_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
         if current.as_ref().is_some_and(|(_, h)| *h == hlc) {
@@ -242,9 +445,9 @@ impl Db {
     /// Songs whose latest change is a deletion, newest deletion first, as they were before being deleted.
     pub fn deleted_songs(&self, limit: usize) -> Result<Vec<SongRef>> {
         let mut st = self.conn.prepare(
-            "SELECT (SELECT song FROM changes p WHERE p.song_id = c.song_id AND p.song IS NOT NULL ORDER BY p.hlc DESC LIMIT 1)
+            "SELECT (SELECT song FROM changes p WHERE p.kind = 'song' AND p.song_id = c.song_id AND p.song IS NOT NULL ORDER BY p.hlc DESC LIMIT 1)
              FROM changes c
-             WHERE c.song IS NULL AND c.hlc = (SELECT max(hlc) FROM changes WHERE song_id = c.song_id)
+             WHERE c.kind = 'song' AND c.song IS NULL AND c.hlc = (SELECT max(hlc) FROM changes WHERE kind = 'song' AND song_id = c.song_id)
              ORDER BY c.hlc DESC LIMIT ?1",
         )?;
         let rows = st.query_map([limit as i64], |r| r.get::<_, Option<String>>(0))?;
@@ -297,7 +500,24 @@ impl Db {
         Ok(json.and_then(|j| serde_json::from_str::<Settings>(&j).ok()).and_then(|s| s.validated().ok()).unwrap_or_default())
     }
 
-    pub fn save_settings(&self, s: &Settings) -> Result<()> {
+    /// Save settings changed on this PC, logging every theme and default that changed so it syncs.
+    pub fn save_settings(&mut self, s: &Settings) -> Result<()> {
+        let old = self.settings()?;
+        for t in &s.themes {
+            if old.themes.iter().find(|x| x.id == t.id) != Some(t) {
+                self.log("theme", &t.id, Some(serde_json::to_value(t).map_err(json_err)?))?;
+            }
+        }
+        for t in old.themes.iter().filter(|t| !s.themes.iter().any(|x| x.id == t.id)) {
+            self.log("theme", &t.id, None)?;
+        }
+        if Defaults::of(s) != Defaults::of(&old) {
+            self.log("defaults", "defaults", Some(serde_json::to_value(Defaults::of(s)).map_err(json_err)?))?;
+        }
+        self.write_settings(s)
+    }
+
+    fn write_settings(&self, s: &Settings) -> Result<()> {
         let json = serde_json::to_string(s).map_err(json_err)?;
         self.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('settings', ?1)", [json])?;
         Ok(())
@@ -305,10 +525,10 @@ impl Db {
 
     // ---- Bibles (imported files, read-only; not part of the change log) ----
 
-    /// Import (or replace) a translation and make it the active one.
+    /// Import a translation and make it the active one, replacing the previous one.
     pub fn import_bible(&mut self, b: &Bible) -> Result<()> {
         let tx = self.conn.transaction()?;
-        tx.execute("DELETE FROM bible_verses WHERE translation = ?1", [&b.translation])?;
+        tx.execute("DELETE FROM bible_verses", [])?; // one translation at a time
         {
             let mut st = tx.prepare("INSERT OR REPLACE INTO bible_verses (translation, book, book_name, chapter, verse, text) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
             for v in &b.verses {
@@ -396,32 +616,87 @@ mod tests {
         assert_eq!(db.history("a").unwrap().len(), 4);
     }
 
+    /// Everything `db` has to send, as one sync file.
+    fn file(db: &Db, name: &str) -> Vec<(String, Vec<Entry>)> {
+        vec![(name.into(), db.local_changes("").unwrap())]
+    }
+
     #[test]
     fn merge_is_last_edit_wins_and_idempotent() {
         let mut here = library();
         let mut there = Db::memory().unwrap();
         assert_ne!(here.machine(), there.machine());
-        there.merge(&here.history("a").unwrap()).unwrap();
+        there.merge(&file(&here, "h1")).unwrap();
         assert_eq!(there.song("a").unwrap().unwrap().title, "Città sul monte");
+        assert!(there.seen("h1").unwrap() && !there.seen("h2").unwrap());
 
         // Both edit "a"; the later edit wins on both machines, whatever order the logs arrive in.
+        let before = here.local_changes("").unwrap().last().unwrap().hlc.clone();
         here.save_song(&song("a", "Libro A", 2, "Versione qui", "x")).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(2));
         there.save_song(&song("a", "Libro A", 2, "Versione là", "x")).unwrap();
-        let (mine, theirs) = (here.history("a").unwrap(), there.history("a").unwrap());
-        here.merge(&theirs).unwrap();
-        there.merge(&mine).unwrap();
-        there.merge(&mine).unwrap();
+        let mine = here.local_changes(&before).unwrap();
+        assert_eq!(mine.len(), 1); // only what changed since the last push
+        here.merge(&file(&there, "t1")).unwrap();
+        there.merge(&[("h2".into(), mine.clone())]).unwrap();
+        there.merge(&[("h2".into(), mine.clone())]).unwrap();
         for db in [&here, &there] {
             assert_eq!(db.song("a").unwrap().unwrap().title, "Versione là");
             assert_eq!(db.history("a").unwrap().len(), 3);
         }
         // An older change arriving late doesn't overwrite a newer one.
-        here.merge(&[mine[1].clone()]).unwrap();
+        here.merge(&[("h2".into(), mine)]).unwrap();
         assert_eq!(here.song("a").unwrap().unwrap().title, "Versione là");
         // After seeing a change, the local clock never issues an earlier timestamp.
         here.save_song(&song("a", "Libro A", 2, "Dopo", "x")).unwrap();
         assert_eq!(here.history("a").unwrap()[0].song.as_ref().unwrap().title, "Dopo");
+    }
+
+    #[test]
+    fn themes_and_defaults_sync_but_not_the_monitor() {
+        use crate::settings::Theme;
+        let mut here = Db::memory().unwrap();
+        let mut there = Db::memory().unwrap();
+        assert!(here.local_changes("").unwrap().is_empty()); // untouched defaults are never logged
+
+        let mut s = here.settings().unwrap();
+        s.themes[0].size = 150;
+        s.themes.push(Theme { id: "t2".into(), name: "Due".into(), ..Theme::default() });
+        s.bible_theme = "t2".into();
+        s.output_monitor = "HDMI-1".into();
+        here.save_settings(&s).unwrap();
+        let mut theirs = there.settings().unwrap();
+        theirs.output_monitor = "DP-2".into();
+        there.save_settings(&theirs).unwrap(); // monitor only: nothing to sync
+        assert!(there.local_changes("").unwrap().is_empty());
+
+        assert!(there.merge(&file(&here, "h1")).unwrap().settings);
+        let got = there.settings().unwrap();
+        assert_eq!((got.themes.len(), got.themes[0].size, got.bible_theme.as_str(), got.output_monitor.as_str()), (2, 150, "t2", "DP-2"));
+        assert_eq!(got.themes[0].id, "default"); // order kept, new theme last
+
+        // Deleting a theme syncs; deleting every theme is refused rather than wiping the other PC.
+        let after = here.local_changes("").unwrap().last().unwrap().hlc.clone();
+        s.themes.retain(|t| t.id != "t2");
+        here.save_settings(&s.clone().validated().unwrap()).unwrap();
+        there.merge(&[("h2".into(), here.local_changes(&after).unwrap())]).unwrap();
+        let got = there.settings().unwrap();
+        assert_eq!((got.themes.len(), got.bible_theme.as_str()), (1, ""));
+        let gone = Entry { hlc: "9999999999999.00000.zz".into(), machine: "zz".into(), kind: "theme".into(), id: "default".into(), data: None };
+        assert!(!there.merge(&[("z".into(), vec![gone])]).unwrap().settings);
+        assert_eq!(there.settings().unwrap().themes.len(), 1);
+    }
+
+    #[test]
+    fn old_libraries_log_their_themes_once() {
+        let mut db = Db::memory().unwrap();
+        let mut s = db.settings().unwrap();
+        s.themes[0].size = 120;
+        db.write_settings(&s).unwrap(); // as saved by a version without sync
+        db.log_existing_settings().unwrap();
+        db.log_existing_settings().unwrap();
+        let c = db.local_changes("").unwrap();
+        assert_eq!((c.len(), c[0].kind.as_str()), (1, "theme"));
     }
 
     #[test]
@@ -445,7 +720,7 @@ mod tests {
             db.import_songs(&[song("a", "L", 1, "Titolo", "testo")]).unwrap();
             db.machine().to_string()
         };
-        let db = Db::open(&path).unwrap();
+        let mut db = Db::open(&path).unwrap();
         assert_eq!(db.machine(), machine);
         assert_eq!(db.song_count().unwrap(), 1);
         assert_eq!(db.settings().unwrap(), Settings::default());

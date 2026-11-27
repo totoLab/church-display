@@ -1,0 +1,41 @@
+# Sync (shared folder)
+
+Code: `src-tauri/src/sync.rs` (one round), `Db::merge` / `local_changes` (`db.rs`), `sync_loop` and `/api/sync/*` (`main.rs`).
+The user picks a folder that another tool keeps in sync between PCs (Google Drive for desktop, NAS, Dropbox, Syncthing,
+rclone). The app has no cloud login: it only reads and writes files there.
+
+## What syncs
+Songs (with history), themes, the default themes (global, Bible, per songbook) and the active Bible, all as rows of the
+`changes` table (`kind` = `song` | `theme` | `defaults` | `bible`). Per PC: the output monitor and the sync folder itself.
+Images and Bible files travel as `assets/<sha256>`.
+
+## Folder layout
+- `changes/<machine>-<last hlc>-<count>.jsonl`: one file per push, one `Entry` (`{hlc, machine, kind, id, data}`) per line.
+  Written once by one PC, never rewritten, so no sync tool can make conflicted copies. Drive can't append and re-uploading a
+  growing log would get slow after the first 1,300-song push.
+- `count` in the name: a file with fewer lines is still arriving; it is skipped and read on a later round.
+- `assets/<sha256>`: copied both ways (missing ones only), before changes are merged, so a theme never arrives before its image.
+- Every write goes to `.<name>.tmp` and is renamed. Names starting with `.` are ignored.
+
+## Local state
+- `meta.sync_folder`, `meta.sync_pushed` (last own HLC written), table `sync_seen` (files already merged).
+  Changing the folder clears both, so everything is pushed to and read from the new folder.
+- `meta.bible_hash`: which Bible file this PC has; `Db::wanted_bible` compares it with the latest `bible` change.
+
+## Rules worth knowing
+- **Untouched defaults are never logged.** A fresh PC would otherwise log its stock "default" theme with a newer HLC
+  and overwrite the other PCs' customised one. Libraries from before sync log their themes once at open
+  (`log_existing_settings`) and their Bible once at startup (`publish_bible`).
+- **Merged settings must validate.** If the result is invalid (e.g. every theme deleted), it isn't applied; the log keeps it.
+- What is on air never changes on a merge (same as a local save); only its theme follows.
+- Rounds: startup, 5 s after the last local change (song or settings save), "Sincronizza ora", every 2 min.
+  The database lock is held only for database work, never while copying files.
+- Known gap: the Settings screen posts the whole settings object, so a theme merged while it is open is overwritten by
+  its next save (logged as a new change, so it is in history).
+
+## Testing
+- `cargo test`: `sync::tests::two_pcs_through_a_folder` (two in-memory DBs through a temp dir), plus merge/theme tests in `db.rs`.
+- End to end without a GUI: two headless instances with their own `XDG_DATA_HOME` and `CHURCHDISPLAY_PORT`, `meta.sync_folder`
+  set with sqlite, then `POST /api/sync/now`. Verified 2026-11-27: 1,306 songs + Bible + a theme from A to B, an edit from B to A,
+  output monitor stayed per PC.
+- Not yet verified: the folder dialog (needs a GUI), Windows, a real Google Drive for desktop or rclone folder.

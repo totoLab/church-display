@@ -1,0 +1,188 @@
+//! Sync through a shared folder that another tool keeps in sync (Google Drive for desktop, a NAS, Dropbox, Syncthing…).
+//! The app never talks to a cloud: it only reads and writes files there.
+//!
+//! Layout of the folder:
+//! - `changes/<machine>-<last hlc>-<count>.jsonl`: one file per push, one `Entry` per line. Written once by one PC,
+//!   never rewritten, so no sync tool can make conflicted copies. `count` lets a reader tell a file that is still
+//!   arriving (fewer lines) from a complete one; such files are skipped and read on a later round.
+//! - `assets/<sha256>`: images and Bible files, named by content, so the same file has the same name on every PC.
+//!
+//! Files are written under a `.tmp` name and renamed, so other PCs never read half a file.
+use crate::db::{BibleRef, Db, Entry, Touched};
+use crate::import::{json_bible, Bible};
+use std::fs;
+use std::io::{self, Write};
+use std::path::Path;
+use std::sync::Mutex;
+
+/// What a round brought in. `bible` is set when another PC switched Bible and the file has arrived.
+#[derive(Default)]
+pub struct Outcome {
+    pub touched: Touched,
+    pub bible: Option<Bible>,
+}
+
+fn other(e: impl ToString) -> io::Error {
+    io::Error::other(e.to_string())
+}
+
+fn is_hash(name: &str) -> bool {
+    name.len() == 64 && name.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Write `bytes` to `dir/name` via a temp file, so readers never see it half-written.
+fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+    let tmp = dir.join(format!(".{name}.tmp"));
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    fs::rename(&tmp, dir.join(name))
+}
+
+/// Copy every asset `from` has and `to` lacks.
+fn copy_assets(from: &Path, to: &Path) -> io::Result<()> {
+    for e in fs::read_dir(from)?.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if is_hash(&name) && !to.join(&name).exists() {
+            write_atomic(to, &name, &fs::read(e.path())?)?;
+        }
+    }
+    Ok(())
+}
+
+/// Store the Bible as `assets/<sha256>` and log it, so other PCs switch to it. Call after importing a Bible here.
+pub fn publish_bible(db: &Mutex<Db>, assets: &Path, b: &Bible) -> io::Result<()> {
+    use sha2::{Digest, Sha256};
+    let json = serde_json::to_vec(b).map_err(other)?;
+    let hash: String = Sha256::digest(&json).iter().map(|b| format!("{b:02x}")).collect();
+    if !assets.join(&hash).exists() {
+        write_atomic(assets, &hash, &json)?;
+    }
+    db.lock().unwrap().log_bible(&BibleRef { translation: b.translation.clone(), hash }).map_err(other)
+}
+
+/// Parse a sync file; `None` if it is not complete yet.
+fn read_file(path: &Path, count: usize) -> Option<Vec<Entry>> {
+    let src = fs::read_to_string(path).ok()?;
+    let entries: Vec<Entry> = src.lines().filter(|l| !l.trim().is_empty()).map(serde_json::from_str).collect::<Result<_, _>>().ok()?;
+    (entries.len() == count).then_some(entries)
+}
+
+/// One sync round: copy assets both ways, push this PC's new changes, merge the other PCs' files.
+/// The database lock is only held for the database work, never while files are copied.
+pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path) -> io::Result<Outcome> {
+    if !folder.is_dir() {
+        return Err(other("cartella non raggiungibile"));
+    }
+    let (changes, remote_assets) = (folder.join("changes"), folder.join("assets"));
+    fs::create_dir_all(&changes)?;
+    fs::create_dir_all(&remote_assets)?;
+    // Assets first, so a theme or Bible never arrives before its file.
+    copy_assets(assets, &remote_assets)?;
+    copy_assets(&remote_assets, assets)?;
+
+    // Push.
+    let (machine, mine) = {
+        let db = db.lock().unwrap();
+        (db.machine().to_string(), db.local_changes(&db.pushed().map_err(other)?).map_err(other)?)
+    };
+    if let Some(last) = mine.last() {
+        let mut out = Vec::new();
+        for e in &mine {
+            serde_json::to_writer(&mut out, e).map_err(other)?;
+            out.push(b'\n');
+        }
+        write_atomic(&changes, &format!("{machine}-{}-{}.jsonl", last.hlc, mine.len()), &out)?;
+        db.lock().unwrap().set_pushed(&last.hlc).map_err(other)?;
+    }
+
+    // Pull: files from other PCs not merged yet.
+    let mut files = vec![];
+    for e in fs::read_dir(&changes)?.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let Some(stem) = name.strip_suffix(".jsonl") else { continue };
+        let Some((from, count)) = stem.split_once('-').zip(stem.rsplit_once('-')).map(|((m, _), (_, n))| (m, n)) else { continue };
+        let Ok(count) = count.parse::<usize>() else { continue };
+        if name.starts_with('.') || from == machine || db.lock().unwrap().seen(&name).map_err(other)? {
+            continue;
+        }
+        match read_file(&e.path(), count) {
+            Some(entries) => files.push((name, entries)),
+            None => eprintln!("sync: {name} not complete yet, retrying next round"),
+        }
+    }
+    let mut out = Outcome::default();
+    if !files.is_empty() {
+        out.touched = db.lock().unwrap().merge(&files).map_err(other)?;
+    }
+
+    // Another PC switched Bible: load it once its file is here.
+    let wanted = db.lock().unwrap().wanted_bible().map_err(other)?;
+    if let Some(w) = wanted {
+        if let Ok(src) = fs::read_to_string(assets.join(&w.hash)) {
+            let b = json_bible(&src).map_err(other)?;
+            db.lock().unwrap().use_synced_bible(&b, &w.hash).map_err(other)?;
+            out.bible = Some(b);
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::import::{Section, Song, Verse};
+
+    fn tmp(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("cd-sync-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn song(id: &str, title: &str) -> Song {
+        Song { id: id.into(), book: "L".into(), number: 1, title: title.into(), sections: vec![Section { label: "S1".into(), text: "testo".into() }] }
+    }
+
+    #[test]
+    fn two_pcs_through_a_folder() {
+        let folder = tmp("folder");
+        let (a_assets, b_assets) = (tmp("a"), tmp("b"));
+        let a = Mutex::new(Db::memory().unwrap());
+        let b = Mutex::new(Db::memory().unwrap());
+
+        a.lock().unwrap().save_song(&song("s1", "Uno")).unwrap();
+        fs::write(a_assets.join("ab".repeat(32)), b"img").unwrap();
+        let bible = Bible { translation: "T".into(), verses: vec![Verse(1, "Genesi".into(), 1, 1, "uno".into())] };
+        a.lock().unwrap().import_bible(&bible).unwrap();
+        publish_bible(&a, &a_assets, &bible).unwrap();
+        run(&a, &folder, &a_assets).unwrap();
+        assert_eq!(fs::read_dir(folder.join("changes")).unwrap().count(), 1); // one file per push
+
+        let got = run(&b, &folder, &b_assets).unwrap();
+        assert!(got.touched.songs && got.touched.bible);
+        assert_eq!(got.bible.unwrap().translation, "T");
+        assert_eq!(b.lock().unwrap().song("s1").unwrap().unwrap().title, "Uno");
+        assert!(b_assets.join("ab".repeat(32)).exists());
+        assert_eq!(b.lock().unwrap().bible().unwrap().unwrap().verses.len(), 1);
+
+        // Nothing new: nothing pushed, nothing merged, the Bible isn't loaded again.
+        let again = run(&b, &folder, &b_assets).unwrap();
+        assert!(again.touched == Touched::default() && again.bible.is_none());
+        assert!(run(&a, &folder, &a_assets).unwrap().touched == Touched::default());
+
+        // An edit on B reaches A; a half-arrived file is skipped until it is complete.
+        b.lock().unwrap().save_song(&song("s1", "Uno, corretto")).unwrap();
+        run(&b, &folder, &b_assets).unwrap();
+        let part = folder.join("changes").join("ffff-9999999999999.00000.ffff-2.jsonl");
+        fs::write(&part, "{}\n").unwrap();
+        run(&a, &folder, &a_assets).unwrap();
+        assert_eq!(a.lock().unwrap().song("s1").unwrap().unwrap().title, "Uno, corretto");
+        assert!(!a.lock().unwrap().seen("ffff-9999999999999.00000.ffff-2.jsonl").unwrap());
+
+        assert!(run(&a, &folder.join("missing"), &a_assets).is_err()); // NAS offline: an error, not a panic
+        for d in [folder, a_assets, b_assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+}

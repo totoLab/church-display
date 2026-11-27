@@ -1,6 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
-  import { api, post } from './live.svelte.js';
+  import { api, post, live, syncText } from './live.svelte.js';
   import Screen from './Screen.svelte';
 
   // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows.
@@ -9,7 +9,7 @@
   let s = $state(null); // the whole settings object, as the core keeps it
   let monitors = $state([]);
   let books = $state([]);
-  let tab = $state('themes'); // themes | defaults | output
+  let tab = $state('themes'); // themes | defaults | output | sync
   let cur = $state(''); // theme being edited
   let status = $state(''); // '', 'saving', 'saved', or an error
   let confirmDelete = $state(false);
@@ -73,6 +73,14 @@
       .filter(Boolean)
       .join(', ');
 
+  // The folder dialog opens on this PC's screen (the core shows it), so it also works from a packaged build.
+  let syncError = $state('');
+  async function pickFolder() {
+    syncError = '';
+    const r = await post('/api/sync/pick', {});
+    if (r.error) syncError = r.error;
+  }
+
   function setBook(name, id) {
     if (id) s.book_themes[name] = id;
     else delete s.book_themes[name];
@@ -89,6 +97,7 @@
       <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="palette" />Temi</button>
       <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />Tema per contenuto</button>
       <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />Schermo</button>
+      <button class:primary={tab === 'sync'} onclick={() => (tab = 'sync')}><Icon name="refresh" />Sincronizzazione</button>
     </div>
     <span class="grow"></span>
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
@@ -279,6 +288,28 @@
         {/each}
       </div>
     </div>
+  {:else if tab === 'sync'}
+    <div class="page">
+      <p class="hint">
+        Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC
+        (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC.
+        Lo schermo del proiettore resta una scelta di ogni PC.
+      </p>
+      <div class="grid">
+        <span>Cartella</span>
+        <b class="path">{live.sync.folder || 'Nessuna'}</b>
+        <span>Stato</span>
+        <span class:error={live.sync.state === 'error'}>{syncText(live.sync)}</span>
+      </div>
+      <div class="actions">
+        <button class="primary" onclick={pickFolder}><Icon name="folder" />{live.sync.folder ? 'Cambia cartella…' : 'Scegli cartella…'}</button>
+        {#if live.sync.folder}
+          <button onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />Sincronizza ora</button>
+          <button onclick={() => post('/api/sync/stop', {})}><Icon name="x" />Smetti di sincronizzare</button>
+        {/if}
+      </div>
+      {#if syncError}<p class="error">{syncError}</p>{/if}
+    </div>
   {:else}
     <div class="page">
       <p class="hint">Su quale schermo va il proiettore. Il cambio è immediato.</p>
@@ -346,6 +377,8 @@
 
   .page { overflow-y: auto; padding: 24px; max-width: 760px; }
   .hint { color: var(--muted); margin-top: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .path { overflow-wrap: anywhere; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px 16px; align-items: center; }
   .monitors { display: flex; flex-direction: column; gap: 10px; }
   .mon { flex-direction: row; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); cursor: pointer; }

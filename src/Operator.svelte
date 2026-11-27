@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, liveKey } from './live.svelte.js';
+  import { live, send, api, liveKey, syncText } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -25,10 +25,13 @@
     editing = next;
   }
 
-  // Themes for the live picker; reloaded when Settings closes.
+  // Themes for the live picker; reloaded when Settings closes and when sync brings in theme changes.
   let themes = $state([]);
   const loadThemes = () => api('/api/settings').then((r) => (themes = r.settings?.themes ?? []));
-  loadThemes();
+  $effect(() => {
+    live.library;
+    loadThemes();
+  });
 
   // Column widths, draggable and remembered. The left column has its own width per tab (the Bible pickers need more room).
   const defaults = { songs: 400, bible: 520, right: 380 };
@@ -175,6 +178,9 @@
     {/if}
     <span class="grow"></span>
     <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />Impostazioni<small>Ctrl ,</small></button>
+    {#if live.sync.folder}
+      <span class="status" title={syncText(live.sync)}><i class="dot" class:ok={live.sync.state === 'ok'}></i>{live.sync.state === 'error' ? 'Non sincronizzato' : live.sync.last ? 'Sincronizzato' : 'Sincronizzo…'}</span>
+    {/if}
     <span class="status" title={live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono connesso' : 'telefoni connessi'} come telecomando` : 'Il core non risponde'}><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'}` : 'non connesso'}</span>
   </header>
 

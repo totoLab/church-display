@@ -3,6 +3,7 @@ mod bible;
 mod db;
 mod import;
 mod settings;
+mod sync;
 
 use axum::{
     body::Bytes,
@@ -19,7 +20,7 @@ use bible::BibleIndex;
 use db::Db;
 use serde::{Deserialize, Serialize};
 use settings::{Settings, Theme};
-use std::sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex};
+use std::sync::{atomic::{AtomicUsize, Ordering}, mpsc, Arc, Mutex, RwLock};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::sync::broadcast;
 
@@ -59,8 +60,10 @@ struct Live {
     phones: usize,
     /// Song on air (id), so the operator can open it in the editor.
     song_id: String,
-    /// Bumped on every song edit, delete or restore: clients reload their song lists.
+    /// Bumped on every song edit, delete or restore, and when sync brings in songs, themes or a Bible:
+    /// clients reload their lists.
     library: u64,
+    sync: SyncState,
     /// Bible only: the chapter on screen, so Next/Prev can roll into the next/previous one.
     #[serde(skip)]
     chapter: Option<(u8, u16)>,
@@ -72,6 +75,19 @@ struct Live {
     /// Theme picked live by the operator; cleared when new content goes on air.
     #[serde(skip)]
     chosen: Option<String>,
+}
+
+/// Folder sync as the operator sees it (header dot, Settings).
+#[derive(Clone, Serialize, Default)]
+struct SyncState {
+    /// Shared folder; "" = sync off.
+    folder: String,
+    /// "off" | "ok" | "error".
+    state: String,
+    /// Error shown to the operator.
+    message: String,
+    /// Last successful round (Unix ms).
+    last: u64,
 }
 
 #[derive(Deserialize)]
@@ -95,7 +111,10 @@ enum Cmd {
 
 struct Core {
     db: Mutex<Db>,
-    bible: Option<BibleIndex>,
+    /// Lock order: `live` before `bible`. Replaced when sync brings in another Bible.
+    bible: RwLock<Option<BibleIndex>>,
+    /// Wakes the sync thread: `false` = a local change (pushed after a short pause), `true` = sync now.
+    kick: mpsc::Sender<bool>,
     live: Mutex<Live>,
     /// Lock order: `live` before `settings`, never the other way round.
     settings: Mutex<Settings>,
@@ -121,7 +140,8 @@ impl Core {
 
     /// Put a Bible chapter on the live state, pointing at `index`.
     fn load_chapter(&self, l: &mut Live, book: u8, chapter: u16, index: Option<usize>) -> bool {
-        let Some(b) = &self.bible else { return false };
+        let bible = self.bible.read().unwrap();
+        let Some(b) = bible.as_ref() else { return false };
         let Some(verses) = b.chapter(book, chapter) else { return false };
         let name = b.book_name(book);
         l.kind = "bible".into();
@@ -155,6 +175,30 @@ impl Core {
     fn song_changed(&self) {
         self.live.lock().unwrap().library += 1;
         self.broadcast();
+        let _ = self.kick.send(false);
+    }
+
+    /// Bring in what a sync round merged. What is on air keeps its slides (as after a local save); only its theme follows.
+    fn synced(&self, o: sync::Outcome) {
+        if let Some(b) = o.bible {
+            *self.bible.write().unwrap() = Some(BibleIndex::new(b));
+        }
+        if o.touched.settings {
+            let s = self.db.lock().unwrap().settings().unwrap_or_default();
+            *self.settings.lock().unwrap() = s;
+        }
+        let mut l = self.live.lock().unwrap();
+        if o.touched.settings {
+            self.retheme(&mut l);
+        }
+        if o.touched.songs || o.touched.settings || o.touched.bible {
+            l.library += 1;
+        }
+    }
+
+    fn set_sync(&self, f: impl FnOnce(&mut SyncState)) {
+        f(&mut self.live.lock().unwrap().sync);
+        self.broadcast();
     }
 
     fn apply(&self, cmd: Cmd) {
@@ -164,14 +208,14 @@ impl Core {
                 Cmd::Next if l.index + 1 < l.slides.len() => l.index += 1,
                 Cmd::Next => {
                     // Past the last verse: continue into the next chapter (or book).
-                    let next = l.chapter.and_then(|(b, c)| self.bible.as_ref()?.next_chapter(b, c));
+                    let next = l.chapter.and_then(|(b, c)| self.bible.read().unwrap().as_ref()?.next_chapter(b, c));
                     if let Some((b, c)) = next {
                         self.load_chapter(&mut l, b, c, Some(0));
                     }
                 }
                 Cmd::Prev if l.index > 0 => l.index -= 1,
                 Cmd::Prev => {
-                    let prev = l.chapter.and_then(|(b, c)| self.bible.as_ref()?.prev_chapter(b, c));
+                    let prev = l.chapter.and_then(|(b, c)| self.bible.read().unwrap().as_ref()?.prev_chapter(b, c));
                     if let Some((b, c)) = prev {
                         self.load_chapter(&mut l, b, c, None);
                     }
@@ -374,7 +418,7 @@ async fn songbooks(State(core): State<Shared>) -> Json<serde_json::Value> {
 }
 
 async fn bible_books(State(core): State<Shared>) -> Json<serde_json::Value> {
-    match &core.bible {
+    match core.bible.read().unwrap().as_ref() {
         Some(b) => Json(serde_json::json!({ "translation": b.translation, "books": b.books })),
         None => Json(serde_json::json!({ "translation": "", "books": [] })),
     }
@@ -386,7 +430,8 @@ struct LookupQuery {
 }
 
 async fn bible_lookup(State(core): State<Shared>, Query(q): Query<LookupQuery>) -> Response {
-    let Some(b) = &core.bible else { return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "nessuna Bibbia importata" }))).into_response() };
+    let bible = core.bible.read().unwrap();
+    let Some(b) = bible.as_ref() else { return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "nessuna Bibbia importata" }))).into_response() };
     match b.lookup(&q.q) {
         Ok(r) => Json(serde_json::json!({ "book": r.book, "name": b.book_name(r.book), "chapter": r.chapter, "verse": r.verse, "to": r.to })).into_response(),
         Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e }))).into_response(),
@@ -466,18 +511,78 @@ async fn save_settings(State(core): State<Shared>, Json(s): Json<Settings>) -> R
         Ok(s) => s,
         Err(e) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e }))).into_response(),
     };
-    if let Err(e) = core.db.lock().unwrap().save_settings(&s) {
+    let saved = core.db.lock().unwrap().save_settings(&s);
+    if let Err(e) = saved {
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": e.to_string() }))).into_response();
     }
     let moved = std::mem::replace(&mut *core.settings.lock().unwrap(), s.clone()).output_monitor != s.output_monitor;
     core.retheme(&mut core.live.lock().unwrap());
     core.broadcast();
+    let _ = core.kick.send(false);
     if moved {
         if let Err(e) = place_output(&core.app, &s.output_monitor) {
             eprintln!("could not move the output window: {e}");
         }
     }
     Json(s).into_response()
+}
+
+/// Pick the shared folder with the system's folder dialog (on this PC's screen), then sync at once.
+async fn sync_pick(State(core): State<Shared>) -> Response {
+    use tauri_plugin_dialog::DialogExt;
+    let app = core.app.clone();
+    let picked = tokio::task::spawn_blocking(move || app.dialog().file().set_title("Cartella condivisa per la sincronizzazione").blocking_pick_folder()).await;
+    let Some(path) = picked.ok().flatten().and_then(|p| p.into_path().ok()) else { return Json(serde_json::json!({ "cancelled": true })).into_response() };
+    let folder = path.to_string_lossy().to_string();
+    if let Err(e) = core.db.lock().unwrap().set_sync_folder(&folder) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    core.set_sync(|s| *s = SyncState { folder: folder.clone(), state: "ok".into(), ..Default::default() });
+    let _ = core.kick.send(true);
+    Json(serde_json::json!({ "folder": folder })).into_response()
+}
+
+async fn sync_now(State(core): State<Shared>) -> Json<serde_json::Value> {
+    let _ = core.kick.send(true);
+    Json(serde_json::json!({ "ok": true }))
+}
+
+/// Stop syncing on this PC. The folder and the library are left as they are.
+async fn sync_stop(State(core): State<Shared>) -> Response {
+    if let Err(e) = core.db.lock().unwrap().set_sync_folder("") {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    core.set_sync(|s| *s = SyncState { state: "off".into(), ..Default::default() });
+    Json(serde_json::json!({ "ok": true })).into_response()
+}
+
+/// Background sync: at startup, a few seconds after a local change, on "Sincronizza ora", and every 2 minutes.
+/// Never on the live path: a slow or missing folder only shows up as the header dot.
+fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
+    use std::time::Duration;
+    loop {
+        let folder = core.db.lock().unwrap().sync_folder().unwrap_or_default();
+        if !folder.is_empty() {
+            match sync::run(&core.db, std::path::Path::new(&folder), &core.assets) {
+                Ok(o) => {
+                    core.synced(o);
+                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+                    core.set_sync(|s| (s.state, s.message, s.last) = ("ok".into(), String::new(), now));
+                }
+                Err(e) => {
+                    eprintln!("sync: {e}");
+                    core.set_sync(|s| (s.state, s.message) = ("error".into(), e.to_string()));
+                }
+            }
+        }
+        match rx.recv_timeout(Duration::from_secs(120)) {
+            // A local change: wait for the edits to settle, then push them together.
+            // Stops early on "sync now"; a disconnect is caught on the next turn.
+            Ok(false) => while let Ok(false) = rx.recv_timeout(Duration::from_secs(5)) {},
+            Ok(true) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+        }
+    }
 }
 
 const MAX_ASSET: usize = 25 * 1024 * 1024;
@@ -629,6 +734,7 @@ fn place_output(app: &tauri::AppHandle, wanted: &str) -> tauri::Result<()> {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let (tx, _) = broadcast::channel(16);
             let t = std::time::Instant::now();
@@ -638,11 +744,23 @@ fn main() {
             let output_monitor = settings.output_monitor.clone();
             let assets = app.path().app_data_dir()?.join("assets");
             std::fs::create_dir_all(&assets)?;
+            let folder = db.sync_folder()?;
+            let (kick, kicked) = mpsc::channel();
             let core = Arc::new(Core {
-                db: Mutex::new(db), bible, live: Default::default(), settings: Mutex::new(settings), assets,
+                db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), assets,
                 phones: AtomicUsize::new(0), tx, app: app.handle().clone(),
             });
             core.retheme(&mut core.live.lock().unwrap());
+            core.live.lock().unwrap().sync = SyncState { state: if folder.is_empty() { "off" } else { "ok" }.into(), folder, ..Default::default() };
+            // Libraries from before sync: log the active Bible once, so other PCs get it.
+            let unlogged = { let db = core.db.lock().unwrap(); if db.bible_logged()? { None } else { db.bible()? } };
+            if let Some(b) = unlogged {
+                if let Err(e) = sync::publish_bible(&core.db, &core.assets, &b) {
+                    eprintln!("could not prepare the Bible for sync: {e}");
+                }
+            }
+            let c = core.clone();
+            std::thread::spawn(move || sync_loop(c, kicked));
             let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs).post(save_song))
                 .route("/api/songs/deleted", get(deleted_songs))
                 .route("/api/songs/{id}", get(song_detail))
@@ -654,7 +772,10 @@ fn main() {
                 .route("/api/info", get(info))
                 .route("/api/settings", get(get_settings).post(save_settings))
                 .route("/api/assets", post(upload_asset).layer(DefaultBodyLimit::max(MAX_ASSET)))
-                .route("/api/assets/{hash}", get(get_asset));
+                .route("/api/assets/{hash}", get(get_asset))
+                .route("/api/sync/pick", post(sync_pick))
+                .route("/api/sync/now", post(sync_now))
+                .route("/api/sync/stop", post(sync_stop));
             #[cfg(debug_assertions)]
             let router = router.route("/api/debug", get(debug));
             let router = router.fallback(asset).with_state(core);
