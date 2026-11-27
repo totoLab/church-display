@@ -156,7 +156,7 @@ pub struct Params {
 
 impl Default for Params {
     fn default() -> Self {
-        Params { window: 6, lookahead: 6, end_remaining: 2, jump_margin: 2, jump_share: 0.5, jump_min: 3 }
+        Params { window: 6, lookahead: 6, end_remaining: 1, jump_margin: 2, jump_share: 0.5, jump_min: 3 }
     }
 }
 
@@ -231,6 +231,21 @@ pub struct Follower {
     heard: Vec<String>,
     /// Leading words of the utterance in progress that were heard before the last decision.
     skip: usize,
+    /// Words of the previous slide still to be sung when we moved on (`end_remaining`): heard right
+    /// after the move, they belong to it, not to the new slide (which often ends the same way).
+    tail: Vec<String>,
+}
+
+/// How many leading `words` are the old slide's `tail` being finished (in order, misses allowed).
+fn leftover(tail: &[String], words: &[String]) -> usize {
+    let mut t = 0;
+    for (i, w) in words.iter().enumerate() {
+        match tail[t..].iter().position(|x| same(x, w)) {
+            Some(k) => t += k + 1,
+            None => return i,
+        }
+    }
+    words.len()
 }
 
 impl Follower {
@@ -247,6 +262,7 @@ impl Follower {
             pos: 0,
             heard: Vec::new(),
             skip: 0,
+            tail: Vec::new(),
         }
     }
 
@@ -257,6 +273,7 @@ impl Follower {
         self.pos = 0;
         self.heard.clear();
         self.skip = partial_len;
+        self.tail.clear();
     }
 
     /// A late, fuller transcript of the last seconds (Whisper). Ranks the slides on it like `decide`
@@ -335,7 +352,10 @@ impl Follower {
 
     fn decide(&mut self, utterance: &[String], is_final: bool) -> Option<Advance> {
         let skip = self.skip.min(utterance.len());
-        let new = &utterance[skip..];
+        let mut new = &utterance[skip..];
+        if self.heard.is_empty() {
+            new = &new[leftover(&self.tail, new)..];
+        }
         let p = &self.params;
         let n = self.slides.len();
         let cur = &self.slides[self.current];
@@ -377,6 +397,10 @@ impl Follower {
 
         match decision {
             Some(a) => {
+                self.tail = match a.rule {
+                    Rule::Jump => Vec::new(),
+                    _ => cur[pos.min(cur.len())..].to_vec(),
+                };
                 self.pos = match a.rule {
                     Rule::Jump => track(&self.slides[a.to], 0, window, usize::MAX),
                     _ => 0,
@@ -393,6 +417,7 @@ impl Follower {
             None if is_final => {
                 self.pos = pos;
                 self.heard.extend(new.iter().cloned());
+                self.tail.clear();
             }
             None => {}
         }
@@ -620,6 +645,18 @@ mod tests {
     }
 
     #[test]
+    fn end_of_the_old_slide_sung_after_the_move_does_not_finish_the_new_one() {
+        // Both slides end "cometa lontana"; the follower moves with "lontana" still to come.
+        let s = ["primo secondo terzo quarto cometa lontana".to_string(),
+                 "alfa beta cometa lontana".to_string(),
+                 "nono decimo undicesimo".to_string()];
+        let mut f = Follower::new(&s, Params::default());
+        assert_eq!(f.partial("primo secondo terzo quarto cometa").map(|a| a.to), Some(1));
+        assert_eq!(f.partial("primo secondo terzo quarto cometa lontana"), None);
+        assert_eq!(f.current, 1);
+    }
+
+    #[test]
     fn repeat_marker() {
         assert_eq!(repeats("una via per me.(x2)"), 2);
         assert_eq!(repeats("alleluia (bis)"), 2);
@@ -670,7 +707,7 @@ mod tests {
     fn words_across_pauses_count() {
         let mut f = Follower::new(&slides(), Params::default());
         assert_eq!(f.finalize("terzo quarto"), None);
-        let a = f.partial("quinto sesto").unwrap();
+        let a = f.partial("quinto sesto settimo").unwrap();
         assert_eq!(a.to, 1);
     }
 }
