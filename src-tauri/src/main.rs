@@ -139,10 +139,11 @@ impl Core {
     /// Put a song's slides on the live state (index, blank and theme are up to the caller).
     fn load_song(&self, l: &mut Live, s: import::Song) {
         l.kind = "song".into();
-        l.subtitle = if s.number > 0 { format!("{} · {}", s.book, s.number) } else { s.book.clone() };
+        l.subtitle = s.book.clone();
         // On screen: "12. Titolo (Raccolta)", without the number when the song has none.
         let reference = if s.number > 0 { format!("{}. {} ({})", s.number, s.title, s.book) } else { format!("{} ({})", s.title, s.book) };
-        l.title = s.title;
+        // Operator and remote header: "12. Titolo", number first like in the song list.
+        l.title = if s.number > 0 { format!("{}. {}", s.number, s.title) } else { s.title };
         l.slides = s.sections.into_iter().map(|x| Slide { label: x.label, text: x.text, reference: reference.clone() }).collect();
         l.chapter = None;
         l.book = s.book;
