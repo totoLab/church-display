@@ -196,10 +196,8 @@
         />
       {:else if live.slides.length}
         <div class="head">
-          <h1>{live.title}</h1>
-          <span>{live.subtitle}</span>
+          <div class="titles"><h1>{live.title}</h1><span>{live.subtitle}</span></div>
           {#if live.kind === 'song' && live.song_id}
-            <span class="grow"></span>
             <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />Modifica canto<small>Ctrl E</small></button>
           {/if}
         </div>
@@ -288,7 +286,9 @@
   section { padding: 16px; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
   .left { background: var(--panel); }
   .right { background: var(--panel); overflow-y: auto; }
-  .head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+  /* Title and songbook wrap inside .titles; the edit button stays top right however long the title is. */
+  .head { display: flex; align-items: flex-start; gap: 12px; }
+  .titles { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
   h1 { margin: 0; font-size: 1.5rem; }
   .head span { color: var(--muted); }
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
