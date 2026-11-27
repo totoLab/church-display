@@ -1,7 +1,7 @@
 # Autopilot research: following a sung song by ear (2026-11-26 … 27)
 
 The question: can ChurchDisplay move through the slides of the song on air by itself, by listening to the room, on the
-church's plain laptop (CPU only), in Italian, with a band and a congregation singing? This page sums up everything tried,
+church's plain laptop (CPU only), in Italian, with the band singing and playing? (Every recording is the band, not the congregation.) This page sums up everything tried,
 with the numbers. Every run, its exact command and full output is in the test register,
 [autopilot-tests.md](autopilot-tests.md) (T1-T14); scope and design notes are in [autopilot.md](autopilot.md).
 

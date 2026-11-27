@@ -56,7 +56,7 @@ Truth: 9.53, 17.13, 26.13 s. Before the run, `make-test-audio.sh` needed `LC_ALL
 | Word-list coverage | 46/46 words | 37/37 | 59/60 (`moristi` missing) | 34/34 |
 | After ranking by distinctive words | same | 114.9 → 2 | 8 changes | none |
 
-Speed: 22-25x real time with the word list. Vosk hears about one content word every 2-5 s while the congregation sings.
+Speed: 22-25x real time with the word list. Vosk hears about one content word every 2-5 s while the band sings.
 
 ## T3. Song 171 against the user's timing
 `autopilot-spike ... --song $T/171.txt --wav $T/171.wav --truth ../../samples/autopilot/room/171-truth.txt [--predict] [--hints FILE]`

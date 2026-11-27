@@ -45,7 +45,7 @@ clean and mixed with pink noise + a low drone. Spoken, not sung.
 | Real singing | See "Real recording" below. |
 
 ### Real recording (2026-11-26)
-A phone recording from church, 174 s: a few seconds of speech, then one song with band and congregation
+A phone recording from church, 174 s: a few seconds of speech, then one song sung and played by the band
 (Grande è il Signore 171, 3 slides: chorus marked "(x2)", verse, chorus). Lyrics read from the user's songbook with
 `vp-song.py`, kept out of git. Slide times estimated from the recognised words (nobody marked them by ear): chorus
 repeat ends ~96 s, verse to ~133 s, chorus after.
@@ -55,7 +55,7 @@ repeat ends ~96 s, verse to ~133 s, chorus after.
 | Open vocabulary | Speech: near-perfect. Singing: fragments of whole lines, mostly the repeated chorus; the rest invented words (place names). |
 | Word list | 43 recognised utterances, all real song words; many short (1-3 words). 21x real time open, 50-58x with the list. |
 | Follower | Chorus held for its "(x2)" repeat; verse shown 4.8 s **before** the estimated change (during the chorus's last line, as an operator would); last chorus **13.6 s late**; 0 wrong moves. |
-| Why late | 108-160 s is the loudest part (band + full congregation, ~-17 dB): Vosk caught almost no content words there, so neither rule had anything to go on. |
+| Why late | 108-160 s is the loudest part (the whole band at full volume, ~-17 dB): Vosk caught almost no content words there, so neither rule had anything to go on. |
 
 Verdict: following works where words get through and never went wrong; when the room gets loud, recognition gets
 sparse. Usable as an assistant that the operator can override with → at any time, not as a hands-off driver. Next tests:
@@ -92,7 +92,7 @@ early), so the truth is "when the operator moved", not "when the first word was 
 
 ### Sound-desk recordings (2026-11-26)
 Four songs from one service, recorded from the sound desk (171, 108, 127, 253 of "Grande è il Signore"; 2.5-7 min).
-- Even from the desk, Vosk gets about **one word every 2-5 s** while the congregation sings, often a short one
+- Even from the desk, Vosk gets about **one word every 2-5 s** while the band sings, often a short one
   (`io`, `ma`, `tu`). That sparseness, not vocabulary, is the limit.
 - 171: same as the phone recording (verse on time, last chorus ~13 s late). 253: one slide, no wrong moves.
 - 108: chorus shown ~15 s late. Its last slide only repeats the chorus's last line, so it can't be told apart by ear.
