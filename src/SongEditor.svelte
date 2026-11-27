@@ -365,7 +365,7 @@
       <!-- Only for the song on air: puts the saved version on screen, staying on the slide already showing (a typo fix
            mid-service). Showing a song is the song list's job, not the editor's. -->
       {#if song?.id && live.kind === 'song' && live.song_id === song.id && !isDirty && !deleted}
-        <button onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}><Icon name="refresh" />Aggiorna lo schermo</button>
+        <button title="Mette sullo schermo la versione salvata" onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}><Icon name="refresh" />Aggiorna</button>
       {/if}
       <button onclick={close}><Icon name="x" />Chiudi</button>
       {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}><Icon name="check" />Salva<small>Ctrl S</small></button>{/if}
