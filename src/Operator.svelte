@@ -198,7 +198,7 @@
         <div class="head">
           <div class="titles"><h1>{live.title}</h1><span>{live.subtitle}</span></div>
           {#if live.kind === 'song' && live.song_id}
-            <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />Modifica canto<small>Ctrl E</small></button>
+            <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />Modifica<small>Ctrl E</small></button>
           {/if}
         </div>
         <div class="slides scrolls"><SlideList /></div>
