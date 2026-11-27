@@ -268,8 +268,8 @@
               <span class="grow"></span>
               <button aria-label="Sposta su" disabled={i === 0} onclick={() => move(i, -1)}><Icon name="arrow-up" /></button>
               <button aria-label="Sposta giù" disabled={i === song.sections.length - 1} onclick={() => move(i, 1)}><Icon name="arrow-down" /></button>
-              <button onclick={() => add(s.label, i + 1, s.text)}><Icon name="copy" />Copia</button>
-              <button aria-label="Togli la diapositiva {i + 1}" disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}><Icon name="trash" />Togli</button>
+              <button class="quiet" onclick={() => add(s.label, i + 1, s.text)}><Icon name="copy" />Copia</button>
+              <button class="quiet" aria-label="Togli la diapositiva {i + 1}" disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}><Icon name="trash" />Togli</button>
             </div>
             <textarea bind:this={areas[i]} bind:value={s.text} rows={rows(s.text)} aria-label="Testo della diapositiva {i + 1}"></textarea>
             {#if s.text.trim() && tooSmall(fits[i] ?? 99)}
@@ -401,6 +401,9 @@
   .sec { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
   .bar { display: flex; gap: 6px; align-items: center; }
   .bar button { min-height: 36px; padding: 0 12px; }
+  /* Copia/Togli appear only on the slide being hovered or edited: the bar repeats on every slide. */
+  .sec:not(:hover, :focus-within) .quiet { visibility: hidden; }
+  @media (hover: none) { .sec .quiet { visibility: visible; } }
   .label { width: 90px; height: 36px; font-weight: 700; border-width: 1px; border-color: var(--control-border); }
   textarea { font: inherit; font-size: 1.05rem; line-height: 1.45; color: var(--text); background: var(--panel); border: 2px solid var(--control-border); border-radius: 10px; padding: 10px 12px; resize: vertical; width: 100%; }
   textarea:focus-visible { outline: none; border-color: var(--accent); }
