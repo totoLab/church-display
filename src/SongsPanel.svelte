@@ -112,13 +112,12 @@
 </script>
 
 <div class="panel" class:big bind:this={panel}>
-  <label for="song-q">Cerca canto (titolo, testo o numero)</label>
-  {#if onpick}<p class="mode">Stai modificando: un clic su un canto lo apre nell'editor.</p>{/if}
   <div class="search">
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-    <input id="song-q" data-search placeholder="Cerca per titolo, testo o numero…" bind:value={q} onkeydown={onkey} autocomplete="off" />
+    <input id="song-q" data-search aria-label="Cerca canto per titolo, testo o numero" placeholder="Cerca per titolo, testo o numero…" bind:value={q} onkeydown={onkey} autocomplete="off" />
     {#if q}<button class="clear" aria-label="Cancella ricerca" onclick={(e) => { q = ''; e.currentTarget.previousElementSibling.focus(); }}><Icon name="x" /></button>{/if}
   </div>
+  {#if onpick}<p class="mode">Stai modificando: un clic su un canto lo apre nell'editor.</p>{/if}
   {#if results?.length && !big}<p class="keyhint"><kbd>↓</kbd> <kbd>↑</kbd> scegli · <kbd>Invio</kbd> mostra · <kbd>Esc</kbd> esci</p>{/if}
   <div class="books scrolls">
     {#each groups as g (g.name)}
@@ -169,7 +168,6 @@
 
 <style>
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }
-  label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
   li { display: flex; align-items: center; gap: 4px; }
   .trash .name, .trash small { color: var(--muted); }
   .mode { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; font-size: 0.9rem; }

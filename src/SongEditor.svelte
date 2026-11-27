@@ -226,7 +226,7 @@
     {#if song?.id}
       <div class="tabs">
         <button class:primary={tab === 'edit'} onclick={() => (tab = 'edit')}><Icon name="text" />Testo</button>
-        <button class:primary={tab === 'history'} onclick={() => (tab = 'history')}><Icon name="history" />Cronologia ({history.length})</button>
+        <button class:primary={tab === 'history'} onclick={() => (tab = 'history')}><Icon name="history" />Cronologia{#if history.length}<span class="badge">{history.length}</span>{/if}</button>
       </div>
     {/if}
   </div>
@@ -268,8 +268,8 @@
               <span class="grow"></span>
               <button aria-label="Sposta su" disabled={i === 0} onclick={() => move(i, -1)}><Icon name="arrow-up" /></button>
               <button aria-label="Sposta giù" disabled={i === song.sections.length - 1} onclick={() => move(i, 1)}><Icon name="arrow-down" /></button>
-              <button onclick={() => add(s.label, i + 1, s.text)}><Icon name="copy" />Copia</button>
-              <button aria-label="Togli la diapositiva {i + 1}" disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}><Icon name="trash" />Togli</button>
+              <button class="quiet" onclick={() => add(s.label, i + 1, s.text)}><Icon name="copy" />Copia</button>
+              <button class="quiet" aria-label="Togli la diapositiva {i + 1}" disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}><Icon name="trash" />Togli</button>
             </div>
             <textarea bind:this={areas[i]} bind:value={s.text} rows={rows(s.text)} aria-label="Testo della diapositiva {i + 1}"></textarea>
             {#if s.text.trim() && tooSmall(fits[i] ?? 99)}
@@ -365,7 +365,7 @@
       <!-- Only for the song on air: puts the saved version on screen, staying on the slide already showing (a typo fix
            mid-service). Showing a song is the song list's job, not the editor's. -->
       {#if song?.id && live.kind === 'song' && live.song_id === song.id && !isDirty && !deleted}
-        <button onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}><Icon name="refresh" />Aggiorna lo schermo</button>
+        <button title="Mette sullo schermo la versione salvata" onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}><Icon name="refresh" />Aggiorna</button>
       {/if}
       <button onclick={close}><Icon name="x" />Chiudi</button>
       {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}><Icon name="check" />Salva<small>Ctrl S</small></button>{/if}
@@ -381,6 +381,8 @@
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 36px; padding: 0 14px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
+  .badge { min-width: 1.5em; padding: 0 0.4em; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 0.75rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .primary .badge { background: rgb(255 255 255 / 0.25); color: #fff; }
   .grow { flex: 1; min-width: 0; }
   .status { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: 0.9rem; }
   .status.err, .warn { color: var(--live-ink); font-weight: 600; }
@@ -401,6 +403,9 @@
   .sec { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
   .bar { display: flex; gap: 6px; align-items: center; }
   .bar button { min-height: 36px; padding: 0 12px; }
+  /* Copia/Togli appear only on the slide being hovered or edited: the bar repeats on every slide. */
+  .sec:not(:hover, :focus-within) .quiet { visibility: hidden; }
+  @media (hover: none) { .sec .quiet { visibility: visible; } }
   .label { width: 90px; height: 36px; font-weight: 700; border-width: 1px; border-color: var(--control-border); }
   textarea { font: inherit; font-size: 1.05rem; line-height: 1.45; color: var(--text); background: var(--panel); border: 2px solid var(--control-border); border-radius: 10px; padding: 10px 12px; resize: vertical; width: 100%; }
   textarea:focus-visible { outline: none; border-color: var(--accent); }

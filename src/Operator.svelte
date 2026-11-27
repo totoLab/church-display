@@ -12,6 +12,7 @@
 
   let tab = $state('songs'); // songs | bible
   let settingsOpen = $state(false);
+  let newMenu = $state();
   // Song editor in the middle column: { id, book, newBook } while open ('' id = new song).
   let editing = $state(null);
   let editorDirty = $state(false);
@@ -131,7 +132,7 @@
       ['Inizio  Fine', 'prima / ultima diapositiva'],
       ['1 … 9', 'strofa 1 … 9 del canto'],
       ['R', 'ritornello (il prossimo)'],
-      ['B  oppure  .', 'schermo nero (di nuovo: lo toglie)'],
+      ['B  oppure  .', 'schermo vuoto (di nuovo: lo toglie)'],
       ['L', 'logo (di nuovo: lo toglie)'],
     ]],
     ['Cercare', [
@@ -153,7 +154,7 @@
   let after = $derived(live.slides[live.index + 1]);
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onpointerdown={(e) => newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
 
 <div class="app">
   <header>
@@ -163,14 +164,18 @@
       <button class:primary={tab === 'bible'} title="Ctrl →" onclick={() => (tab = 'bible')}><Icon name="book" />Bibbia</button>
     </div>
     {#if tab === 'songs'}
-      <button class="new" onclick={() => edit('')}><Icon name="plus" />Nuovo canto</button>
-      <button class="new" onclick={() => edit('', '', true)}><Icon name="folder-plus" />Nuova raccolta</button>
+      <!-- One "Nuovo" menu instead of two header buttons; picking an item closes it. -->
+      <details class="new" bind:this={newMenu} onclick={(e) => e.target.closest('button') && e.currentTarget.removeAttribute('open')}>
+        <summary><Icon name="plus" />Nuovo</summary>
+        <div class="menu">
+          <button onclick={() => edit('')}><Icon name="music" />Canto</button>
+          <button onclick={() => edit('', '', true)}><Icon name="folder-plus" />Raccolta</button>
+        </div>
+      </details>
     {/if}
     <span class="grow"></span>
-    <button class="gear" onclick={() => (settingsOpen = true)} aria-label="Impostazioni">
-      <Icon name="gear" />Impostazioni<small>Ctrl ,</small>
-    </button>
-    <span class="status"><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'} connessi` : 'core non raggiungibile'}</span>
+    <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />Impostazioni<small>Ctrl ,</small></button>
+    <span class="status" title={live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono connesso' : 'telefoni connessi'} come telecomando` : 'Il core non risponde'}><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'}` : 'non connesso'}</span>
   </header>
 
   <div class="cols" style="grid-template-columns: {widths[tab]}px 6px minmax(0, 1fr) 6px {widths.right}px">
@@ -191,18 +196,14 @@
         />
       {:else if live.slides.length}
         <div class="head">
-          <h1>{live.title}</h1>
-          <span>{live.subtitle}</span>
+          <div class="titles"><h1>{live.title}</h1><span>{live.subtitle}</span></div>
           {#if live.kind === 'song' && live.song_id}
-            <span class="grow"></span>
-            <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />Modifica canto<small>Ctrl E</small></button>
+            <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />Modifica<small>Ctrl E</small></button>
           {/if}
         </div>
         <div class="slides scrolls"><SlideList /></div>
         <div class="keys">
           <span><kbd>↑</kbd> <kbd>↓</kbd> diapositiva</span>
-          {#if live.kind === 'song'}<span><kbd>1</kbd>…<kbd>9</kbd> strofa</span><span><kbd>R</kbd> ritornello</span>{/if}
-          <span><kbd>B</kbd> nero</span><span><kbd>L</kbd> logo</span><span><kbd>Ctrl K</kbd> cerca</span>
           <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />Tutti i tasti <kbd>?</kbd></button>
         </div>
       {:else}
@@ -226,7 +227,7 @@
         </select>
       </label>
       <div class="btns">
-        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo nero<small>B</small></button>
+        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto<small>B</small></button>
         <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo<small>L</small></button>
       </div>
       <span class="grow"></span>
@@ -265,7 +266,13 @@
   .app { height: 100vh; display: flex; flex-direction: column; }
   header { height: 64px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
   .brand { font-size: 1.1rem; }
-  .new { height: 44px; padding: 0 14px; font-weight: 600; white-space: nowrap; color: var(--accent-ink); border-color: var(--accent); }
+  .new { position: relative; }
+  .new summary { list-style: none; height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 0.45em; font-weight: 600; white-space: nowrap; color: var(--accent-ink); border: 1px solid var(--accent); border-radius: 10px; cursor: pointer; }
+  .new summary::-webkit-details-marker { display: none; }
+  .new summary:hover { background: var(--hover); }
+  .new summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .new .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 180px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+  .new .menu button { height: 44px; padding: 0 12px; justify-content: flex-start; font-weight: 600; border: 0; }
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 40px; padding: 0 20px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
@@ -279,7 +286,9 @@
   section { padding: 16px; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
   .left { background: var(--panel); }
   .right { background: var(--panel); overflow-y: auto; }
-  .head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+  /* Title and songbook wrap inside .titles; the edit button stays top right however long the title is. */
+  .head { display: flex; align-items: flex-start; gap: 12px; }
+  .titles { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
   h1 { margin: 0; font-size: 1.5rem; }
   .head span { color: var(--muted); }
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
@@ -308,12 +317,14 @@
   .theme { display: flex; flex-direction: column; gap: 6px; }
   .gear { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  /* min-height, not height: in a narrow column "Schermo nero" wraps, and the icon and key must still fit. */
+  /* min-height, not height: in a very narrow column a label can still wrap, and the icon and key must fit. */
   .btns button { min-height: 88px; padding: 8px 6px; line-height: 1.15; font-size: 1.1rem; font-weight: 700; border-width: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .btns button :global(.icon) { width: 1.5em; height: 1.5em; margin-bottom: 2px; }
   .btns small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .remote { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
   .qr { width: 96px; flex: none; background: #fff; padding: 6px; border-radius: 6px; }
+  /* The scalable SVG has no intrinsic size: make it fill the white box. */
+  .qr :global(svg) { display: block; width: 100%; height: auto; }
   .remote p { margin: 4px 0; font-size: 0.8rem; color: var(--muted); }
   code { font-size: 0.75rem; overflow-wrap: anywhere; }
 </style>

@@ -93,3 +93,5 @@ Newest first. One line of decision, one line of why.
 - 2026-11-26: Icons are hand-drawn inline SVGs in one `Icon.svelte`, always paired with the text label, instead of an icon library: no dependency, works offline, and the crew relies on words.
 - 2026-11-26: Text outline is a second, stroked copy of the text behind the letters, not `paint-order`: WebKitGTK drops text-shadow with paint-order, which hid the shadow on Linux.
 - 2026-11-26: Slide transitions are a theme setting (fade / fade-from-below / none + duration, default 0.4 s fade), played only on the projector. Each layer (background, text, reference, blank) is keyed separately so unchanged parts never flicker. No keyboard shortcut: it is a setup choice, not a live action.
+- 2026-11-27: Decluttered labels without going icon-only: one "+ Nuovo" menu (Canto / Raccolta), Copia/Togli only on the hovered/focused slide, shortcut strip cut to ↑ ↓ + "?", blank button renamed "Schermo vuoto" everywhere. Shortcut keys stay visible on buttons (Ctrl , too), never only in tooltips.
+- 2026-11-27: On-air header shows the song number before the title ("12. Titolo"), songbook underneath, matching the song list.
