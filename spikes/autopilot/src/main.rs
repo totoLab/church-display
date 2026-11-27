@@ -16,19 +16,23 @@ struct Args {
     free: bool,
     truth: Option<String>,
     quiet: bool,
+    predict: bool,
+    hints: Option<String>,
 }
 
 fn usage() -> ! {
     eprintln!(
-        "usage: autopilot-spike --model DIR --song FILE (--wav FILE | --mic) [--free] [--truth FILE] [--quiet]\n\
+        "usage: autopilot-spike --model DIR --song FILE (--wav FILE | --mic) [--free] [--predict] [--hints FILE] [--truth FILE] [--quiet]\n\
          --free   no word list (open vocabulary), to compare\n\
+         --hints FILE  background check results (whisper-hints.py): 'seconds<TAB>words' lines\n\
+         --predict  also move on when a slide's predicted end has passed (see follow::Pace)\n\
          --truth  expected slide start times, one 'seconds slide' per line, to score the run"
     );
     std::process::exit(2)
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false };
+    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         match k.as_str() {
@@ -39,6 +43,8 @@ fn parse_args() -> Args {
             "--mic" => a.mic = true,
             "--free" => a.free = true,
             "--quiet" => a.quiet = true,
+            "--predict" => a.predict = true,
+            "--hints" => a.hints = Some(it.next().unwrap_or_else(|| usage())),
             _ => usage(),
         }
     }
@@ -76,14 +82,20 @@ fn word_list(model: &mut Model, slides: &[String]) -> (Vec<String>, Vec<String>)
     let mut known = BTreeSet::new();
     let mut missing = BTreeSet::new();
     for s in slides {
+        // Repeat markers are not sung; curly apostrophes (VideoPsalm) are elisions like straight ones.
+        let s = follow::strip_repeat(s).replace('’', "'");
         for raw in s.split(|c: char| !(c.is_alphanumeric() || c == '\'')) {
             let w = raw.to_lowercase();
             if w.is_empty() {
                 continue;
             }
-            // Elisions: the vocabulary may have "dell'" + "anima" rather than "dell'anima".
+            // Elisions: the vocabulary may have "dell'" + "anima", or "t" + "innalziamo" (the small
+            // Italian model spells them as the bare letter), rather than "t'innalziamo".
             let parts: Vec<String> = match w.split_once('\'') {
-                Some((a, b)) if model.find_word(&w).is_none() => vec![format!("{a}'"), b.to_string()],
+                Some((a, b)) if model.find_word(&w).is_none() => {
+                    let a = if model.find_word(&format!("{a}'")).is_some() { format!("{a}'") } else { a.to_string() };
+                    vec![a, b.to_string()]
+                }
                 _ => vec![w.clone()],
             };
             for p in parts {
@@ -92,6 +104,10 @@ fn word_list(model: &mut Model, slides: &[String]) -> (Vec<String>, Vec<String>)
                 }
                 if model.find_word(&p).is_some() {
                     known.insert(p);
+                } else if let Some(full) = ["o", "e", "no", "re"].iter().map(|e| format!("{p}{e}")).find(|f| model.find_word(f).is_some()) {
+                    // Lyrics drop endings ("eleviam", "adorazion", "passeran"): listen for the full word,
+                    // the follower matches it back (`follow::same`).
+                    known.insert(full);
                 } else {
                     missing.insert(p);
                 }
@@ -99,6 +115,19 @@ fn word_list(model: &mut Model, slides: &[String]) -> (Vec<String>, Vec<String>)
         }
     }
     (known.into_iter().collect(), missing.into_iter().collect())
+}
+
+fn load_hints(path: &str) -> std::collections::VecDeque<(f32, String)> {
+    let mut h: Vec<(f32, String)> = std::fs::read_to_string(path)
+        .expect("read hints")
+        .lines()
+        .filter_map(|l| {
+            let (t, w) = l.split_once('\t')?;
+            Some((t.parse().ok()?, w.to_string()))
+        })
+        .collect();
+    h.sort_by(|a, b| a.0.total_cmp(&b.0));
+    h.into()
 }
 
 fn load_truth(path: &str) -> Vec<(f32, usize)> {
@@ -114,13 +143,68 @@ fn load_truth(path: &str) -> Vec<(f32, usize)> {
 
 struct Run {
     follower: Follower,
+    pace: follow::Pace,
     events: Vec<(f32, usize)>,
     last_partial: String,
     quiet: bool,
+    predict: bool,
+    /// Background check results not yet available, in time order: (available at, words).
+    hints: std::collections::VecDeque<(f32, String)>,
+    /// Last change of slide: (time, slide left), so an old hint window can't send it back.
+    last_change: (f32, Option<usize>),
+    /// An end-of-slide change held back until the last line should be over: (show at, change).
+    pending: Option<(f32, follow::Advance)>,
 }
+
+/// `EndOfSlide` knows the last line has started (2 content words left) but not when it ends: the
+/// change is shown when those words should have been sung at the slide's pace, minus LEAD (0: the
+/// user found 1 s early still too early), never more than MAX_HOLD after it fired.
+/// Words of the new slide show it at once.
+const LEAD: f32 = 0.0;
+/// Seconds after a change during which a hint may not return to the slide just left.
+const HINT_GUARD: f32 = 10.0;
+const MAX_HOLD: f32 = 5.0;
+
+/// Seconds past the predicted end before `--predict` moves on, and the share of the slide that must
+/// have been heard (with its own pace) for the prediction to be trusted.
+const PREDICT_GRACE: f32 = 1.5;
+const PREDICT_MIN_SHARE: f32 = 0.4;
 
 impl Run {
     fn feed(&mut self, rec: &mut Recognizer, chunk: &[i16], t: f32) {
+        self.recognise(rec, chunk, t);
+        while self.hints.front().is_some_and(|h| h.0 <= t) {
+            let (_, text) = self.hints.pop_front().unwrap();
+            let (at, left) = self.last_change;
+            let forbid = left.filter(|_| t - at < HINT_GUARD);
+            let partial = follow::content_words(&self.last_partial).len();
+            if !self.quiet {
+                println!("{t:7.2}s  hint     {text}");
+            }
+            let a = self.follower.hint(&text, forbid, partial);
+            if a.is_some() {
+                self.pending = None;
+            }
+            self.note(a, t);
+        }
+        if let Some((at, a)) = self.pending {
+            if t >= at || (self.follower.current == a.to && self.follower.progress().0 > 0) {
+                self.pending = None;
+                self.show(a, t);
+            }
+        }
+        if self.predict && self.pending.is_none() {
+            let due = self.pace.predict().filter(|e| {
+                e.own_pace && e.sung as f32 >= PREDICT_MIN_SHARE * e.total as f32 && t > e.at + PREDICT_GRACE
+            });
+            if due.is_some() {
+                let a = self.follower.predicted_end(follow::content_words(&self.last_partial).len());
+                self.note(a, t);
+            }
+        }
+    }
+
+    fn recognise(&mut self, rec: &mut Recognizer, chunk: &[i16], t: f32) {
         match rec.accept_waveform(chunk) {
             Ok(DecodingState::Finalized) => {
                 let text = rec.result().single().map(|r| r.text.to_string()).unwrap_or_default();
@@ -131,7 +215,21 @@ impl Run {
                 self.note(a, t);
                 if !self.quiet && !text.is_empty() {
                     let (pos, len) = self.follower.progress();
-                    println!("           at {pos}/{len} of slide {}", self.follower.current + 1);
+                    let guess = match self.pace.predict() {
+                        Some(e) => format!(
+                            " · {:.0}% sung · ends ≈ {:.1}s (in {:.0}s, {:.1} s/word{})",
+                            100.0 * e.sung as f32 / e.total.max(1) as f32,
+                            e.at,
+                            (e.at - t).max(0.0),
+                            e.secs_per_word,
+                            if e.own_pace { "" } else { ", song pace" }
+                        ),
+                        None => String::new(),
+                    };
+                    let rank: Vec<String> = self.follower.ranking().iter().filter(|r| r.1 > 0.0).take(3)
+                        .map(|(j, sc)| format!("{} {sc:.1}", j + 1)).collect();
+                    let rank = if rank.is_empty() { String::new() } else { format!(" · rank {}", rank.join(" > ")) };
+                    println!("           at {pos}/{len} of slide {}{guess}{rank}", self.follower.current + 1);
                 }
                 self.last_partial.clear();
             }
@@ -151,14 +249,32 @@ impl Run {
     }
 
     fn note(&mut self, a: Option<follow::Advance>, t: f32) {
-        if let Some(a) = a {
-            if a.rule == follow::Rule::Repeat {
-                println!("{t:7.2}s  ... slide {} again (repeat)", a.to + 1);
-            } else {
-                println!("{t:7.2}s  >>> slide {} ({:?})", a.to + 1, a.rule);
-                self.events.push((t, a.to));
+        // Prediction made before this result, to compare with what the follower did.
+        let before = self.pace.predict();
+        self.pace.update(t, self.follower.current, self.follower.sung());
+        let Some(a) = a else { return };
+        if a.rule == follow::Rule::Repeat {
+            println!("{t:7.2}s  ... slide {} again (repeat)", a.to + 1);
+            return;
+        }
+        // A newer decision replaces a change still held back.
+        self.pending = None;
+        if let Some(e) = before {
+            println!("           (slide was predicted to end at {:.1}s: {:+.1}s from this decision)", e.at, e.at - t);
+            let hold = (e.secs_per_word * Params::default().end_remaining as f32 - LEAD).clamp(0.0, MAX_HOLD);
+            if a.rule == follow::Rule::EndOfSlide && hold > 0.05 {
+                println!("{t:7.2}s  last line: slide {} in {hold:.1}s", a.to + 1);
+                self.pending = Some((t + hold, a));
+                return;
             }
         }
+        self.show(a, t);
+    }
+
+    fn show(&mut self, a: follow::Advance, t: f32) {
+        self.last_change = (t, self.events.last().map(|e| e.1).or(Some(0)).filter(|&s| s != a.to));
+        println!("{t:7.2}s  >>> slide {} ({:?})", a.to + 1, a.rule);
+        self.events.push((t, a.to));
     }
 }
 
@@ -186,7 +302,7 @@ fn main() {
         rec.expect("create recognizer (does the model support a word list?)")
     };
 
-    let mut run = Run { follower: Follower::new(&slides, Params::default()), events: Vec::new(), last_partial: String::new(), quiet: args.quiet };
+    let mut run = Run { follower: Follower::new(&slides, Params::default()), pace: Default::default(), events: Vec::new(), last_partial: String::new(), quiet: args.quiet, predict: args.predict, pending: None, hints: args.hints.as_deref().map(load_hints).unwrap_or_default(), last_change: (0.0, None) };
     println!("{:7.2}s  >>> slide 1 (start)", 0.0);
 
     if let Some(wav) = &args.wav {

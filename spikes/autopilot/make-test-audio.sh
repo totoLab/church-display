@@ -5,6 +5,7 @@
 # Usage: ./make-test-audio.sh SONG.txt OUT_DIR [gap_seconds]
 # Needs: espeak-ng, ffmpeg. Spoken, not sung: it tests the plumbing, not real singing.
 set -euo pipefail
+export LC_ALL=C   # an Italian LC_NUMERIC makes printf write "9,53", which bc can't read back
 song=$1; out=$2; gap=${3:-0.4}
 mkdir -p "$out"; rm -f "$out"/slide-*.wav "$out"/list.txt
 ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=16000:cl=mono -t "$gap" -sample_fmt s16 "$out/gap.wav"
