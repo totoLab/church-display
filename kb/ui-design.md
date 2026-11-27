@@ -24,7 +24,7 @@ Font: Inter ships with the app (`@fontsource-variable/inter`, weight axis only, 
 
 Inline stroke SVGs (no icon font, nothing downloaded), `aria-hidden`, always next to a text label: the crew reads words,
 the icon helps them find the button again. Icon-only only for the editor's ↑/↓ (they have `aria-label`).
-`theme.css` lays out any `button:has(> .icon)` as an inline-flex row; components can stack it (Schermo nero / Logo, phone tabs).
+`theme.css` lays out any `button:has(> .icon)` as an inline-flex row; components can stack it (Schermo vuoto / Logo, phone tabs).
 Not given icons: list rows, number grids, Bible step/testament toggles, Yes/No confirmations, "usa N" links.
 To add one: a path in the `P` table (24×24 viewBox, stroke 2).
 
@@ -46,7 +46,7 @@ Three resizable columns (drag the dividers or ←/→ on a focused divider; widt
 2. **Middle: the item on air** (`SlideList.svelte`): title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
    Keyboard hints under it (see "Keyboard shortcuts" below) and a **Tutti i tasti ?** button for the help sheet.
-3. **Right: live.** On-air preview, next preview, **Schermo nero** and **Logo** buttons, QR code + URL for the phone.
+3. **Right: live.** On-air preview, next preview, **Schermo vuoto** and **Logo** buttons, QR code + URL for the phone.
 
 ## Keyboard shortcuts
 
@@ -94,7 +94,7 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
 
 Bottom tabs: **In onda | Canti | Bibbia**.
 - In onda: whole song (or chapter) as a scrollable list following the slide on air; tap a card to put it on air;
-  Indietro / Avanti and Schermo nero / Logo pinned at the bottom.
+  Indietro / Avanti and Schermo vuoto / Logo pinned at the bottom.
 - Canti: same songbook toggles as the PC, bigger rows. Choosing a song jumps back to In onda.
 - Bibbia: reference box + red **Mostra** button, then Libro → Capitolo → Versetto one step at a time.
 

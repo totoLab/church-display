@@ -36,7 +36,7 @@
           </button>
         </div>
         <div class="pair small">
-          <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo nero</button>
+          <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto</button>
           <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo</button>
         </div>
       </div>

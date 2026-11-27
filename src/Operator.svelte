@@ -132,7 +132,7 @@
       ['Inizio  Fine', 'prima / ultima diapositiva'],
       ['1 … 9', 'strofa 1 … 9 del canto'],
       ['R', 'ritornello (il prossimo)'],
-      ['B  oppure  .', 'schermo nero (di nuovo: lo toglie)'],
+      ['B  oppure  .', 'schermo vuoto (di nuovo: lo toglie)'],
       ['L', 'logo (di nuovo: lo toglie)'],
     ]],
     ['Cercare', [
