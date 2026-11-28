@@ -154,7 +154,6 @@
   ];
 
   let slide = $derived(live.slides[live.index]);
-  let after = $derived(live.slides[live.index + 1]);
 </script>
 
 <svelte:window onkeydown={onkey} onpointerdown={(e) => newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
@@ -228,8 +227,6 @@
       <div class="preview" class:on={!live.blank}>
         <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} />
       </div>
-      <div class="cap">Successiva</div>
-      <div class="preview next"><Screen theme={live.theme} text={after?.text ?? ''} reference={after?.reference ?? ''} /></div>
       <label class="theme">
         <span class="cap">Tema</span>
         <select value={live.theme?.id ?? ''} onchange={(e) => send({ cmd: 'set_theme', id: e.currentTarget.value })}>
@@ -323,7 +320,6 @@
   .cap.air { color: var(--live-ink); }
   .preview { aspect-ratio: 16 / 9; flex: none; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
   .preview.on { outline: 3px solid var(--live); }
-  .preview.next { width: 60%; }
   .theme { display: flex; flex-direction: column; gap: 6px; }
   .gear { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

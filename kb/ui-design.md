@@ -46,7 +46,7 @@ Three resizable columns (drag the dividers or ←/→ on a focused divider; widt
 2. **Middle: the item on air** (`SlideList.svelte`): title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
    Keyboard hints under it (see "Keyboard shortcuts" below) and a **Tutti i tasti ?** button for the help sheet.
-3. **Right: live.** On-air preview, next preview, **Schermo vuoto** and **Logo** buttons, QR code + URL for the phone.
+3. **Right: live.** On-air preview (no next-slide preview: removed 2026-11-28 on request), **Schermo vuoto** and **Logo** buttons, QR code + URL for the phone.
 
 ## Keyboard shortcuts
 
@@ -115,5 +115,5 @@ alignment, size. The text box keeps the strip clear. Logo shows the theme's logo
 - Columns resizable.
 - Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs: Temi, Tema per contenuto, Schermo). Schermo also picks what the projector shows at startup (Schermo vuoto by default, Logo, or Sfondo del tema).
   See [themes-settings.md](themes-settings.md).
-- Right column: the on-air and next previews are drawn with the real theme (`Screen.svelte`); a **Tema** picker under them
+- Right column: the on-air preview is drawn with the real theme (`Screen.svelte`); a **Tema** picker under it
   switches the theme live.

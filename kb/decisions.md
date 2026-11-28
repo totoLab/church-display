@@ -103,3 +103,4 @@ Newest first. One line of decision, one line of why.
 - 2026-11-28: No automatic import from `samples/` on first run. Why: it logged every song as a fresh edit, so a new PC's first sync would overwrite other PCs' corrections. New PCs get their library through sync; a future import screen only adds missing songs.
 - 2026-11-28: The sync log is saved in each PC's library (last 30 rounds), not kept in memory. Why: after a restart you still need to see what a sync applied.
 - 2026-11-28: Projector starts on Schermo vuoto by default; Settings → Schermo can switch it to Logo or theme background. Per PC (like the monitor), not synced. Why: nothing should flash on the wall when the PC boots mid-service.
+- 2026-11-28: Operator drops the next-slide (Successiva) preview; the slide list in the middle already shows what comes next.
