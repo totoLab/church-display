@@ -79,6 +79,11 @@ Always check the song count after a parser change (expected 1,306).
   stylesheet, so a `:global` rule in one view applies to every view. Found in a headless screenshot.
   Fix: the projector view sets those body styles in an `$effect` while mounted and clears them on unmount.
   Rule: no `:global(body)` rules in view components.
+- **Styles leaking between components in dev (black screen, huge icons, rows with text stuck to the top)**: after a
+  `git checkout` with `tauri dev` running, Vite served the raw `.svelte` source as some components' CSS
+  (`curl -s 'http://localhost:1420/src/Remote.svelte?svelte&type=style&lang.css'` showed `__vite__css = "<script>…`).
+  The browser parses the `<style>` rules out of it unscoped, so e.g. Remote's `svg { width: 30px }` hit every icon.
+  Production builds are not affected. Fix: restart `npm run tauri dev` (an edit to the file does not clear it).
 - **Unreadable text under a dark GTK theme**: native buttons take their text colour from the OS theme, so a hard-coded
   light background plus no explicit text colour gave light-on-light text. Fix: `src/theme.css` sets explicit colours
   on every control, with light and dark palettes.
