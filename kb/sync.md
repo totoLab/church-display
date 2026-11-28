@@ -37,6 +37,9 @@ Images and Bible files travel as `assets/<sha256>`.
   `Settings::rebased` applies only what changed since `base` on top of the current settings, under one db lock. So a
   theme merged while the screen is open survives its next save (unless the screen edited that same theme: then the
   screen's edit is newer and wins, per theme). The open screen reloads when sync brings changes and nothing is unsaved.
+- Theme history: `GET /api/themes/{id}/history`, `GET /api/themes/deleted`, `POST /api/themes/{id}/restore {hlc}`.
+  Settings → theme → Cronologia, and "Temi eliminati" under the theme list. Every autosave is a version (sliders make
+  many).
 
 
 ## Testing

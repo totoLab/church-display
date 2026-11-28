@@ -57,6 +57,26 @@
     });
   });
 
+  // ---- history: every saved version of a theme, and deleted themes, can be brought back (as a new version) ----
+  let versions = $state(null); // versions of the current theme while "Cronologia" is open
+  let deleted = $state(null); // deleted themes while that list is open
+  const when = (hlc) => new Date(Number(hlc.slice(0, 13))).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'medium' });
+  async function showVersions() {
+    versions = versions ? null : (await api(`/api/themes/${encodeURIComponent(cur)}/history`)).filter((v) => v.theme);
+  }
+  async function showDeleted() {
+    deleted = deleted ? null : await api('/api/themes/deleted');
+  }
+  async function restore(id, hlc) {
+    clearTimeout(timer); // the restored version replaces whatever was still waiting to be saved
+    const r = await post(`/api/themes/${encodeURIComponent(id)}/restore`, { hlc });
+    if (r.error) return (status = r.error);
+    adopt(r);
+    cur = id;
+    versions = deleted = null;
+    status = 'Versione ripristinata';
+  }
+
   let theme = $derived(s?.themes.find((t) => t.id === cur));
   // Themes saved before the text effects existed lack those fields until the core fills them in; read with a fallback.
   const FALLBACK = { weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000', shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4, align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50 };
@@ -136,12 +156,24 @@
     <div class="themes">
       <aside>
         {#each s.themes as t (t.id)}
-          <button class="item" class:cur={t.id === cur} onclick={() => ((cur = t.id), (confirmDelete = false))}>
+          <button class="item" class:cur={t.id === cur} onclick={() => ((cur = t.id), (confirmDelete = false), (versions = null))}>
             <span class="mini"><Screen theme={t} /></span>
             <span class="meta"><b>{t.name}</b><small>{usage(t.id)}</small></span>
           </button>
         {/each}
         <button onclick={() => addTheme()}><Icon name="plus" />Nuovo tema</button>
+        <button class="plain" aria-expanded={!!deleted} onclick={showDeleted}><Icon name="trash" />Temi eliminati</button>
+        {#if deleted}
+          {#each deleted as d (d.theme.id)}
+            <div class="item gone">
+              <span class="mini"><Screen theme={d.theme} text="Testo" /></span>
+              <span class="meta"><b>{d.theme.name}</b><small>{when(d.hlc)}</small></span>
+              <button onclick={() => restore(d.theme.id, d.hlc)}><Icon name="undo" />Ripristina</button>
+            </div>
+          {:else}
+            <p class="hint">Nessun tema eliminato.</p>
+          {/each}
+        {/if}
       </aside>
 
       {#if theme}
@@ -285,7 +317,22 @@
                   <button onclick={() => (confirmDelete = true)}><Icon name="trash" />Elimina</button>
                 {/if}
               {/if}
+              <button aria-expanded={!!versions} onclick={showVersions}><Icon name="history" />Cronologia</button>
             </div>
+            {#if versions}
+              <div class="versions wide">
+                <p class="hint">Ogni modifica salvata, la più recente in alto. Ripristinare crea una nuova versione: la cronologia non si perde.</p>
+                {#each versions as ver, i (ver.hlc)}
+                  <div class="item">
+                    <span class="mini"><Screen theme={ver.theme} text="Testo" /></span>
+                    <span class="meta"><b>{when(ver.hlc)}</b><small>{ver.mine ? 'questo PC' : 'altro PC'}{i === 0 ? ' · attuale' : ''}</small></span>
+                    {#if i > 0}<button onclick={() => restore(cur, ver.hlc)}><Icon name="undo" />Ripristina</button>{/if}
+                  </div>
+                {:else}
+                  <p class="hint">Questo tema non è ancora stato modificato.</p>
+                {/each}
+              </div>
+            {/if}
           </div>
         </div>
       {/if}
@@ -380,6 +427,12 @@
   .mini { width: 72px; aspect-ratio: 16 / 9; flex: none; border-radius: 6px; overflow: hidden; outline: 1px solid var(--border); }
   .meta { display: flex; flex-direction: column; min-width: 0; }
   .meta small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .meta { flex: 1; }
+  .item.gone, .versions .item { border: 1px solid var(--border); border-radius: 10px; }
+  .versions { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+  .plain { border-color: transparent; background: transparent; color: var(--muted); }
+  .item.gone { flex-wrap: wrap; }
+  .item.gone button { flex: 1 0 100%; }
 
   .editor { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
   /* Not a grid: Screen uses size containment, and a grid row sized from its content collapses to 0 under it. */

@@ -532,6 +532,32 @@ async fn save_settings(State(core): State<Shared>, Json(b): Json<SaveSettings>) 
     }
 }
 
+/// Every version of a theme, newest first (`theme: null` = deleted). `mine` = changed on this PC.
+async fn theme_history(State(core): State<Shared>, Path(id): Path<String>) -> Response {
+    let db = core.db.lock().unwrap();
+    match db.theme_history(&id) {
+        Ok(h) => Json(h.into_iter().map(|(hlc, m, t)| serde_json::json!({ "hlc": hlc, "mine": m == db.machine(), "theme": t })).collect::<Vec<_>>()).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn deleted_themes(State(core): State<Shared>) -> Response {
+    match core.db.lock().unwrap().deleted_themes() {
+        Ok(list) => Json(list.into_iter().map(|(hlc, t)| serde_json::json!({ "hlc": hlc, "theme": t })).collect::<Vec<_>>()).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+/// Bring back an old version of a theme (or a deleted theme) as a new change. Answers with the new settings.
+async fn restore_theme(State(core): State<Shared>, Path(id): Path<String>, Json(b): Json<RestoreBody>) -> Response {
+    let r = core.db.lock().unwrap().restore_theme(&id, &b.hlc);
+    match r {
+        Ok(Some(s)) => Json(core.settings_changed(s)).into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "versione non trovata"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 impl Core {
     /// Settings were saved on this PC: use them, put what is on air in its new theme, push soon, move the projector.
     fn settings_changed(&self, s: Settings) -> Settings {
@@ -797,6 +823,9 @@ fn main() {
                 .route("/api/songs/{id}", get(song_detail))
                 .route("/api/songs/{id}/delete", post(delete_song))
                 .route("/api/songs/{id}/restore", post(restore_song))
+                .route("/api/themes/deleted", get(deleted_themes))
+                .route("/api/themes/{id}/history", get(theme_history))
+                .route("/api/themes/{id}/restore", post(restore_theme))
                 .route("/api/songbooks", get(songbooks))
                 .route("/api/bible", get(bible_books))
                 .route("/api/bible/lookup", get(bible_lookup))

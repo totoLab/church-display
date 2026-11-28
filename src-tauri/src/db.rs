@@ -6,7 +6,7 @@
 //! Themes, the theme defaults and the active Bible are logged the same way (`kind`), so sync (`sync.rs`)
 //! exchanges every `changes` row between machines; merging them is idempotent.
 use crate::import::{Bible, Song, Verse};
-use crate::settings::Settings;
+use crate::settings::{Settings, Theme};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -517,6 +517,46 @@ impl Db {
         self.write_settings(s)
     }
 
+    /// Every version of a theme, newest first: (hlc, machine, theme; `None` = deleted).
+    pub fn theme_history(&self, id: &str) -> Result<Vec<(String, String, Option<Theme>)>> {
+        let mut st = self.conn.prepare("SELECT hlc, machine, song FROM changes WHERE kind = 'theme' AND song_id = ?1 ORDER BY hlc DESC")?;
+        let rows = st.query_map([id], |r| {
+            let json: Option<String> = r.get(2)?;
+            Ok((r.get(0)?, r.get(1)?, json.map(|j| serde_json::from_str(&j)).transpose().map_err(json_err)?))
+        })?;
+        rows.collect()
+    }
+
+    /// Deleted themes (latest change is a deletion), each as its last version (hlc, theme), most recently deleted first.
+    pub fn deleted_themes(&self) -> Result<Vec<(String, Theme)>> {
+        let mut st = self.conn.prepare(
+            "SELECT p.hlc, p.song FROM changes c
+             JOIN changes p ON p.hlc = (SELECT max(hlc) FROM changes WHERE kind = 'theme' AND song_id = c.song_id AND song IS NOT NULL)
+             WHERE c.kind = 'theme' AND c.song IS NULL AND c.hlc = (SELECT max(hlc) FROM changes WHERE kind = 'theme' AND song_id = c.song_id)
+             ORDER BY c.hlc DESC",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, serde_json::from_str(&r.get::<_, String>(1)?).map_err(json_err)?)))?;
+        rows.collect()
+    }
+
+    /// Bring back a theme as it was at `hlc` (also undoes a deletion), as a new change. `Ok(None)`: no such version.
+    pub fn restore_theme(&mut self, id: &str, hlc: &str) -> Result<Option<Settings>> {
+        let old: Option<Option<String>> = self
+            .conn
+            .query_row("SELECT song FROM changes WHERE kind = 'theme' AND song_id = ?1 AND hlc = ?2", [id, hlc], |r| r.get(0))
+            .optional()?;
+        let Some(Some(json)) = old else { return Ok(None) };
+        let t: Theme = serde_json::from_str(&json).map_err(json_err)?;
+        let mut s = self.settings()?;
+        match s.themes.iter_mut().find(|x| x.id == id) {
+            Some(x) => *x = t,
+            None => s.themes.push(t),
+        }
+        let s = s.validated().map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+        self.save_settings(&s)?;
+        Ok(Some(s))
+    }
+
     fn write_settings(&self, s: &Settings) -> Result<()> {
         let json = serde_json::to_string(s).map_err(json_err)?;
         self.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('settings', ?1)", [json])?;
@@ -654,7 +694,6 @@ mod tests {
 
     #[test]
     fn themes_and_defaults_sync_but_not_the_monitor() {
-        use crate::settings::Theme;
         let mut here = Db::memory().unwrap();
         let mut there = Db::memory().unwrap();
         assert!(here.local_changes("").unwrap().is_empty()); // untouched defaults are never logged
@@ -685,6 +724,29 @@ mod tests {
         let gone = Entry { hlc: "9999999999999.00000.zz".into(), machine: "zz".into(), kind: "theme".into(), id: "default".into(), data: None };
         assert!(!there.merge(&[("z".into(), vec![gone])]).unwrap().settings);
         assert_eq!(there.settings().unwrap().themes.len(), 1);
+    }
+
+    #[test]
+    fn theme_history_and_restore() {
+        let mut db = Db::memory().unwrap();
+        let mut s = db.settings().unwrap();
+        s.themes.push(Theme { id: "t2".into(), name: "Due".into(), size: 120, ..Theme::default() });
+        db.save_settings(&s).unwrap();
+        s.themes[1].size = 160;
+        db.save_settings(&s).unwrap();
+        s.themes.retain(|t| t.id != "t2");
+        db.save_settings(&s).unwrap();
+
+        let h = db.theme_history("t2").unwrap();
+        assert_eq!(h.iter().map(|(_, _, t)| t.as_ref().map(|t| t.size)).collect::<Vec<_>>(), [None, Some(160), Some(120)]);
+        assert_eq!(db.deleted_themes().unwrap().iter().map(|(h, t)| (h.as_str(), t.size)).collect::<Vec<_>>(), [(h[1].0.as_str(), 160)]);
+
+        // Restoring the first version brings the theme back as a new change; it is no longer listed as deleted.
+        let got = db.restore_theme("t2", &h[2].0).unwrap().unwrap();
+        assert_eq!(got.themes.iter().find(|t| t.id == "t2").unwrap().size, 120);
+        assert_eq!(db.theme_history("t2").unwrap().len(), 4);
+        assert!(db.deleted_themes().unwrap().is_empty());
+        assert!(db.restore_theme("t2", "nope").unwrap().is_none());
     }
 
     #[test]
