@@ -240,13 +240,12 @@
         <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto<small>B</small></button>
         <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo<small>L</small></button>
       </div>
-      <span class="grow"></span>
       <div class="remote">
         <div class="qr" role="img" aria-label="Codice QR del telecomando">{@html qr}</div>
         <div>
           <b>Telecomando</b>
           <p>Inquadra con il telefono, stessa rete Wi‑Fi</p>
-          <code>{remoteUrl}</code>
+          <code>{#each remoteUrl.split(/(?<=\/)/) as part, i (i)}{part}<wbr />{/each}</code>
         </div>
       </div>
     </section>
@@ -325,8 +324,8 @@
   dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
   .join { color: var(--muted); font-size: 0.8rem; }
   dd { margin: 0; }
-  .empty { margin: auto; color: var(--muted); font-size: 1.1rem; }
-  .cap { font-size: 0.8rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
+  .empty { margin: auto; padding: 0 16px; color: var(--muted); font-size: 1.1rem; text-align: center; }
+  .cap { font-size: 0.75rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
   .cap.air { color: var(--live-ink); }
   .preview { aspect-ratio: 16 / 9; flex: none; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
   .preview.on { outline: 3px solid var(--live); }
@@ -342,5 +341,5 @@
   /* The scalable SVG has no intrinsic size: make it fill the white box. */
   .qr :global(svg) { display: block; width: 100%; height: auto; }
   .remote p { margin: 4px 0; font-size: 0.8rem; color: var(--muted); }
-  code { font-size: 0.75rem; overflow-wrap: anywhere; }
+  code { font: inherit; font-size: 0.8rem; font-weight: 600; overflow-wrap: break-word; }
 </style>
