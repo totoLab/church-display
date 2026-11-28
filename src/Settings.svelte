@@ -157,18 +157,31 @@
     else delete s.book_themes[name];
     save();
   }
+
+  // Ctrl 1…4 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
+  const TABS = ['themes', 'defaults', 'output', 'sync'];
+  function onkey(e) {
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape' || (ctrl && e.key === ',')) return e.preventDefault(), onclose();
+    if (!ctrl) return;
+    const n = TABS[+e.key - 1];
+    if (n) return e.preventDefault(), (tab = n);
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) e.preventDefault(), (tab = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]);
+  }
 </script>
 
-<svelte:window onkeydown={(e) => (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key === ',')) && (e.preventDefault(), onclose())} />
+<svelte:window onkeydown={onkey} />
 
 <div class="overlay" role="dialog" aria-modal="true" aria-label="Impostazioni">
   <header>
     <b>Impostazioni</b>
     <div class="tabs">
-      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="palette" />Temi</button>
-      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />Tema per contenuto</button>
-      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />Schermo</button>
-      <button class:primary={tab === 'sync'} onclick={() => (tab = 'sync')}><Icon name="refresh" />Sincronizzazione</button>
+      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="palette" />Temi<small>Ctrl 1</small></button>
+      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />Tema per contenuto<small>Ctrl 2</small></button>
+      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />Schermo<small>Ctrl 3</small></button>
+      <button class:primary={tab === 'sync'} onclick={() => (tab = 'sync')}><Icon name="refresh" />Sincronizzazione<small>Ctrl 4</small></button>
     </div>
     <span class="grow"></span>
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
@@ -464,6 +477,7 @@
   header b { font-size: 1.1rem; }
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 40px; padding: 0 18px; border: 0; background: transparent; font-weight: 600; }
+  .tabs button small { margin-left: 6px; opacity: .6; font-weight: 400; }
   .tabs button.primary { background: var(--accent); color: #fff; }
   .grow { flex: 1; }
   .status { color: var(--muted); font-size: 0.9rem; }

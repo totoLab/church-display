@@ -56,6 +56,7 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo. Ignored with
   Ctrl/Alt/Cmd held (Ctrl L must not show the logo) and while typing in a field, except PgUp/PgDn in a search box.
 - **Settings:** Ctrl , opens them (not while the help sheet is open); Esc or Ctrl , again closes.
+  Inside, Ctrl 1…4 picks a tab and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
 - **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
   Ctrl ← / Ctrl → (also Ctrl 1 / 2) switch Canti / Bibbia and focus that search; not in the editor's fields (word jump).
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);

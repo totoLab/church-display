@@ -150,7 +150,7 @@
       ['Ctrl S', "nell'editor: salva"],
       ['Esc', "nell'editor: chiudi (o «Resta» se chiede conferma)"],
     ]],
-    ['Altro', [['Ctrl ,', 'impostazioni (Esc o di nuovo Ctrl , per chiudere)'], ['?  oppure  F1', 'questo elenco']]],
+    ['Altro', [['Ctrl ,', 'impostazioni (Esc o di nuovo Ctrl , per chiudere)'], ['Ctrl ←  /  Ctrl →', 'nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 4)'], ['?  oppure  F1', 'questo elenco']]],
   ];
 
   let slide = $derived(live.slides[live.index]);
