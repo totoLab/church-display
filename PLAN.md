@@ -36,7 +36,7 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
 
 ## Data model
 - **Song:** id, title, author, copyright, sections `[{label: "V1"|"C"|…, lines}]`, order, tags.
-- **Bible:** translation → books → chapters → verses. Imported as files, read-only, not edited.
+- **Bible:** several translations stored, one active at a time (switchable). Translation → books → chapters → verses. Imported as files or downloaded (getBible, public domain), read-only, not edited.
 - **Themes (global):** font, size, colours, text effects (weight, italic, caps, outline, shadow, alignment, vertical position,
   line/letter spacing, band behind the text), background (solid colour or image), image effects, logo image.
   Themes are global: a theme styles whole content, never a single slide or a single song.
@@ -117,7 +117,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 
 **M1. MVP (first Sunday)** — in progress: UI built to the design canvas; done = ✔, still to do = rest. Songbooks list in song-number order; operator columns are resizable.
 - Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter), song editor ✔ (in the middle column next to the song list; new/edit/delete, move or copy to another songbook, new songbooks, next free number suggested; explicit Save; saving never changes the screen, "Aggiorna lo schermo" (only for the song on air) puts the new version on screen on the same slide; "Incolla tutto il testo" splits pasted lyrics into slides; slides too long for the screen are flagged, with "Dividi in due"), history UI ✔ (every version, restore, "Canti eliminati" to undo a delete).
-- VideoPsalm song + Bible import: parsers ✔ (1,306 songs + Bible from `samples/`). The automatic first-run import from `samples/` was removed (2026-11-28): it logged every song as a fresh edit, so after sync it would replace other PCs' corrections. A new PC gets its library through sync. Still to do: an import screen (pick files, add a songbook or swap the Bible) that only adds songs the library lacks.
+- VideoPsalm song + Bible import: parsers ✔ (1,306 songs + Bible from `samples/`). The automatic first-run import from `samples/` was removed (2026-11-28): it logged every song as a fresh edit, so after sync it would replace other PCs' corrections. A new PC gets its library through sync. Import screen ✔ (Settings → Importa, 2026-11-28): VideoPsalm songbooks (preview per file: new / already here / possible duplicates; only new songs are added, songbook renamable), Bibles from a file (plain JSON or getBible) or downloaded from getBible (filter by language, Italian by default). Several Bibles stored, switched in Settings or from the Bible panel; the verse on air follows. Still to do: VideoPsalm Bible format (no sample yet).
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
 - Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).
 - Global themes ✔ (font, size, colours, text effects: weight, italic, caps, outline, shadow controls, alignment, vertical position, spacing, band; solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.

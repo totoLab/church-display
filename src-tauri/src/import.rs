@@ -1,4 +1,4 @@
-//! Importers: VideoPsalm songbooks and the plain JSON verse-list Bible.
+//! Importers: VideoPsalm songbooks, the plain JSON verse-list Bible and getBible (api.getbible.net/v2) translations.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -193,6 +193,59 @@ pub fn json_bible(src: &str) -> Result<Bible, serde_json::Error> {
     serde_json::from_str(src)
 }
 
+#[derive(Deserialize)]
+struct GbBible {
+    translation: String,
+    books: Vec<GbBook>,
+}
+#[derive(Deserialize)]
+struct GbBook {
+    nr: u8,
+    name: String,
+    chapters: Vec<GbChapter>,
+}
+#[derive(Deserialize)]
+struct GbChapter {
+    chapter: u16,
+    verses: Vec<GbVerse>,
+}
+#[derive(Deserialize)]
+struct GbVerse {
+    verse: u16,
+    text: String,
+}
+
+/// A Bible file in any format we read: our plain JSON verse list, or a getBible v2 translation (`{translation, books:
+/// [{nr, name, chapters: [{chapter, verses: [{verse, text}]}]}]}`). Errors are Italian, shown as-is in Settings.
+pub fn any_bible(src: &str) -> Result<Bible, String> {
+    let src = src.trim_start_matches('\u{feff}');
+    let b = match serde_json::from_str::<GbBible>(src) {
+        Ok(g) => Bible {
+            translation: g.translation,
+            verses: g
+                .books
+                .into_iter()
+                .flat_map(|b| {
+                    let (nr, name) = (b.nr, b.name);
+                    b.chapters.into_iter().flat_map(move |c| {
+                        let name = name.clone();
+                        c.verses.into_iter().map(move |v| Verse(nr, name.clone(), c.chapter, v.verse, v.text.trim().to_string()))
+                    })
+                })
+                .collect(),
+        },
+        Err(_) => json_bible(src).map_err(|_| "file non riconosciuto: serve una Bibbia in formato JSON (elenco di versetti o getBible)".to_string())?,
+    };
+    let b = Bible { translation: b.translation.trim().to_string(), verses: b.verses.into_iter().filter(|v| !v.4.is_empty()).collect() };
+    if b.translation.is_empty() {
+        return Err("la Bibbia non ha un nome".into());
+    }
+    if b.verses.is_empty() {
+        return Err("nessun versetto nel file".into());
+    }
+    Ok(b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,6 +281,18 @@ mod tests {
     fn parses_json_bible() {
         let b = json_bible(r#"{"translation":"T","verses":[[43,"Giovanni",3,16,"testo"]]}"#).unwrap();
         assert_eq!((b.verses[0].0, b.verses[0].2, b.verses[0].3), (43, 3, 16));
+    }
+
+    #[test]
+    fn reads_either_bible_format() {
+        let gb = r#"{"translation":" Prova ","lang":"it","books":[{"nr":43,"name":"Giovanni","chapters":[{"chapter":3,"name":"Giovanni 3",
+            "verses":[{"chapter":3,"verse":16,"name":"Giovanni 3:16","text":"testo uno "},{"chapter":3,"verse":17,"text":" "}]}]}]}"#;
+        let b = any_bible(gb).unwrap();
+        assert_eq!(b.translation, "Prova");
+        assert_eq!(b.verses.len(), 1); // the empty verse is dropped
+        assert_eq!((b.verses[0].0, b.verses[0].1.as_str(), b.verses[0].2, b.verses[0].3, b.verses[0].4.as_str()), (43, "Giovanni", 3, 16, "testo uno"));
+        assert_eq!(any_bible("\u{feff}{\"translation\":\"T\",\"verses\":[[1,\"Genesi\",1,1,\"a\"]]}").unwrap().verses.len(), 1);
+        assert!(any_bible("{}").is_err() && any_bible(r#"{"translation":"T","verses":[]}"#).is_err());
     }
 
     /// Runs against the user's real files in `samples/` (gitignored). `cargo test -- --ignored`

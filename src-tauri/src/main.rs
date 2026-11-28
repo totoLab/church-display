@@ -165,7 +165,7 @@ impl Core {
         l.subtitle = b.translation.clone();
         l.slides = verses
             .iter()
-            .map(|v| Slide { label: format!("{}:{}", v.2, v.3), text: v.4.clone(), reference: format!("{name} {}:{}", v.2, v.3) })
+            .map(|v| Slide { label: format!("{}:{}", v.2, v.3), text: v.4.clone(), reference: format!("{name} {}:{} ({})", v.2, v.3, b.translation) })
             .collect();
         l.index = index.unwrap_or(l.slides.len() - 1).min(l.slides.len() - 1);
         l.chapter = Some((book, chapter));
@@ -192,6 +192,21 @@ impl Core {
         self.live.lock().unwrap().library += 1;
         self.broadcast();
         let _ = self.kick.send(false);
+    }
+
+    /// The active Bible changed here (switched, or updated by an import): reload it, and the chapter on air follows it
+    /// to the same verse in the new translation.
+    fn bible_changed(&self) {
+        let b = self.db.lock().unwrap().bible().ok().flatten();
+        let mut l = self.live.lock().unwrap();
+        *self.bible.write().unwrap() = b.map(BibleIndex::new);
+        if let (true, Some((book, chapter))) = (l.kind == "bible", l.chapter) {
+            let i = l.index;
+            self.load_chapter(&mut l, book, chapter, Some(i));
+        }
+        l.library += 1;
+        drop(l);
+        self.broadcast();
     }
 
     /// Bring in what a sync round merged. What is on air keeps its slides (as after a local save); only its theme follows.
@@ -452,6 +467,117 @@ async fn bible_books(State(core): State<Shared>) -> Json<serde_json::Value> {
         Some(b) => Json(serde_json::json!({ "translation": b.translation, "books": b.books })),
         None => Json(serde_json::json!({ "translation": "", "books": [] })),
     }
+}
+
+async fn bibles(State(core): State<Shared>) -> Response {
+    match core.db.lock().unwrap().bibles() {
+        Ok(list) => Json(list.into_iter().map(|(t, n, active)| serde_json::json!({ "translation": t, "verses": n, "active": active })).collect::<Vec<_>>()).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+/// Biggest Bible or songbook file the import screen sends (a whole Bible is ~5 MB of JSON).
+const MAX_IMPORT: usize = 64 * 1024 * 1024;
+
+/// Body: a Bible file as-is (plain JSON verse list or getBible). Added next to the others; a Bible with the same name
+/// is updated.
+async fn add_bible(State(core): State<Shared>, body: String) -> Response {
+    let b = match import::any_bible(&body) {
+        Ok(b) => b,
+        Err(e) => return err(StatusCode::UNPROCESSABLE_ENTITY, e),
+    };
+    let r = sync::bible_asset(&core.assets, &b).map_err(|e| e.to_string()).and_then(|hash| core.db.lock().unwrap().add_bible(&b, &hash).map_err(|e| e.to_string()));
+    if let Err(e) = r {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    core.bible_changed();
+    let _ = core.kick.send(false);
+    Json(serde_json::json!({ "translation": b.translation, "verses": b.verses.len() })).into_response()
+}
+
+#[derive(Deserialize)]
+struct BibleName {
+    translation: String,
+}
+
+async fn use_bible(State(core): State<Shared>, Json(q): Json<BibleName>) -> Response {
+    let r = core.db.lock().unwrap().use_bible(&q.translation, true);
+    match r {
+        Ok(true) => {
+            core.bible_changed();
+            let _ = core.kick.send(false);
+            Json(serde_json::json!({ "ok": true })).into_response()
+        }
+        Ok(false) => err(StatusCode::NOT_FOUND, "Bibbia non trovata"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn delete_bible(State(core): State<Shared>, Json(q): Json<BibleName>) -> Response {
+    let r = core.db.lock().unwrap().delete_bible(&q.translation, true);
+    match r {
+        Ok(true) => {
+            core.bible_changed();
+            let _ = core.kick.send(false);
+            Json(serde_json::json!({ "ok": true })).into_response()
+        }
+        Ok(false) => err(StatusCode::CONFLICT, "la Bibbia in uso non si può eliminare: scegline prima un'altra"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct SongFile {
+    text: String,
+    /// Songbook to put the songs in; "" = the name in the file.
+    #[serde(default)]
+    book: String,
+}
+
+#[derive(Deserialize)]
+struct ImportSongs {
+    files: Vec<SongFile>,
+    /// false = only count what would happen (the preview).
+    apply: bool,
+}
+
+/// VideoPsalm songbooks: per file, how many songs are new, already here, or possible duplicates; with `apply`, adds the
+/// new ones. Songs already here are never touched, so an import can't undo edits or deletes made on any PC.
+async fn import_songs(State(core): State<Shared>, Json(q): Json<ImportSongs>) -> Response {
+    let mut out = vec![];
+    let mut added = 0;
+    for f in q.files {
+        let mut songs = match import::videopsalm_songs(&f.text) {
+            Ok(s) => s,
+            Err(_) => {
+                out.push(serde_json::json!({ "error": "non è un canzoniere VideoPsalm leggibile" }));
+                continue;
+            }
+        };
+        let name = songs.first().map(|s| s.book.clone()).unwrap_or_default();
+        let book = f.book.trim();
+        if !book.is_empty() {
+            songs.iter_mut().for_each(|s| s.book = book.into());
+        }
+        let mut db = core.db.lock().unwrap();
+        let fits = match songs.iter().map(|s| db.song_fit(s)).collect::<db::Result<Vec<_>>>() {
+            Ok(f) => f,
+            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e),
+        };
+        let count = |k| fits.iter().filter(|f| **f == k).count();
+        out.push(serde_json::json!({ "name": name, "total": songs.len(), "new": count("new"), "present": count("present"), "duplicate": count("duplicate") }));
+        if q.apply {
+            let new: Vec<_> = songs.into_iter().zip(&fits).filter(|(_, f)| **f == "new").map(|(s, _)| s).collect();
+            match db.import_songs(&new) {
+                Ok(n) => added += n,
+                Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e),
+            }
+        }
+    }
+    if added > 0 {
+        core.song_changed();
+    }
+    Json(serde_json::json!({ "files": out, "added": added })).into_response()
 }
 
 #[derive(Deserialize)]
@@ -740,48 +866,6 @@ async fn asset(State(core): State<Shared>, uri: Uri) -> Response {
     }
 }
 
-// Imports the VideoPsalm *.json and `bible.json` in $CHURCHDISPLAY_SONGS (default: ../samples) into an empty library.
-// Not called at startup any more (see kb/database.md): kept for the future import screen.
-#[allow(dead_code)]
-fn library_dir() -> String {
-    std::env::var("CHURCHDISPLAY_SONGS").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../samples").into())
-}
-
-#[allow(dead_code)]
-fn first_run_import(db: &mut Db) -> db::Result<()> {
-    let dir = std::path::PathBuf::from(library_dir());
-    if db.song_count()? == 0 {
-        let songs: Vec<_> = std::fs::read_dir(&dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "json") && !p.ends_with("bible.json"))
-            .flat_map(|p| match std::fs::read_to_string(&p).map(|s| import::videopsalm_songs(&s)) {
-                Ok(Ok(s)) => s,
-                e => {
-                    eprintln!("skipping {p:?}: {e:?}");
-                    vec![]
-                }
-            })
-            .collect();
-        eprintln!("imported {} songs from {dir:?}", db.import_songs(&songs)?);
-    }
-    if db.bible()?.is_none() {
-        let path = dir.join("bible.json");
-        if let Ok(src) = std::fs::read_to_string(&path) {
-            match import::json_bible(&src) {
-                Ok(b) => {
-                    db.import_bible(&b)?;
-                    eprintln!("imported Bible {} ({} verses)", b.translation, b.verses.len());
-                }
-                Err(e) => eprintln!("bad bible {path:?}: {e}"),
-            }
-        }
-    }
-    Ok(())
-}
-
 fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
@@ -858,11 +942,18 @@ fn main() {
                 (l.blank, l.logo) = (start == "blank", start == "logo");
             }
             core.live.lock().unwrap().sync = SyncState { state: if folder.is_empty() { "off" } else { "ok" }.into(), folder, ..Default::default() };
-            // Libraries from before sync: log the active Bible once, so other PCs get it.
-            let unlogged = { let db = core.db.lock().unwrap(); if db.bible_logged()? { None } else { db.bible()? } };
-            if let Some(b) = unlogged {
-                if let Err(e) = sync::publish_bible(&core.db, &core.assets, &b) {
-                    eprintln!("could not prepare the Bible for sync: {e}");
+            // Libraries from before sync, or from before several Bibles: log their Bibles once, so other PCs get them.
+            let (unlogged, active) = core.db.lock().unwrap().unlogged_bibles()?;
+            for t in unlogged {
+                let b = core.db.lock().unwrap().bible_named(&t)?;
+                if let Some(Err(e)) = b.map(|b| sync::publish_bible(&core.db, &core.assets, &b)) {
+                    eprintln!("could not prepare the Bible {t} for sync: {e}");
+                }
+            }
+            if active {
+                let mut db = core.db.lock().unwrap();
+                if let Some(b) = db.bible()? {
+                    db.use_bible(&b.translation, true)?;
                 }
             }
             let c = core.clone();
@@ -878,6 +969,10 @@ fn main() {
                 .route("/api/songbooks", get(songbooks))
                 .route("/api/bible", get(bible_books))
                 .route("/api/bible/lookup", get(bible_lookup))
+                .route("/api/bibles", get(bibles).post(add_bible).layer(DefaultBodyLimit::max(MAX_IMPORT)))
+                .route("/api/bibles/use", post(use_bible))
+                .route("/api/bibles/delete", post(delete_bible))
+                .route("/api/import/songs", post(import_songs).layer(DefaultBodyLimit::max(MAX_IMPORT)))
                 .route("/api/info", get(info))
                 .route("/api/settings", get(get_settings).post(save_settings))
                 .route("/api/assets", post(upload_asset).layer(DefaultBodyLimit::max(MAX_ASSET)))

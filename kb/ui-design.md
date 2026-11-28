@@ -47,7 +47,7 @@ Size limits (layout review 2026-11-28): the window can't go below 960×600 (`tau
 `minmax(200px, saved width)` and the middle `minmax(340px, 1fr)`, so a narrow window shrinks the sides instead of
 crushing the slides (dragging alone used to guarantee this, resizing the window didn't). Titles in the song list
 wrap anywhere (an unbreakable name made the list scroll sideways); the on-air title stops at 2 lines (full on hover).
-Settings drops the Ctrl 1…4 hints on its tabs under 1200px, or Chiudi slid off screen. The operator header drops the
+Settings drops the Ctrl 1…5 hints on its tabs under 1200px, or Chiudi slid off screen. The operator header drops the
 "Ctrl ," hint under 1100px (with sync on, the two status chips pushed the page 13px sideways at 960). Settings tabs
 other than Temi use the full window width (no 760px cap); label/value rows keep the value next to its label
 (`max-content` + ≤ 420px) instead of flinging it to the far edge. Every list scrolls on its
@@ -59,6 +59,8 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
    - Bibbia (`BiblePanel.svelte`): typed reference resolved live ("→ Giovanni 3:16", Enter shows it), plus
      Libro → Capitolo → Versetto grids. Above the books, an **Antico | Nuovo** switch (both always visible, full words on
      the phone); it follows whatever goes on air, so a typed `sal 23` flips it to Antico.
+     With more than one Bible saved, a **Bibbia** dropdown sits on top (PC only, not the phone; no shortcut: a rare,
+     deliberate choice); switching re-shows the verse on air in the new translation.
      Books are grouped by section, each with a coloured heading and a colour stripe/tint on its buttons (AT: Pentateuco,
      Libri storici, Libri poetici, Profeti maggiori, Profeti minori; NT: Vangeli, Atti, Lettere di Paolo, Lettere generali,
      Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Names over 16
@@ -77,7 +79,7 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo. Ignored with
   Ctrl/Alt/Cmd held (Ctrl L must not show the logo) and while typing in a field, except PgUp/PgDn in a search box.
 - **Settings:** Ctrl , opens them (not while the help sheet is open); Esc or Ctrl , again closes.
-  Inside, Ctrl 1…4 picks a tab and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
+  Inside, Ctrl 1…5 picks a tab (5 = Importa) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
 - **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
   Ctrl ← / Ctrl → (also Ctrl 1 / 2) switch Canti / Bibbia and focus that search; not in the editor's fields (word jump).
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);

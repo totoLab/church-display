@@ -32,17 +32,18 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Content
 - Songs: lyrics only (no chords), single language, no CCLI reporting. Songbooks are expandable toggles with their songs underneath (search keeps that grouping); searched by title, lyrics or song number. Songs inside a songbook are ordered by their VideoPsalm song number.
-- Bible: one translation at a time (no side-by-side).
+- Bible: several translations are kept side by side in the library; the operator switches the active one (only one on screen at a time, no side-by-side display). Importing or downloading a Bible adds it, never replaces another.
 - Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse).
 - Backgrounds: solid colour and image.
 - Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
 - Blank screen and logo screen. At startup the projector shows a blank screen by default; Settings → Schermo picks blank, logo or theme background (per PC).
 - Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
-- On-screen reference fixed at the screen edge (never moves with the text): Bible verse, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
+- On-screen reference fixed at the screen edge (never moves with the text): Bible verse with its translation, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
 - PowerPoint and PDF display (post-MVP).
 
 ### Import
 - VideoPsalm: songs + Bibles. The user's Bible sample (`samples/bible.json`) is a plain JSON verse list, not VideoPsalm format; support that format too.
+- Import screen lives in Settings (Importa tab). Songs: only songs the library lacks are added. Bibles: from a file or downloaded from getBible (public domain); the download list is filterable by language, Italian by default.
 - OpenLP: songs + Bibles (post-MVP).
 
 ### Outputs
@@ -56,7 +57,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
-- Synced: songs (with history), the Bible, themes with their images, and the default themes (global, per songbook, Bible). Per PC: the output monitor and the startup screen.
+- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible). Per PC: the output monitor and the startup screen.
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 
 - Later (post-MVP): integration with the innari.it sync system. Scope and access still to be defined (see PLAN.md).

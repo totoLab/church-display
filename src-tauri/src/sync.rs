@@ -15,7 +15,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Mutex;
 
-/// What a round brought in. `bible` is set when another PC switched Bible and the file has arrived.
+/// What a round brought in. `bible` is set when the active Bible changed (another PC switched, or updated it).
 #[derive(Default)]
 pub struct Outcome {
     pub touched: Touched,
@@ -50,14 +50,20 @@ fn missing(from: &Path, to: &Path) -> io::Result<Vec<String>> {
         .collect())
 }
 
-/// Store the Bible as `assets/<sha256>` and log it, so other PCs switch to it. Call after importing a Bible here.
-pub fn publish_bible(db: &Mutex<Db>, assets: &Path, b: &Bible) -> io::Result<()> {
+/// Save the Bible as `assets/<sha256>` (what other PCs download) and return the hash.
+pub fn bible_asset(assets: &Path, b: &Bible) -> io::Result<String> {
     use sha2::{Digest, Sha256};
     let json = serde_json::to_vec(b).map_err(other)?;
     let hash: String = Sha256::digest(&json).iter().map(|b| format!("{b:02x}")).collect();
     if !assets.join(&hash).exists() {
         write_atomic(assets, &hash, &json)?;
     }
+    Ok(hash)
+}
+
+/// Prepare a Bible stored here before sync (or before several Bibles) for sync: its file, and its log entry.
+pub fn publish_bible(db: &Mutex<Db>, assets: &Path, b: &Bible) -> io::Result<()> {
+    let hash = bible_asset(assets, b)?;
     db.lock().unwrap().log_bible(&BibleRef { translation: b.translation.clone(), hash }).map_err(other)
 }
 
@@ -142,14 +148,25 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     }
     step();
 
-    // Another PC switched Bible: load it once its file is here.
-    let wanted = db.lock().unwrap().wanted_bible().map_err(other)?;
-    if let Some(w) = wanted {
-        if let Ok(src) = fs::read_to_string(assets.join(&w.hash)) {
+    // Bibles added, updated, deleted or switched on other PCs. A file not here yet is loaded on a later round.
+    let (load, gone, active) = db.lock().unwrap().synced_bibles().map_err(other)?;
+    let current = db.lock().unwrap().bible().map_err(other)?.map(|b| b.translation);
+    let mut reload = false;
+    for r in &load {
+        if let Ok(src) = fs::read_to_string(assets.join(&r.hash)) {
             let b = json_bible(&src).map_err(other)?;
-            db.lock().unwrap().use_synced_bible(&b, &w.hash).map_err(other)?;
-            out.bible = Some(b);
+            db.lock().unwrap().store_bible(&b, &r.hash).map_err(other)?;
+            reload |= current.as_deref() == Some(r.translation.as_str());
         }
+    }
+    if let Some(t) = active {
+        reload |= db.lock().unwrap().use_bible(&t, false).map_err(other)?;
+    }
+    for t in &gone {
+        db.lock().unwrap().delete_bible(t, false).map_err(other)?;
+    }
+    if reload || current.is_none() {
+        out.bible = db.lock().unwrap().bible().map_err(other)?;
     }
     Ok(out)
 }
@@ -180,8 +197,8 @@ mod tests {
         a.lock().unwrap().save_song(&song("s1", "Uno")).unwrap();
         fs::write(a_assets.join("ab".repeat(32)), b"img").unwrap();
         let bible = Bible { translation: "T".into(), verses: vec![Verse(1, "Genesi".into(), 1, 1, "uno".into())] };
-        a.lock().unwrap().import_bible(&bible).unwrap();
-        publish_bible(&a, &a_assets, &bible).unwrap();
+        let hash = bible_asset(&a_assets, &bible).unwrap();
+        a.lock().unwrap().add_bible(&bible, &hash).unwrap();
         run(&a, &folder, &a_assets, &|_| {}).unwrap();
         assert_eq!(fs::read_dir(folder.join("changes")).unwrap().count(), 1); // one file per push
 
@@ -199,6 +216,19 @@ mod tests {
         let again = run(&b, &folder, &b_assets, &|_| {}).unwrap();
         assert!(again.touched == Touched::default() && again.bible.is_none());
         assert!(run(&a, &folder, &a_assets, &|_| {}).unwrap().touched == Touched::default());
+
+        // A second Bible added and chosen on A: B keeps both and switches; deleting the old one on A removes it on B.
+        let other = Bible { translation: "U".into(), verses: vec![Verse(1, "Genesi".into(), 1, 1, "due".into())] };
+        let hash = bible_asset(&a_assets, &other).unwrap();
+        a.lock().unwrap().add_bible(&other, &hash).unwrap();
+        a.lock().unwrap().use_bible("U", true).unwrap();
+        run(&a, &folder, &a_assets, &|_| {}).unwrap();
+        assert_eq!(run(&b, &folder, &b_assets, &|_| {}).unwrap().bible.unwrap().translation, "U");
+        assert_eq!(b.lock().unwrap().bibles().unwrap(), vec![("T".into(), 1, false), ("U".into(), 1, true)]);
+        a.lock().unwrap().delete_bible("T", true).unwrap();
+        run(&a, &folder, &a_assets, &|_| {}).unwrap();
+        assert!(run(&b, &folder, &b_assets, &|_| {}).unwrap().bible.is_none()); // the active one didn't change
+        assert_eq!(b.lock().unwrap().bibles().unwrap(), vec![("U".into(), 1, true)]);
 
         // An edit on B reaches A; a half-arrived file is skipped until it is complete.
         b.lock().unwrap().save_song(&song("s1", "Uno, corretto")).unwrap();
