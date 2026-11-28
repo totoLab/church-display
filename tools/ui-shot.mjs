@@ -25,6 +25,7 @@ for (const s of steps) {
   else if (s.startsWith('drag:')) { const [x1, y, x2] = s.slice(5).split(',').map(Number); const m = (type, x) => call('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); await m('mouseMoved', x1); await m('mousePressed', x1); for (let x = x1; Math.abs(x - x2) > 20; x += Math.sign(x2 - x1) * 20) await m('mouseMoved', x); await m('mouseMoved', x2); await m('mouseReleased', x2); }
   else if (s.startsWith('type:')) await ev(`(()=>{const i=document.querySelector('[data-search]');i.focus();i.value=${JSON.stringify(s.slice(5))};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
   else if (s.startsWith('fill:')) { const [sel, ...v] = s.slice(5).split('='); await ev(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});i.focus();i.value=${JSON.stringify(v.join('=').replaceAll('\\n', '\n'))};i.dispatchEvent(new Event('input',{bubbles:true}))})()`); }
+  else if (s.startsWith('wait:')) await sleep(+s.slice(5));
   else if (s.startsWith('pick:')) { const [sel, ...v] = s.slice(5).split('='); await ev(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});i.value=${JSON.stringify(v.join('='))};i.dispatchEvent(new Event('change',{bubbles:true}))})()`); }
   await sleep(500);
 }
