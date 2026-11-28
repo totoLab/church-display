@@ -119,7 +119,7 @@
   </div>
   {#if onpick}<p class="mode">Stai modificando: un clic su un canto lo apre nell'editor.</p>{/if}
   {#if results?.length && !big}<p class="keyhint"><kbd>↓</kbd> <kbd>↑</kbd> scegli · <kbd>Invio</kbd> mostra · <kbd>Esc</kbd> esci</p>{/if}
-  <div class="books scrolls">
+  <div class="books scrolls flush">
     {#each groups as g (g.name)}
       <div class="group">
         <button class="head" aria-expanded={g.expanded} onclick={() => toggle(g.name)}>

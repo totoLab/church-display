@@ -187,7 +187,7 @@
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
       {status === 'saving' ? 'Salvataggio…' : status === 'saved' ? 'Salvato' : status}
     </span>
-    <button class="primary close" onclick={onclose}><Icon name="x" />Chiudi</button>
+    <button class="close" onclick={onclose}><Icon name="x" />Chiudi</button>
   </header>
 
   {#if !s}
@@ -219,8 +219,8 @@
       {#if theme}
         <div class="editor">
           <div class="previews">
-            <div class="preview"><Screen {theme} text={SAMPLES[demo]} reference="12. Canto di prova (Raccolta)" animate={trying} /></div>
-            <div class="preview small"><Screen {theme} logo /></div>
+            <div class="pv"><div class="preview"><Screen {theme} text={SAMPLES[demo]} reference="12. Canto di prova (Raccolta)" animate={trying} /></div><span class="cap">Testo</span></div>
+            <div class="pv small"><div class="preview"><Screen {theme} logo /></div><span class="cap">Logo</span></div>
           </div>
 
           <div class="form">
@@ -288,7 +288,8 @@
 
             <fieldset>
               <legend>Riferimento</legend>
-              <label class="row"><input type="checkbox" checked={theme.ref_show ?? true} onchange={(e) => ((theme.ref_show = e.currentTarget.checked), save())} />Mostra il riferimento (versetto, o numero, titolo e raccolta del canto)</label>
+              <label class="row"><input type="checkbox" checked={theme.ref_show ?? true} onchange={(e) => ((theme.ref_show = e.currentTarget.checked), save())} />Mostra il riferimento</label>
+              <p class="hint sub">Il versetto, oppure numero, titolo e raccolta del canto.</p>
               {#if theme.ref_show ?? true}
                 <label>Posizione
                   <select value={theme.ref_position ?? 'bottom'} onchange={(e) => ((theme.ref_position = e.currentTarget.value), save())}>
@@ -516,15 +517,22 @@
   .editor { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
   /* Not a grid: Screen uses size containment, and a grid row sized from its content collapses to 0 under it. */
   .previews { display: flex; gap: 20px; align-items: flex-start; flex: none; }
-  .preview { flex: 2 1 0; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
-  .preview.small { flex: 1 1 0; }
+  .pv { flex: 2 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pv.small { flex: 1 1 0; }
+  .preview { aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
+  .cap { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .hint.sub { margin: -6px 0 0; font-size: 0.85rem; }
   .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
   .wide { grid-column: 1 / -1; }
   fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 12px; background: var(--panel); }
   legend { font-weight: 700; padding: 0 6px; }
   label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
   .row { display: flex; flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
-  input[type='range'] { height: 28px; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
+  input[type='range'] { -webkit-appearance: none; appearance: none; height: 28px; padding: 0; border: 0; background: transparent; }
+  input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--border); }
+  input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
+  input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: var(--border); }
+  input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
   input[type='color'] { width: 56px; height: 40px; padding: 2px; }
   input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; accent-color: var(--accent); }
   .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; gap: 8px; }

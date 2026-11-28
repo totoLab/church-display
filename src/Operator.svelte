@@ -133,7 +133,7 @@
       ['→  ↓  Pag↓  Spazio', 'diapositiva successiva'],
       ['←  ↑  Pag↑', 'diapositiva precedente'],
       ['Inizio  Fine', 'prima / ultima diapositiva'],
-      ['1 … 9', 'strofa 1 … 9 del canto'],
+      ['1  …  9', 'strofa 1 … 9 del canto'],
       ['R', 'ritornello (il prossimo)'],
       ['B  oppure  .', 'schermo vuoto (di nuovo: lo toglie)'],
       ['L', 'logo (di nuovo: lo toglie)'],
@@ -152,6 +152,9 @@
     ]],
     ['Altro', [['Ctrl ,', 'impostazioni (Esc o di nuovo Ctrl , per chiudere)'], ['Ctrl ←  /  Ctrl →', 'nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 4)'], ['?  oppure  F1', 'questo elenco']]],
   ];
+
+  // Keys in KEYS are separated by two spaces; these words go between the chips, not in them.
+  const JOIN = ['oppure', '/', '…'];
 
   let slide = $derived(live.slides[live.index]);
 </script>
@@ -208,7 +211,7 @@
             <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />Modifica<small>Ctrl E</small></button>
           {/if}
         </div>
-        <div class="slides scrolls"><SlideList /></div>
+        <div class="slides scrolls flush"><SlideList /></div>
         <div class="keys">
           <span><kbd>↑</kbd> <kbd>↓</kbd> diapositiva</span>
           <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />Tutti i tasti <kbd>?</kbd></button>
@@ -234,16 +237,15 @@
         </select>
       </label>
       <div class="btns">
-        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto<small>B</small></button>
+        <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto<small>B</small></button>
         <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo<small>L</small></button>
       </div>
-      <span class="grow"></span>
       <div class="remote">
         <div class="qr" role="img" aria-label="Codice QR del telecomando">{@html qr}</div>
         <div>
           <b>Telecomando</b>
           <p>Inquadra con il telefono, stessa rete Wi‑Fi</p>
-          <code>{remoteUrl}</code>
+          <code>{#each remoteUrl.split(/(?<=\/)/) as part, i (i)}{part}<wbr />{/each}</code>
         </div>
       </div>
     </section>
@@ -261,7 +263,7 @@
         {#each KEYS as [name, rows] (name)}
           <div class="kgroup">
             <h3>{name}</h3>
-            <dl>{#each rows as [k, what] (k + what)}<dt><kbd>{k}</kbd></dt><dd>{what}</dd>{/each}</dl>
+            <dl>{#each rows as [k, what] (k + what)}<dt>{#each k.split(/\s{2,}/) as key, i (i)}{#if JOIN.includes(key)}<span class="join">{key}</span>{:else}<kbd>{key}</kbd>{/if}{/each}</dt><dd>{what}</dd>{/each}</dl>
           </div>
         {/each}
       </div>
@@ -291,8 +293,9 @@
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
   .dot.ok { background: var(--ok); }
   .cols { flex: 1; min-height: 0; display: grid; }
-  .split { cursor: col-resize; touch-action: none; background: var(--control-border); background-clip: content-box; padding: 0 2px; }
-  .split:hover, .split:focus-visible { background-color: var(--accent); outline: none; }
+  .split { cursor: col-resize; touch-action: none; background: var(--border); background-clip: content-box; padding: 0 2px; }
+  .split:hover { background-color: var(--control-border); }
+  .split:focus-visible, .split:active { background-color: var(--accent); outline: none; }
   section { padding: 16px; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
   .left { background: var(--panel); }
   .right { background: var(--panel); overflow-y: auto; }
@@ -303,24 +306,26 @@
   h1 { margin: 0; font-size: 1.5rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .head span { color: var(--muted); }
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
-  .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 4px 4px; }
+  .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 4px 4px; margin-left: -4px; }
   .head .edit { display: flex; align-items: center; gap: 8px; }
   .head .edit small, .sheet-head small, .gear small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; }
   kbd { font: inherit; font-weight: 700; font-size: 0.8rem; padding: 1px 6px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); background: var(--panel); white-space: nowrap; }
   .keys .all { margin-left: auto; min-height: 32px; padding: 0 10px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
   .veil { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.45); display: grid; place-items: center; padding: 24px; }
-  .sheet { background: var(--panel); color: var(--text); border-radius: 14px; padding: 20px 24px; max-width: 760px; width: 100%; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .sheet { background: var(--panel); color: var(--text); border-radius: 14px; padding: 20px 24px; max-width: 940px; width: 100%; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
   .sheet-head { display: flex; align-items: center; gap: 12px; }
   .sheet-head h2 { margin: 0; flex: 1; font-size: 1.3rem; }
   .sheet-head button { min-height: 44px; padding: 0 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
   .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 28px; }
   .kgroup { display: flex; flex-direction: column; gap: 8px; }
   h3 { margin: 0; font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: baseline; }
+  dl { margin: 0; display: grid; grid-template-columns: 10rem 1fr; gap: 8px 14px; align-items: baseline; }
+  dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+  .join { color: var(--muted); font-size: 0.8rem; }
   dd { margin: 0; }
-  .empty { margin: auto; color: var(--muted); font-size: 1.1rem; }
-  .cap { font-size: 0.8rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
+  .empty { margin: auto; padding: 0 16px; color: var(--muted); font-size: 1.1rem; text-align: center; }
+  .cap { font-size: 0.75rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
   .cap.air { color: var(--live-ink); }
   .preview { aspect-ratio: 16 / 9; flex: none; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
   .preview.on { outline: 3px solid var(--live); }
@@ -336,5 +341,5 @@
   /* The scalable SVG has no intrinsic size: make it fill the white box. */
   .qr :global(svg) { display: block; width: 100%; height: auto; }
   .remote p { margin: 4px 0; font-size: 0.8rem; color: var(--muted); }
-  code { font-size: 0.75rem; overflow-wrap: anywhere; }
+  code { font: inherit; font-size: 0.8rem; font-weight: 600; overflow-wrap: break-word; }
 </style>

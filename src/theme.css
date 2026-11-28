@@ -21,9 +21,6 @@
   --hover: #eef0f3;
   --accent-hover: #1e40af;
   --live-hover: #a11d17;
-  --strong-bg: #111418;
-  --strong-border: #111418;
-  --strong-hover: #2a2f36;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -44,27 +41,25 @@
     --hover: #262b34;
     --accent-hover: #5282f0;
     --live-hover: #ef4a4f;
-    --strong-bg: #000000;
-    --strong-border: #6b7280;
-    --strong-hover: #1c2027;
   }
 }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
 /* Scrolling lists: room for the scrollbar so it never sits on top of (or flush against) a button. */
 .scrolls { scrollbar-gutter: stable; padding-right: 10px; }
+/* In a column with 16px side padding: the scrollbar sits in that padding, so the list lines up with what's above it. */
+.scrolls.flush { margin-right: -16px; padding-right: 6px; }
 body { margin: 0; font-family: 'Inter Variable', Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
 button, input, select { font: inherit; color: var(--text); }
 button { cursor: pointer; touch-action: manipulation; background: var(--panel); border: 1px solid var(--control-border); border-radius: 10px; }
 button:hover { background: var(--hover); }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-input { background: var(--panel); border: 2px solid var(--accent); border-radius: 10px; padding: 0 14px; height: 48px; width: 100%; }
+input { background: var(--panel); border: 2px solid var(--control-border); border-radius: 10px; padding: 0 14px; height: 48px; width: 100%; }
 select { background: var(--panel); border: 2px solid var(--control-border); border-radius: 10px; padding: 0 10px; height: 44px; width: 100%; }
 select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+input:focus { border-color: var(--accent); }
 input::placeholder { color: var(--muted); }
 .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .primary:hover { background: var(--accent-hover); }
-.dark { background: var(--strong-bg); border-color: var(--strong-border); color: #fff; }
-.dark:hover { background: var(--strong-hover); }
 .on { background: var(--live); border-color: var(--live); color: #fff; }
 .on:hover { background: var(--live-hover); }
 
