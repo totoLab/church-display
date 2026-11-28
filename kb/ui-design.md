@@ -13,6 +13,17 @@ Contrast (fixed 2026-11-25): `--border` was 1.5:1 / 1.8:1 on `--panel`, too fain
 Font: Inter ships with the app (`@fontsource-variable/inter`, weight axis only, family `Inter Variable`), imported once in
 `main.js`; both the UI and the projector's "Senza grazie" stack name it first. Before, most machines silently used `system-ui`.
 
+Visual review (2026-11-28):
+- Text inputs have a grey edge like selects; only the focused field turns blue (before, every input was always blue, so none looked active).
+- Schermo vuoto and Logo share one style: outline when off, red when on (`.dark` and the `--strong-*` tokens are gone).
+- `.scrolls.flush` for a list in a 16px-padded column: the scrollbar sits in that padding, so the list's right edge lines
+  up with the search box or title above it (song list, slide list, song editor).
+- Column splitters use `--border` at rest (they were the heaviest lines on screen), darker on hover, blue while focused/dragged.
+- One small-label style: 0.75rem, bold, uppercase, letter-spaced, muted (IN ONDA, TEMA, Bible picker labels, Settings preview captions).
+- Help sheet: one `<kbd>` per key (keys in `KEYS` are split on two spaces; "oppure", "/", "…" go between chips), fixed key column in every group.
+- Settings: Chiudi is a plain button (not primary); sliders are styled (the native dark track was the brightest thing on the page).
+- Bible book names over 14 characters take a full row (1/2 Tessalonicesi didn't fit), with ellipsis + title as a fallback.
+
 ## Principles
 
 - Built for a rotating crew with no training: big obvious controls, Italian labels (English with the IT/EN switch later).
@@ -55,7 +66,8 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
 2. **Middle: the item on air** (`SlideList.svelte`): title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
    Keyboard hints under it (see "Keyboard shortcuts" below) and a **Tutti i tasti ?** button for the help sheet.
-3. **Right: live.** On-air preview (no next-slide preview: removed 2026-11-28 on request), **Schermo vuoto** and **Logo** buttons, QR code + URL for the phone.
+3. **Right: live.** On-air preview (no next-slide preview: removed 2026-11-28 on request), **Schermo vuoto** and **Logo** buttons, QR code + URL for the phone
+   (flows straight under the buttons; the URL breaks only after a `/`).
 
 ## Keyboard shortcuts
 

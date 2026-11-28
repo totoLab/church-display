@@ -105,3 +105,4 @@ Newest first. One line of decision, one line of why.
 - 2026-11-28: Projector starts on Schermo vuoto by default; Settings → Schermo can switch it to Logo or theme background. Per PC (like the monitor), not synced. Why: nothing should flash on the wall when the PC boots mid-service.
 - 2026-11-28: Operator window minimum 960×600 and CSS track minimums (sides ≥ 200px, middle ≥ 340px). Why: the slide list was crushed to ~100px in a small window, since only dragging enforced the middle's minimum.
 - 2026-11-28: Operator drops the next-slide (Successiva) preview; the slide list in the middle already shows what comes next.
+- 2026-11-28: Inputs have a grey edge and turn blue only on focus, like selects. Why: with every input permanently blue, the focused field didn't stand out.
