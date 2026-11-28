@@ -1,6 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
-  import { send, api, live } from './live.svelte.js';
+  import { send, api, post, live } from './live.svelte.js';
 
   // `compact`: phone layout (one picker at a time). `onshown`: called after a verse is sent live.
   let { compact = false, onshown = () => {} } = $props();
@@ -12,15 +12,19 @@
   let sel = $state({ book: null, chapter: null, verse: null });
   let step = $state('book'); // compact only: book | chapter | verse
   let ot = $state(false); // testament shown in the book grid
+  let saved = $state([]); // every stored Bible (Settings → Importa adds them); the picker shows when there are several
 
-  // Reloaded when sync brings in another Bible.
+  // Reloaded when sync, Settings or the picker changes the Bible.
   $effect(() => {
     live.library;
     api('/api/bible').then((b) => {
       translation = b.translation;
       books = b.books;
     });
+    if (!compact) api('/api/bibles').then((l) => (saved = l));
   });
+  // The verse on air follows to the new translation.
+  const switchTo = (t) => post('/api/bibles/use', { translation: t });
 
   // Typed reference → resolved name, live as you type.
   $effect(() => {
@@ -91,6 +95,14 @@
 </script>
 
 <div class="panel scrolls" class:compact>
+  {#if saved.length > 1}
+    <div class="which">
+      <label for="bible-which">Bibbia</label>
+      <select id="bible-which" value={translation} onchange={(e) => switchTo(e.currentTarget.value)}>
+        {#each saved as b (b.translation)}<option value={b.translation}>{b.translation}</option>{/each}
+      </select>
+    </div>
+  {/if}
   <label for="bible-ref">Scrivi il riferimento</label>
   <div class="row">
     <div class="search">
@@ -181,6 +193,8 @@
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; overflow-y: auto; }
   label, .or, .cap { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
   .row { display: flex; gap: 8px; }
+  .which { display: flex; align-items: center; gap: 10px; }
+  .which select { flex: 1; min-width: 0; height: 36px; font-weight: 600; }
   input { font-size: 1.25rem; font-weight: 600; height: 52px; }
   .search { position: relative; flex: 1; min-width: 0; }
   .search input { padding-left: 48px; }

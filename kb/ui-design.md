@@ -59,6 +59,8 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
    - Bibbia (`BiblePanel.svelte`): typed reference resolved live ("→ Giovanni 3:16", Enter shows it), plus
      Libro → Capitolo → Versetto grids. Above the books, an **Antico | Nuovo** switch (both always visible, full words on
      the phone); it follows whatever goes on air, so a typed `sal 23` flips it to Antico.
+     With more than one Bible saved, a **Bibbia** dropdown sits on top (PC only, not the phone; no shortcut: a rare,
+     deliberate choice); switching re-shows the verse on air in the new translation.
      Books are grouped by section, each with a coloured heading and a colour stripe/tint on its buttons (AT: Pentateuco,
      Libri storici, Libri poetici, Profeti maggiori, Profeti minori; NT: Vangeli, Atti, Lettere di Paolo, Lettere generali,
      Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Names over 16
