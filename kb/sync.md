@@ -20,6 +20,7 @@ Images and Bible files travel as `assets/<sha256>`.
 ## Local state
 - `meta.sync_folder`, `meta.sync_pushed` (last own HLC written), table `sync_seen` (files already merged).
   Changing the folder clears both, so everything is pushed to and read from the new folder.
+- `sync_log`: this PC's last 30 sync rounds, for the log in Settings (see Rules).
 - `meta.bible_hash`: which Bible file this PC has; `Db::wanted_bible` compares it with the latest `bible` change.
 
 ## Rules worth knowing
@@ -38,7 +39,8 @@ Images and Bible files travel as `assets/<sha256>`.
   theme merged while the screen is open survives its next save (unless the screen edited that same theme: then the
   screen's edit is newer and wins, per theme). The open screen reloads when sync brings changes and nothing is unsaved.
 - Sync log (Settings → Sincronizzazione → Registro, `GET /api/sync/log`): the last 30 rounds that sent or brought in
-  something, newest first, in memory only (gone on restart). `Db::merge` reports each change it hadn't seen
+  something, newest first, saved in this PC's library (table `sync_log`, JSON per round, never synced), so it
+  survives a restart. Was in memory at first; changed because a restart after a bad sync hid what it applied. `Db::merge` reports each change it hadn't seen
   (`Touched::applied`: kind, new/edit/deleted, label, which PC, and `current` = false when it was older than the version
   already here, so it only went into history). Max 50 items per round, the rest counted. An error is logged once until
   the message changes, so an offline folder doesn't add a line every 2 minutes.

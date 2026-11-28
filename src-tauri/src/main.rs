@@ -78,7 +78,7 @@ struct Live {
 }
 
 /// One sync round in the log: what it sent, what it brought in, or why it failed.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Round {
     /// Unix ms.
     at: u64,
@@ -135,8 +135,6 @@ struct Core {
     /// Lock order: `live` before `settings`, never the other way round.
     settings: Mutex<Settings>,
     assets: std::path::PathBuf,
-    /// Recent sync rounds that did something, newest last (Settings → Sincronizzazione). In memory only.
-    sync_log: Mutex<std::collections::VecDeque<Round>>,
     phones: AtomicUsize,
     tx: broadcast::Sender<String>,
     app: tauri::AppHandle,
@@ -214,12 +212,18 @@ impl Core {
         }
     }
 
+    /// Save a round in this PC's sync log (kept in the library, so it survives a restart; never synced).
     fn log_round(&self, r: Round) {
-        let mut log = self.sync_log.lock().unwrap();
-        if log.len() == LOG_ROUNDS {
-            log.pop_front();
+        let saved = serde_json::to_string(&r).map_err(|e| e.to_string()).and_then(|j| self.db.lock().unwrap().add_sync_round(&j, LOG_ROUNDS).map_err(|e| e.to_string()));
+        if let Err(e) = saved {
+            eprintln!("could not save the sync log: {e}");
         }
-        log.push_back(r);
+    }
+
+    /// The sync log, newest first. Rounds that don't parse (from another version) are skipped.
+    fn rounds(&self) -> Vec<Round> {
+        let json = self.db.lock().unwrap().sync_rounds().unwrap_or_default();
+        json.iter().filter_map(|j| serde_json::from_str(j).ok()).collect()
     }
 
     fn set_sync(&self, f: impl FnOnce(&mut SyncState)) {
@@ -616,7 +620,7 @@ async fn sync_pick(State(core): State<Shared>) -> Response {
 
 /// Recent sync rounds, newest first.
 async fn sync_log(State(core): State<Shared>) -> Json<Vec<Round>> {
-    Json(core.sync_log.lock().unwrap().iter().rev().cloned().collect())
+    Json(core.rounds())
 }
 
 async fn sync_now(State(core): State<Shared>) -> Json<serde_json::Value> {
@@ -664,7 +668,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                 Err(e) => {
                     eprintln!("sync: {e}");
                     // A folder that stays offline fails every round: log it once, not every 2 minutes.
-                    if core.sync_log.lock().unwrap().back().is_none_or(|r| r.error != e.to_string()) {
+                    if core.rounds().first().is_none_or(|r| r.error != e.to_string()) {
                         core.log_round(Round { at: now, pushed: 0, applied: vec![], more: 0, error: e.to_string() });
                     }
                     core.set_sync(|s| (s.state, s.message) = ("error".into(), e.to_string()));
@@ -844,7 +848,7 @@ fn main() {
             let folder = db.sync_folder()?;
             let (kick, kicked) = mpsc::channel();
             let core = Arc::new(Core {
-                db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), assets, sync_log: Default::default(),
+                db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), assets,
                 phones: AtomicUsize::new(0), tx, app: app.handle().clone(),
             });
             core.retheme(&mut core.live.lock().unwrap());

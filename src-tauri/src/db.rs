@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS changes (
     song TEXT                      -- full song as JSON; NULL = deleted
 );
 CREATE TABLE IF NOT EXISTS sync_seen (name TEXT PRIMARY KEY);   -- sync files from other PCs already merged
+CREATE TABLE IF NOT EXISTS sync_log (id INTEGER PRIMARY KEY, round TEXT NOT NULL);   -- this PC's sync rounds (JSON), never synced
 CREATE INDEX IF NOT EXISTS changes_song ON changes (song_id, hlc);
 CREATE TABLE IF NOT EXISTS songs (
     rowid INTEGER PRIMARY KEY,
@@ -103,7 +104,7 @@ pub struct Touched {
 }
 
 /// One change from another PC that a merge brought in (changes already known are not listed).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Applied {
     pub hlc: String,
     pub machine: String,
@@ -338,6 +339,20 @@ impl Db {
 
     pub fn set_pushed(&self, hlc: &str) -> Result<()> {
         self.set_meta("sync_pushed", hlc)
+    }
+
+    /// Add a round to this PC's sync log (JSON from the core) and keep only the newest `keep`.
+    pub fn add_sync_round(&self, json: &str, keep: usize) -> Result<()> {
+        self.conn.execute("INSERT INTO sync_log (round) VALUES (?1)", [json])?;
+        self.conn.execute("DELETE FROM sync_log WHERE id <= (SELECT max(id) FROM sync_log) - ?1", [keep as i64])?;
+        Ok(())
+    }
+
+    /// This PC's sync log, newest first.
+    pub fn sync_rounds(&self) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare("SELECT round FROM sync_log ORDER BY id DESC")?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        rows.collect()
     }
 
     pub fn seen(&self, name: &str) -> Result<bool> {
@@ -719,6 +734,15 @@ mod tests {
     /// Everything `db` has to send, as one sync file.
     fn file(db: &Db, name: &str) -> Vec<(String, Vec<Entry>)> {
         vec![(name.into(), db.local_changes("").unwrap())]
+    }
+
+    #[test]
+    fn sync_log_keeps_the_newest_rounds() {
+        let db = Db::memory().unwrap();
+        for i in 0..5 {
+            db.add_sync_round(&i.to_string(), 3).unwrap();
+        }
+        assert_eq!(db.sync_rounds().unwrap(), ["4", "3", "2"]);
     }
 
     #[test]
