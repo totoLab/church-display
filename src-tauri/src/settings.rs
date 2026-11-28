@@ -121,11 +121,13 @@ pub struct Settings {
     pub book_themes: BTreeMap<String, String>,
     /// Monitor name for the projector; "" = automatic (first monitor the operator window is not on).
     pub output_monitor: String,
+    /// What the projector shows at startup: "blank" | "logo" | "theme" (theme background). Per PC, like the monitor.
+    pub startup_screen: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { themes: vec![Theme::default()], default_theme: "default".into(), bible_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new() }
+        Settings { themes: vec![Theme::default()], default_theme: "default".into(), bible_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into() }
     }
 }
 
@@ -189,6 +191,9 @@ impl Settings {
             t.brightness = t.brightness.clamp(20, 200);
             t.tint_strength = t.tint_strength.min(100);
         }
+        if !["blank", "logo", "theme"].contains(&self.startup_screen.as_str()) {
+            self.startup_screen = "blank".into();
+        }
         let exists = |id: &str| self.themes.iter().any(|t| t.id == id);
         if !exists(&self.default_theme) {
             self.default_theme = self.themes[0].id.clone();
@@ -221,7 +226,7 @@ impl Settings {
                 None => s.themes.retain(|x| x.id != id),
             }
         }
-        for (field, b, m) in [(&mut s.default_theme, &base.default_theme, &mine.default_theme), (&mut s.bible_theme, &base.bible_theme, &mine.bible_theme), (&mut s.output_monitor, &base.output_monitor, &mine.output_monitor)] {
+        for (field, b, m) in [(&mut s.default_theme, &base.default_theme, &mine.default_theme), (&mut s.bible_theme, &base.bible_theme, &mine.bible_theme), (&mut s.output_monitor, &base.output_monitor, &mine.output_monitor), (&mut s.startup_screen, &base.startup_screen, &mine.startup_screen)] {
             if b != m {
                 *field = m.clone();
             }

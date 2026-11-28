@@ -36,7 +36,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse).
 - Backgrounds: solid colour and image.
 - Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
-- Blank screen and logo screen.
+- Blank screen and logo screen. At startup the projector shows a blank screen by default; Settings → Schermo picks blank, logo or theme background (per PC).
 - Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
 - PowerPoint and PDF display (post-MVP).
@@ -56,7 +56,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
-- Synced: songs (with history), the Bible, themes with their images, and the default themes (global, per songbook, Bible). Per PC: the output monitor.
+- Synced: songs (with history), the Bible, themes with their images, and the default themes (global, per songbook, Bible). Per PC: the output monitor and the startup screen.
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 
 - Later (post-MVP): integration with the innari.it sync system. Scope and access still to be defined (see PLAN.md).

@@ -113,7 +113,7 @@ alignment, size. The text box keeps the strip clear. Logo shows the theme's logo
 - Song numbers from the files' song `ID`; songbooks ordered by number.
 - Dark mode added (canvas is light only).
 - Columns resizable.
-- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs: Temi, Tema per contenuto, Schermo).
+- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs: Temi, Tema per contenuto, Schermo). Schermo also picks what the projector shows at startup (Schermo vuoto by default, Logo, or Sfondo del tema).
   See [themes-settings.md](themes-settings.md).
 - Right column: the on-air and next previews are drawn with the real theme (`Screen.svelte`); a **Tema** picker under them
   switches the theme live.

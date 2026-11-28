@@ -851,7 +851,12 @@ fn main() {
                 db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), assets,
                 phones: AtomicUsize::new(0), tx, app: app.handle().clone(),
             });
-            core.retheme(&mut core.live.lock().unwrap());
+            {
+                let mut l = core.live.lock().unwrap();
+                core.retheme(&mut l);
+                let start = core.settings.lock().unwrap().startup_screen.clone();
+                (l.blank, l.logo) = (start == "blank", start == "logo");
+            }
             core.live.lock().unwrap().sync = SyncState { state: if folder.is_empty() { "off" } else { "ok" }.into(), folder, ..Default::default() };
             // Libraries from before sync: log the active Bible once, so other PCs get it.
             let unlogged = { let db = core.db.lock().unwrap(); if db.bible_logged()? { None } else { db.bible()? } };

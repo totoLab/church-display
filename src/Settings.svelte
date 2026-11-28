@@ -448,6 +448,7 @@
     </div>
   {:else}
     <div class="page">
+      <h3 class="first">Proiettore</h3>
       <p class="hint">Su quale schermo va il proiettore. Il cambio è immediato.</p>
       <div class="monitors">
         <label class="mon" class:cur={!s.output_monitor}>
@@ -466,6 +467,16 @@
         {#if s.output_monitor && !monitors.some((m) => m.name === s.output_monitor)}
           <p class="hint">«{s.output_monitor}» non è collegato: finché non torna si usa la scelta automatica.</p>
         {/if}
+      </div>
+      <h3>All'avvio</h3>
+      <p class="hint">Cosa mostra il proiettore all'avvio del programma.</p>
+      <div class="monitors">
+        {#each [['blank', 'Schermo vuoto', 'Niente sul proiettore finché non mandi qualcosa'], ['logo', 'Logo', 'Il logo del tema predefinito'], ['theme', 'Sfondo del tema', 'Lo sfondo del tema predefinito, senza testo']] as [v, label, info] (v)}
+          <label class="mon" class:cur={s.startup_screen === v}>
+            <input type="radio" name="start" value={v} bind:group={s.startup_screen} onchange={save} />
+            <span><b>{label}</b><small>{info}</small></span>
+          </label>
+        {/each}
       </div>
     </div>
   {/if}
@@ -523,6 +534,7 @@
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
   .path { overflow-wrap: anywhere; }
   h3 { margin: 28px 0 4px; }
+  h3.first { margin-top: 0; }
   .id { color: var(--muted); font-family: ui-monospace, monospace; }
   .round { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
