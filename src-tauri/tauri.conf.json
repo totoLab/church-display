@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "label": "main", "title": "ChurchDisplay", "width": 1280, "height": 800 }],
+    "windows": [{ "label": "main", "title": "ChurchDisplay", "width": 1280, "height": 800, "minWidth": 960, "minHeight": 600 }],
     "security": { "csp": null }
   },
   "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png", "icons/icon.ico"] }

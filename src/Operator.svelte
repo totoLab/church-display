@@ -183,7 +183,7 @@
     <span class="status" title={live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono connesso' : 'telefoni connessi'} come telecomando` : 'Il core non risponde'}><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'}` : 'non connesso'}</span>
   </header>
 
-  <div class="cols" style="grid-template-columns: {widths[tab]}px 6px minmax(0, 1fr) 6px {widths.right}px">
+  <div class="cols" style="grid-template-columns: minmax(200px, {widths[tab]}px) 6px minmax(340px, 1fr) 6px minmax(200px, {widths.right}px)">
     <section class="left">
       {#if tab === 'songs'}<SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} current={editing?.id ?? ''} />{:else}<BiblePanel />{/if}
     </section>
@@ -203,7 +203,7 @@
         />
       {:else if live.slides.length}
         <div class="head">
-          <div class="titles"><h1>{live.title}</h1><span>{live.subtitle}</span></div>
+          <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.subtitle}</span></div>
           {#if live.kind === 'song' && live.song_id}
             <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />Modifica<small>Ctrl E</small></button>
           {/if}
@@ -284,7 +284,10 @@
   .tabs button { height: 40px; padding: 0 20px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
   .grow { flex: 1; }
-  .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; min-width: 0; white-space: nowrap; }
+  .status .dot { flex: none; }
+  /* Narrow window: the header must not push the page sideways (the hint is also in the ? sheet). */
+  @media (max-width: 1100px) { header { gap: 12px; } .gear small { display: none; } }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
   .dot.ok { background: var(--ok); }
   .cols { flex: 1; min-height: 0; display: grid; }
@@ -296,7 +299,8 @@
   /* Title and songbook wrap inside .titles; the edit button stays top right however long the title is. */
   .head { display: flex; align-items: flex-start; gap: 12px; }
   .titles { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-  h1 { margin: 0; font-size: 1.5rem; }
+  /* Two lines at most: a long title must not eat the slide list (full title on hover). */
+  h1 { margin: 0; font-size: 1.5rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .head span { color: var(--muted); }
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 4px 4px; }

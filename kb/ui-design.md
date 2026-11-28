@@ -32,6 +32,15 @@ To add one: a path in the `P` table (24×24 viewBox, stroke 2).
 
 Header: name, **Canti | Bibbia** tabs, connection + "N telefoni connessi".
 Three resizable columns (drag the dividers or ←/→ on a focused divider; widths in `localStorage`):
+Size limits (layout review 2026-11-28): the window can't go below 960×600 (`tauri.conf.json`). Side columns are
+`minmax(200px, saved width)` and the middle `minmax(340px, 1fr)`, so a narrow window shrinks the sides instead of
+crushing the slides (dragging alone used to guarantee this, resizing the window didn't). Titles in the song list
+wrap anywhere (an unbreakable name made the list scroll sideways); the on-air title stops at 2 lines (full on hover).
+Settings drops the Ctrl 1…4 hints on its tabs under 1200px, or Chiudi slid off screen. The operator header drops the
+"Ctrl ," hint under 1100px (with sync on, the two status chips pushed the page 13px sideways at 960). Settings tabs
+other than Temi use the full window width (no 760px cap); label/value rows keep the value next to its label
+(`max-content` + ≤ 420px) instead of flinging it to the far edge. Every list scrolls on its
+own; the right column scrolls as a whole when short (QR goes below the fold under ~800px height).
 
 1. **Left: search.**
    - Canti (`SongsPanel.svelte`): one search box (title, lyrics or song number); songbooks as expandable toggles with
