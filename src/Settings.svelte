@@ -489,6 +489,8 @@
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 40px; padding: 0 18px; border: 0; background: transparent; font-weight: 600; }
   .tabs button small { margin-left: 6px; opacity: .6; font-weight: 400; }
+  /* Below ~1200px the four tabs and Chiudi no longer fit: drop the key hints (still in the ? sheet) and tighten. */
+  @media (max-width: 1200px) { .tabs button small { display: none; } .tabs button { padding: 0 12px; } header { gap: 12px; } }
   .tabs button.primary { background: var(--accent); color: #fff; }
   .grow { flex: 1; }
   .status { color: var(--muted); font-size: 0.9rem; }
@@ -529,7 +531,7 @@
   .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-  .page { overflow-y: auto; padding: 24px; max-width: 760px; }
+  .page { overflow-y: auto; padding: 24px; }
   .hint { color: var(--muted); margin-top: 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
   .path { overflow-wrap: anywhere; }
@@ -546,7 +548,7 @@
   .round small { color: var(--muted); }
   .tag { flex: none; font-size: 0.8rem; font-weight: 600; padding: 1px 8px; border-radius: 6px; background: var(--chip); }
   .round .error { margin: 6px 0 0; }
-  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px 16px; align-items: center; }
+  .grid { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 420px); gap: 10px 32px; align-items: center; }
   .monitors { display: flex; flex-direction: column; gap: 10px; }
   .mon { flex-direction: row; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); cursor: pointer; }
   .mon.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 13px; }
