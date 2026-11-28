@@ -88,6 +88,8 @@ struct SyncState {
     message: String,
     /// Last successful round (Unix ms).
     last: u64,
+    /// Percentage of the round in progress; `None` between rounds.
+    progress: Option<u8>,
 }
 
 #[derive(Deserialize)]
@@ -563,7 +565,16 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
     loop {
         let folder = core.db.lock().unwrap().sync_folder().unwrap_or_default();
         if !folder.is_empty() {
-            match sync::run(&core.db, std::path::Path::new(&folder), &core.assets) {
+            core.set_sync(|s| s.progress = Some(0));
+            // Tell clients only when the whole percentage changes.
+            let report = |p: u8| {
+                if core.live.lock().unwrap().sync.progress != Some(p) {
+                    core.set_sync(|s| s.progress = Some(p));
+                }
+            };
+            let result = sync::run(&core.db, std::path::Path::new(&folder), &core.assets, &report);
+            core.set_sync(|s| s.progress = None);
+            match result {
                 Ok(o) => {
                     core.synced(o);
                     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);

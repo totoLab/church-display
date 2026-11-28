@@ -179,7 +179,7 @@
     <span class="grow"></span>
     <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />Impostazioni<small>Ctrl ,</small></button>
     {#if live.sync.folder}
-      <span class="status" title={syncText(live.sync)}><i class="dot" class:ok={live.sync.state === 'ok'}></i>{live.sync.state === 'error' ? 'Non sincronizzato' : live.sync.last ? 'Sincronizzato' : 'Sincronizzo…'}</span>
+      <span class="status" title={syncText(live.sync)}><i class="dot" class:ok={live.sync.state === 'ok'}></i>{live.sync.progress != null ? `Sincronizzo… ${live.sync.progress}%` : live.sync.state === 'error' ? 'Non sincronizzato' : live.sync.last ? 'Sincronizzato' : 'Sincronizzo…'}</span>
     {/if}
     <span class="status" title={live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono connesso' : 'telefoni connessi'} come telecomando` : 'Il core non risponde'}><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'}` : 'non connesso'}</span>
   </header>

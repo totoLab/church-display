@@ -28,6 +28,9 @@ Images and Bible files travel as `assets/<sha256>`.
   (`log_existing_settings`) and their Bible once at startup (`publish_bible`).
 - **Merged settings must validate.** If the result is invalid (e.g. every theme deleted), it isn't applied; the log keeps it.
 - What is on air never changes on a merge (same as a local save); only its theme follows.
+- Progress: `SyncState.progress` is the round's percentage (`None` between rounds): steps done / steps counted up front
+  (each asset copied, the push, each file read, the merge), broadcast only when the whole number changes. Header and
+  Settings show "Sincronizzo… 42%". By file count, not bytes, so a big Bible file is one step.
 - Rounds: startup, 5 s after the last local change (song or settings save), "Sincronizza ora", every 2 min.
   The database lock is held only for database work, never while copying files.
 - Known gap: the Settings screen posts the whole settings object, so a theme merged while it is open is overwritten by

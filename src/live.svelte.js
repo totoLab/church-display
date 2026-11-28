@@ -23,12 +23,13 @@ export const assetUrl = (hash) => (hash ? `${base}/api/assets/${hash}` : '');
 
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, connected: false,
-  theme: null, song_id: '', library: 0, sync: { folder: '', state: 'off', message: '', last: 0 },
+  theme: null, song_id: '', library: 0, sync: { folder: '', state: 'off', message: '', last: 0, progress: null },
 });
 
 /** One line for the sync status (header and Settings). */
 export function syncText(s) {
   if (!s.folder) return 'Sincronizzazione spenta';
+  if (s.progress != null) return `Sincronizzazione in corso… ${s.progress}%`;
   if (s.state === 'error') return `Non sincronizzato: ${s.message}`;
   if (!s.last) return 'Sincronizzazione in corso…';
   return `Sincronizzato alle ${new Date(s.last).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
