@@ -165,11 +165,11 @@
     </div>
     {#if tab === 'songs'}
       <!-- One "Nuovo" menu instead of two header buttons; picking an item closes it. -->
-      <details class="new" bind:this={newMenu} onclick={(e) => e.target.closest('button') && e.currentTarget.removeAttribute('open')}>
+      <details class="new" bind:this={newMenu}>
         <summary><Icon name="plus" />Nuovo</summary>
         <div class="menu">
-          <button onclick={() => edit('')}><Icon name="music" />Canto</button>
-          <button onclick={() => edit('', '', true)}><Icon name="folder-plus" />Raccolta</button>
+          <button onclick={() => (newMenu.removeAttribute('open'), edit(''))}><Icon name="music" />Canto</button>
+          <button onclick={() => (newMenu.removeAttribute('open'), edit('', '', true))}><Icon name="folder-plus" />Raccolta</button>
         </div>
       </details>
     {/if}
@@ -183,6 +183,8 @@
       {#if tab === 'songs'}<SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} current={editing?.id ?? ''} />{:else}<BiblePanel />{/if}
     </section>
 
+    <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="split" role="separator" aria-orientation="vertical" aria-label="Ridimensiona la colonna sinistra" tabindex="0" onpointerdown={drag(tab, 1)} onkeydown={nudge(tab, 1)}></div>
 
     <section class="mid">
@@ -211,6 +213,8 @@
       {/if}
     </section>
 
+    <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="split" role="separator" aria-orientation="vertical" aria-label="Ridimensiona la colonna destra" tabindex="0" onpointerdown={drag('right', -1)} onkeydown={nudge('right', -1)}></div>
 
     <section class="right">

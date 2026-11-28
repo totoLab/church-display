@@ -4,6 +4,8 @@
   // A songbook exists as soon as one song is saved in it.
   let { value = $bindable(''), books = [], startNew = false, label = 'Raccolta' } = $props();
   const NEW = '\u0001new';
+  // Only the initial value matters: after that the user toggles it.
+  // svelte-ignore state_referenced_locally
   let typing = $state(startNew);
   let input = $state();
   $effect(() => {
