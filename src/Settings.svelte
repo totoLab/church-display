@@ -31,6 +31,14 @@
     adopt(r.settings);
   });
   api('/api/songbooks').then((b) => (books = b));
+  // Only the list: re-adopting the settings here would drop edits not yet saved.
+  // The spin lasts at least 0.6 s: the answer is near-instant and a flicker reads as "nothing happened".
+  let refreshing = $state(false);
+  async function refreshMonitors() {
+    refreshing = true;
+    const [r] = await Promise.all([api('/api/settings'), new Promise((ok) => setTimeout(ok, 600))]).finally(() => (refreshing = false));
+    monitors = r.monitors;
+  }
 
   // Debounced save.
   let timer;
@@ -453,7 +461,10 @@
     </div>
   {:else}
     <div class="page">
-      <h3 class="first">Proiettore</h3>
+      <div class="row h3row">
+        <h3 class="first">Proiettore</h3>
+        <button class="plain" class:spin={refreshing} disabled={refreshing} onclick={refreshMonitors}><Icon name="refresh" />Aggiorna schermi</button>
+      </div>
       <p class="hint">Su quale schermo va il proiettore. Il cambio è immediato.</p>
       <div class="monitors">
         <label class="mon" class:cur={!s.output_monitor}>
@@ -551,6 +562,10 @@
   .path { overflow-wrap: anywhere; }
   h3 { margin: 28px 0 4px; }
   h3.first { margin-top: 0; }
+  .h3row h3 { margin: 0; }
+  .spin :global(.icon) { animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin :global(.icon) { animation-duration: 2s; } }
   .id { color: var(--muted); font-family: ui-monospace, monospace; }
   .round { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
