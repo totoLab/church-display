@@ -983,6 +983,7 @@ fn main() {
                 .route("/api/sync/stop", post(sync_stop));
             #[cfg(debug_assertions)]
             let router = router.route("/api/debug", get(debug));
+            let core_for_watch = core.clone();
             let router = router.fallback(asset).with_state(core);
             tauri::async_runtime::spawn(async move {
                 let l = tokio::net::TcpListener::bind(("0.0.0.0", port())).await.unwrap_or_else(|e| panic!("port {}: {e}", port()));
@@ -994,6 +995,25 @@ fn main() {
                 }
             } else {
                 place_output(app.handle(), &output_monitor)?;
+                // Tauri has no monitor-plugged event: watch the monitor list and re-place the projector when it changes.
+                let c = core_for_watch;
+                std::thread::spawn(move || {
+                    let layout = |app: &tauri::AppHandle| -> Vec<(Option<String>, i32, i32)> {
+                        app.available_monitors().unwrap_or_default().iter().map(|m| (m.name().cloned(), m.position().x, m.position().y)).collect()
+                    };
+                    let mut seen = layout(&c.app);
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(2));
+                        let now = layout(&c.app);
+                        if now != seen {
+                            seen = now;
+                            let wanted = c.settings.lock().unwrap().output_monitor.clone();
+                            if let Err(e) = place_output(&c.app, &wanted) {
+                                eprintln!("could not move the output window after a monitor change: {e}");
+                            }
+                        }
+                    }
+                });
             }
             Ok(())
         })

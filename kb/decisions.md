@@ -109,4 +109,6 @@ Newest first. One line of decision, one line of why.
 - 2026-11-28: Several Bibles are stored and the operator switches the active one; importing never replaces a Bible. Why: user request (e.g. Nuova Riveduta for reading, Diodati on request). Public-domain ones come from getBible (api.getbible.net/v2, whole translation per JSON, no key).
 - 2026-11-28: The webview downloads getBible files itself (CORS is open, CSP is off) and posts them to the core. Why: no HTTP client crate in Rust for one feature. The core parses either Bible format (`import::any_bible`).
 - 2026-11-28: Song import skips any song whose id was ever in the library, deleted ones included. Why: an import must not undo a delete made on any PC; "Canti eliminati" brings them back.
+- 2026-11-28: Monitor hot-plug is handled by polling the monitor list every 2 s, not by an event. Why: Tauri/tao has no monitor-added event; 2 s is fast enough for someone plugging in a cable.
+- 2026-11-28: No code workaround for GNOME ignoring the fullscreen monitor; documented Super+Shift+arrow instead. Why: plain GTK3/GTK4 windows fail the same way (compositor side), and the church PC is Windows.
 - 2026-11-28: The on-screen Bible reference names the translation: "Giovanni 3:16 (Nuova Riveduta 2006)", like songs' "12. Titolo (Raccolta)". Why: several Bibles are stored now, so the room should see which one is read.
