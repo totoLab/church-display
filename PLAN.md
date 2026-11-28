@@ -36,7 +36,7 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
 
 ## Data model
 - **Song:** id, title, author, copyright, sections `[{label: "V1"|"C"|…, lines}]`, order, tags.
-- **Bible:** translation → books → chapters → verses. Imported as files, read-only, not edited.
+- **Bible:** several translations stored, one active at a time (switchable). Translation → books → chapters → verses. Imported as files or downloaded (getBible, public domain), read-only, not edited.
 - **Themes (global):** font, size, colours, text effects (weight, italic, caps, outline, shadow, alignment, vertical position,
   line/letter spacing, band behind the text), background (solid colour or image), image effects, logo image.
   Themes are global: a theme styles whole content, never a single slide or a single song.

@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS bible_verses (
     text TEXT NOT NULL,
     PRIMARY KEY (translation, book, chapter, verse)
 ) WITHOUT ROWID;
+-- Every Bible stored here; `hash` = its file in assets/ ('' = not prepared for sync yet). meta.bible = the active one.
+CREATE TABLE IF NOT EXISTS bibles (translation TEXT PRIMARY KEY, hash TEXT NOT NULL);
 ";
 
 /// One entry of a song's history.
@@ -60,8 +62,9 @@ pub struct Change {
     pub song: Option<Song>,
 }
 
-/// What a change is about. `song` and `theme` ids are song/theme ids; `defaults` and `bible` have one id each.
-pub const KINDS: [&str; 4] = ["song", "theme", "defaults", "bible"];
+/// What a change is about. `song`, `theme` and `bibles` ids are song ids, theme ids and translations (a stored Bible,
+/// `null` = deleted); `defaults` and `bible` (the active Bible) have one id each.
+pub const KINDS: [&str; 5] = ["song", "theme", "defaults", "bible", "bibles"];
 
 /// Any change, as it travels between PCs: one line of a sync file. `data` is the JSON stored in `changes.song`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -152,7 +155,7 @@ fn label(kind: &str, data: Option<&serde_json::Value>) -> String {
             format!("{title} ({})", s("book"))
         }
         "theme" => s("name"),
-        "bible" => s("translation"),
+        "bible" | "bibles" => s("translation"),
         _ => "Tema per contenuto".into(),
     }
 }
@@ -189,6 +192,11 @@ impl Db {
         };
         let last: Option<String> = conn.query_row("SELECT max(hlc) FROM changes", [], |r| r.get(0))?;
         let clock = last.as_deref().and_then(parse_hlc).unwrap_or((0, 0));
+        // Libraries from when only one Bible was kept: list it.
+        conn.execute_batch(
+            "INSERT OR IGNORE INTO bibles (translation, hash)
+             SELECT value, coalesce((SELECT value FROM meta WHERE key = 'bible_hash'), '') FROM meta WHERE key = 'bible'",
+        )?;
         let mut db = Db { conn, machine, clock };
         db.log_existing_settings()?;
         Ok(db)
@@ -454,29 +462,99 @@ impl Db {
         Ok(changed)
     }
 
-    /// The Bible other PCs chose, if this PC doesn't have it yet.
-    pub fn wanted_bible(&self) -> Result<Option<BibleRef>> {
-        let Some(Some(json)) = self.latest("bible", "bible")? else { return Ok(None) };
-        let b: BibleRef = serde_json::from_str(&json).map_err(json_err)?;
-        Ok((self.meta("bible_hash")?.as_deref() != Some(b.hash.as_str())).then_some(b))
+    /// What sync asks of this PC's Bibles: files to load (new or changed elsewhere), translations deleted elsewhere,
+    /// and the active one, if other PCs chose a different one than this PC uses.
+    pub fn synced_bibles(&self) -> Result<(Vec<BibleRef>, Vec<String>, Option<String>)> {
+        let ids: Vec<String> = self.conn.prepare("SELECT DISTINCT song_id FROM changes WHERE kind = 'bibles'")?.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+        let (mut load, mut gone) = (vec![], vec![]);
+        for id in ids {
+            match self.latest("bibles", &id)? {
+                Some(Some(json)) => load.push(serde_json::from_str::<BibleRef>(&json).map_err(json_err)?),
+                _ => gone.push(id),
+            }
+        }
+        let mut active = None;
+        if let Some(Some(json)) = self.latest("bible", "bible")? {
+            let r: BibleRef = serde_json::from_str(&json).map_err(json_err)?;
+            if !load.iter().any(|b| b.translation == r.translation) {
+                load.push(r.clone()); // a PC from before several Bibles only logs the active one
+            }
+            if self.meta("bible")?.as_deref() != Some(r.translation.as_str()) {
+                active = Some(r.translation);
+            }
+        }
+        load.retain(|r| self.bible_hash(&r.translation).ok().flatten().as_deref() != Some(r.hash.as_str()));
+        gone.retain(|t| self.bible_hash(t).ok().flatten().is_some());
+        Ok((load, gone, active))
     }
 
-    /// Whether the active Bible has been logged for sync yet (libraries from before sync haven't).
-    pub fn bible_logged(&self) -> Result<bool> {
-        Ok(self.latest("bible", "bible")?.is_some())
+    fn bible_hash(&self, translation: &str) -> Result<Option<String>> {
+        self.conn.query_row("SELECT hash FROM bibles WHERE translation = ?1", [translation], |r| r.get(0)).optional()
     }
 
-    /// Log the Bible just imported here (its file is already in `assets/<hash>`), so other PCs switch to it too.
+    /// Bibles stored here but never logged for sync (imported before sync, or by an older version), and whether the
+    /// active one still needs logging.
+    pub fn unlogged_bibles(&self) -> Result<(Vec<String>, bool)> {
+        let list = self
+            .conn
+            .prepare("SELECT translation FROM bibles WHERE translation NOT IN (SELECT song_id FROM changes WHERE kind = 'bibles')")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_>>()?;
+        Ok((list, self.meta("bible")?.is_some() && self.latest("bible", "bible")?.is_none()))
+    }
+
+    /// Log a Bible stored here (its file is already in `assets/<hash>`), so other PCs get it too.
     pub fn log_bible(&mut self, b: &BibleRef) -> Result<()> {
-        self.set_meta("bible_hash", &b.hash)?;
-        self.log("bible", "bible", Some(serde_json::to_value(b).map_err(json_err)?))
+        self.conn.execute("UPDATE bibles SET hash = ?2 WHERE translation = ?1", [&b.translation, &b.hash])?;
+        self.log("bibles", &b.translation, Some(serde_json::to_value(b).map_err(json_err)?))
     }
 
-    /// A Bible that came through sync: import it and remember which file it was, without logging it again.
-    pub fn use_synced_bible(&mut self, bible: &Bible, hash: &str) -> Result<()> {
-        self.import_bible(bible)?;
-        self.set_meta("bible_hash", hash)
+    /// A Bible imported or downloaded here: store it and log it. The first Bible becomes the active one.
+    pub fn add_bible(&mut self, b: &Bible, hash: &str) -> Result<()> {
+        let first = self.meta("bible")?.is_none();
+        self.store_bible(b, hash)?;
+        self.log_bible(&BibleRef { translation: b.translation.clone(), hash: hash.into() })?;
+        if first {
+            self.use_bible(&b.translation, true)?;
+        }
+        Ok(())
     }
+
+    /// Make `translation` the active Bible; `log` = chosen here (other PCs follow), not brought in by sync.
+    pub fn use_bible(&mut self, translation: &str, log: bool) -> Result<bool> {
+        let Some(hash) = self.bible_hash(translation)? else { return Ok(false) };
+        self.set_meta("bible", translation)?;
+        if log {
+            self.log("bible", "bible", Some(serde_json::to_value(BibleRef { translation: translation.into(), hash }).map_err(json_err)?))?;
+        }
+        Ok(true)
+    }
+
+    /// Remove a stored Bible. The active one can't be removed (switch first). `log` = deleted here, not by sync.
+    pub fn delete_bible(&mut self, translation: &str, log: bool) -> Result<bool> {
+        if self.meta("bible")?.as_deref() == Some(translation) || self.bible_hash(translation)?.is_none() {
+            return Ok(false);
+        }
+        self.conn.execute("DELETE FROM bible_verses WHERE translation = ?1", [translation])?;
+        self.conn.execute("DELETE FROM bibles WHERE translation = ?1", [translation])?;
+        if log {
+            self.log("bibles", translation, None)?;
+        }
+        Ok(true)
+    }
+
+    /// The stored Bibles, by name: (translation, verse count, active).
+    pub fn bibles(&self) -> Result<Vec<(String, usize, bool)>> {
+        let active = self.meta("bible")?.unwrap_or_default();
+        self.conn
+            .prepare("SELECT translation, (SELECT count(*) FROM bible_verses v WHERE v.translation = b.translation) FROM bibles b ORDER BY translation COLLATE NOCASE")?
+            .query_map([], |r| {
+                let t: String = r.get(0)?;
+                Ok((t.clone(), r.get::<_, i64>(1)? as usize, t == active))
+            })?
+            .collect()
+    }
+
 
     /// Append a change to the log, then refresh that song's materialized row from its latest change.
     fn record(&self, c: &Change) -> Result<()> {
@@ -641,24 +719,33 @@ impl Db {
     // ---- Bibles (imported files, read-only; not part of the change log) ----
 
     /// Import a translation and make it the active one, replacing the previous one.
-    pub fn import_bible(&mut self, b: &Bible) -> Result<()> {
+    /// Store a Bible's verses (replacing an older copy of the same translation; other translations stay), not logged.
+    pub fn store_bible(&mut self, b: &Bible, hash: &str) -> Result<()> {
         let tx = self.conn.transaction()?;
-        tx.execute("DELETE FROM bible_verses", [])?; // one translation at a time
+        tx.execute("DELETE FROM bible_verses WHERE translation = ?1", [&b.translation])?;
         {
             let mut st = tx.prepare("INSERT OR REPLACE INTO bible_verses (translation, book, book_name, chapter, verse, text) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
             for v in &b.verses {
                 st.execute(params![b.translation, v.0, v.1, v.2, v.3, v.4])?;
             }
         }
-        tx.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('bible', ?1)", [&b.translation])?;
+        tx.execute("INSERT OR REPLACE INTO bibles (translation, hash) VALUES (?1, ?2)", [&b.translation, hash])?;
         tx.commit()
     }
 
     /// The active translation, if one was imported.
     pub fn bible(&self) -> Result<Option<Bible>> {
-        let Some(translation) = self.conn.query_row("SELECT value FROM meta WHERE key = 'bible'", [], |r| r.get::<_, String>(0)).optional()? else {
+        match self.meta("bible")? {
+            Some(t) => self.bible_named(&t),
+            None => Ok(None),
+        }
+    }
+
+    pub fn bible_named(&self, translation: &str) -> Result<Option<Bible>> {
+        if self.bible_hash(translation)?.is_none() {
             return Ok(None);
-        };
+        }
+        let translation = translation.to_string();
         let verses = self
             .conn
             .prepare("SELECT book, book_name, chapter, verse, text FROM bible_verses WHERE translation = ?1 ORDER BY book, chapter, verse")?
@@ -878,10 +965,21 @@ mod tests {
         let mut db = Db::memory().unwrap();
         assert!(db.bible().unwrap().is_none());
         let b = Bible { translation: "T".into(), verses: vec![Verse(43, "Giovanni".into(), 3, 16, "uno".into()), Verse(1, "Genesi".into(), 1, 1, "due".into())] };
-        db.import_bible(&b).unwrap();
+        db.add_bible(&b, "h1").unwrap();
         let got = db.bible().unwrap().unwrap();
         assert_eq!(got.translation, "T");
         assert_eq!((got.verses[0].0, got.verses[1].0, got.verses[1].4.as_str()), (1, 43, "uno"));
+
+        // A second Bible is kept next to the first; the first stays active until the operator switches.
+        let other = Bible { translation: "U".into(), verses: vec![Verse(1, "Genesi".into(), 1, 1, "tre".into())] };
+        db.add_bible(&other, "h2").unwrap();
+        assert_eq!(db.bibles().unwrap(), vec![("T".into(), 2, true), ("U".into(), 1, false)]);
+        assert!(!db.delete_bible("T", true).unwrap()); // never the active one
+        assert!(db.use_bible("U", true).unwrap() && !db.use_bible("nope", true).unwrap());
+        assert_eq!(db.bible().unwrap().unwrap().verses[0].4, "tre");
+        assert!(db.delete_bible("T", true).unwrap());
+        assert_eq!(db.bibles().unwrap(), vec![("U".into(), 1, true)]);
+        assert_eq!(db.unlogged_bibles().unwrap(), (vec![], false));
     }
 
     #[test]

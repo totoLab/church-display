@@ -5,8 +5,9 @@ The user picks a folder that another tool keeps in sync between PCs (Google Driv
 rclone). The app has no cloud login: it only reads and writes files there.
 
 ## What syncs
-Songs (with history), themes, the default themes (global, Bible, per songbook) and the active Bible, all as rows of the
-`changes` table (`kind` = `song` | `theme` | `defaults` | `bible`). Per PC: the output monitor and the sync folder itself.
+Songs (with history), themes, the default themes (global, Bible, per songbook), every stored Bible and which one is active,
+all as rows of the `changes` table (`kind` = `song` | `theme` | `defaults` | `bibles` (id = translation, `{translation, hash}`
+or null = deleted) | `bible` (the active one, same shape)). Per PC: the output monitor and the sync folder itself.
 Images and Bible files travel as `assets/<sha256>`.
 
 ## Folder layout
@@ -21,12 +22,15 @@ Images and Bible files travel as `assets/<sha256>`.
 - `meta.sync_folder`, `meta.sync_pushed` (last own HLC written), table `sync_seen` (files already merged).
   Changing the folder clears both, so everything is pushed to and read from the new folder.
 - `sync_log`: this PC's last 30 sync rounds, for the log in Settings (see Rules).
-- `meta.bible_hash`: which Bible file this PC has; `Db::wanted_bible` compares it with the latest `bible` change.
+- Table `bibles (translation, hash)`: the Bibles stored here and their asset file; `meta.bible` = the active one.
+  `Db::synced_bibles` compares it with the latest `bibles`/`bible` changes: what to load, delete or switch to.
+- A PC from before several Bibles only logs `bible`: it's treated as one more stored Bible, so mixed versions still sync.
+  Older apps ignore `bibles` (unknown kind), so they only follow the active one.
 
 ## Rules worth knowing
 - **Untouched defaults are never logged.** A fresh PC would otherwise log its stock "default" theme with a newer HLC
   and overwrite the other PCs' customised one. Libraries from before sync log their themes once at open
-  (`log_existing_settings`) and their Bible once at startup (`publish_bible`).
+  (`log_existing_settings`) and each stored Bible once at startup (`unlogged_bibles` → `publish_bible`).
 - **Merged settings must validate.** If the result is invalid (e.g. every theme deleted), it isn't applied; the log keeps it.
 - What is on air never changes on a merge (same as a local save); only its theme follows.
 - Progress: `SyncState.progress` is the round's percentage (`None` between rounds): steps done / steps counted up front

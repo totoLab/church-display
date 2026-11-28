@@ -106,3 +106,4 @@ Newest first. One line of decision, one line of why.
 - 2026-11-28: Operator window minimum 960×600 and CSS track minimums (sides ≥ 200px, middle ≥ 340px). Why: the slide list was crushed to ~100px in a small window, since only dragging enforced the middle's minimum.
 - 2026-11-28: Operator drops the next-slide (Successiva) preview; the slide list in the middle already shows what comes next.
 - 2026-11-28: Inputs have a grey edge and turn blue only on focus, like selects. Why: with every input permanently blue, the focused field didn't stand out.
+- 2026-11-28: Several Bibles are stored and the operator switches the active one; importing never replaces a Bible. Why: user request (e.g. Nuova Riveduta for reading, Diodati on request). Public-domain ones come from getBible (api.getbible.net/v2, whole translation per JSON, no key).

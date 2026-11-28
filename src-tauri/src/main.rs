@@ -740,48 +740,6 @@ async fn asset(State(core): State<Shared>, uri: Uri) -> Response {
     }
 }
 
-// Imports the VideoPsalm *.json and `bible.json` in $CHURCHDISPLAY_SONGS (default: ../samples) into an empty library.
-// Not called at startup any more (see kb/database.md): kept for the future import screen.
-#[allow(dead_code)]
-fn library_dir() -> String {
-    std::env::var("CHURCHDISPLAY_SONGS").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../samples").into())
-}
-
-#[allow(dead_code)]
-fn first_run_import(db: &mut Db) -> db::Result<()> {
-    let dir = std::path::PathBuf::from(library_dir());
-    if db.song_count()? == 0 {
-        let songs: Vec<_> = std::fs::read_dir(&dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "json") && !p.ends_with("bible.json"))
-            .flat_map(|p| match std::fs::read_to_string(&p).map(|s| import::videopsalm_songs(&s)) {
-                Ok(Ok(s)) => s,
-                e => {
-                    eprintln!("skipping {p:?}: {e:?}");
-                    vec![]
-                }
-            })
-            .collect();
-        eprintln!("imported {} songs from {dir:?}", db.import_songs(&songs)?);
-    }
-    if db.bible()?.is_none() {
-        let path = dir.join("bible.json");
-        if let Ok(src) = std::fs::read_to_string(&path) {
-            match import::json_bible(&src) {
-                Ok(b) => {
-                    db.import_bible(&b)?;
-                    eprintln!("imported Bible {} ({} verses)", b.translation, b.verses.len());
-                }
-                Err(e) => eprintln!("bad bible {path:?}: {e}"),
-            }
-        }
-    }
-    Ok(())
-}
-
 fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
@@ -858,11 +816,18 @@ fn main() {
                 (l.blank, l.logo) = (start == "blank", start == "logo");
             }
             core.live.lock().unwrap().sync = SyncState { state: if folder.is_empty() { "off" } else { "ok" }.into(), folder, ..Default::default() };
-            // Libraries from before sync: log the active Bible once, so other PCs get it.
-            let unlogged = { let db = core.db.lock().unwrap(); if db.bible_logged()? { None } else { db.bible()? } };
-            if let Some(b) = unlogged {
-                if let Err(e) = sync::publish_bible(&core.db, &core.assets, &b) {
-                    eprintln!("could not prepare the Bible for sync: {e}");
+            // Libraries from before sync, or from before several Bibles: log their Bibles once, so other PCs get them.
+            let (unlogged, active) = core.db.lock().unwrap().unlogged_bibles()?;
+            for t in unlogged {
+                let b = core.db.lock().unwrap().bible_named(&t)?;
+                if let Some(Err(e)) = b.map(|b| sync::publish_bible(&core.db, &core.assets, &b)) {
+                    eprintln!("could not prepare the Bible {t} for sync: {e}");
+                }
+            }
+            if active {
+                let mut db = core.db.lock().unwrap();
+                if let Some(b) = db.bible()? {
+                    db.use_bible(&b.translation, true)?;
                 }
             }
             let c = core.clone();
