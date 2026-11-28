@@ -265,9 +265,9 @@
           <div class="sec">
             <div class="bar">
               <input class="label" bind:value={s.label} aria-label="Etichetta della diapositiva {i + 1}" placeholder="S{i + 1}" />
-              <span class="grow"></span>
               <button aria-label="Sposta su" disabled={i === 0} onclick={() => move(i, -1)}><Icon name="arrow-up" /></button>
               <button aria-label="Sposta giù" disabled={i === song.sections.length - 1} onclick={() => move(i, 1)}><Icon name="arrow-down" /></button>
+              <span class="grow"></span>
               <button class="quiet" onclick={() => add(s.label, i + 1, s.text)}><Icon name="copy" />Copia</button>
               <button class="quiet" aria-label="Togli la diapositiva {i + 1}" disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}><Icon name="trash" />Togli</button>
             </div>
