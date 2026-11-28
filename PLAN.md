@@ -121,7 +121,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
 - Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).
 - Global themes ✔ (font, size, colours, text effects: weight, italic, caps, outline, shadow controls, alignment, vertical position, spacing, band; solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.
-- Settings ✔: output monitor (listed by name, remembered; automatic = first monitor the operator window isn't on; moving between two real monitors verified on Windows, still to verify on Linux; hot-plug not handled), themes and their defaults. Further settings to be defined.
+- Settings ✔: output monitor (listed by name, remembered; automatic = first monitor the operator window isn't on; moving between two real monitors verified on Windows; on GNOME Wayland the compositor ignores the chosen monitor, see kb/linux-wayland-output.md; plugging or unplugging a monitor re-places the projector within 2 s, verified on Windows), themes and their defaults. Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
 - Shared-folder sync ✔ (songs, Bible, themes and defaults; see kb/sync.md), with a progress percentage ✔, theme history and restore ✔, and Settings that never overwrite what sync brought in meanwhile ✔. Verified on an rclone Google Drive mount (Linux). Still to verify: Google Drive for desktop on Windows (in progress), the folder dialog on Windows, a round trip to a second PC.
 - IT/EN UI.
@@ -145,7 +145,7 @@ Small issues raised during use, not yet scheduled.
 ## Risks
 - **VideoPsalm format is undocumented**: verify in M0 with real files.
 - **Folder sync tools**: they upload files late or half-written. Write to a temp name and rename; skip unreadable files and retry next round.
-- **Output monitor on Wayland**: GNOME reports no primary monitor and ignores app-set window positions. Pick the monitor the operator window is *not* on, and use `set_fullscreen_on_monitor`, never `position()`. On Windows, verified with two monitors (see kb/windows.md).
+- **Output monitor on Wayland**: GNOME reports no primary monitor and ignores app-set window positions. Pick the monitor the operator window is *not* on, and use `set_fullscreen_on_monitor`, never `position()`. GNOME (Mutter 51) also ignores the monitor in fullscreen requests, so the chosen monitor only works there by luck; Super+Shift+arrow moves it by hand. On Windows, verified with two monitors (see kb/windows.md).
 - **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
 
 ## Open decisions
