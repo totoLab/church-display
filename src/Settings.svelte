@@ -84,6 +84,16 @@
   const set = (k, val) => ((theme[k] = val), save());
   const SAMPLES = ['Testo di prova sullo schermo\nseconda riga, per vedere il tema', 'Un\'altra diapositiva\nper provare la transizione'];
   let demo = $state(0); // "Prova" flips the preview between two slides, so the transition can be seen
+  // The preview animates only while "Prova" plays. Its transitions are global (the projector needs that), so an always-
+  // animated preview would fade out first whenever the tab or Settings closes, holding the old tab on screen.
+  let trying = $state(false);
+  let tryTimer;
+  function tryTransition() {
+    trying = true;
+    demo = 1 - demo;
+    clearTimeout(tryTimer);
+    tryTimer = setTimeout(() => (trying = false), (theme.transition_ms ?? 400) + 100);
+  }
 
   const newId = () => 't' + Date.now().toString(36);
   function addTheme(from) {
@@ -179,7 +189,7 @@
       {#if theme}
         <div class="editor">
           <div class="previews">
-            <div class="preview"><Screen {theme} text={SAMPLES[demo]} reference="12. Canto di prova (Raccolta)" animate /></div>
+            <div class="preview"><Screen {theme} text={SAMPLES[demo]} reference="12. Canto di prova (Raccolta)" animate={trying} /></div>
             <div class="preview small"><Screen {theme} logo /></div>
           </div>
 
@@ -279,7 +289,7 @@
               {#if (theme.transition ?? 'fade') !== 'none'}
                 <label>Durata {((theme.transition_ms ?? 400) / 1000).toFixed(2).replace('.', ',')} s<input type="range" min="100" max="2000" step="50" value={theme.transition_ms ?? 400} oninput={(e) => ((theme.transition_ms = +e.currentTarget.value), save())} /></label>
               {/if}
-              <button onclick={() => (demo = 1 - demo)}><Icon name="play" />Prova nell'anteprima</button>
+              <button onclick={tryTransition}><Icon name="play" />Prova nell'anteprima</button>
             </fieldset>
 
             <fieldset>

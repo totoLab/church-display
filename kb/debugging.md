@@ -80,6 +80,11 @@ Always check the song count after a parser change (expected 1,306).
   stylesheet, so a `:global` rule in one view applies to every view. Found in a headless screenshot.
   Fix: the projector view sets those body styles in an `$effect` while mounted and clears them on unmount.
   Rule: no `:global(body)` rules in view components.
+- **Settings tabs slow to switch (old tab lingering under the new one)**: `Screen.svelte`'s transitions are `|global`
+  (the projector needs them to crossfade across `{#key}` blocks), and global outros also play when a parent block is
+  removed. The Settings preview had `animate` always on, so leaving the themes tab waited for its 0.4 s fade (measured
+  425 ms → 25 ms after the fix). Fix: the preview animates only while "Prova" plays. Rule: pass `animate` only to the
+  projector, or only for the moment a transition should show.
 - **Styles leaking between components in dev (black screen, huge icons, rows with text stuck to the top)**: after a
   `git checkout` with `tauri dev` running, Vite served the raw `.svelte` source as some components' CSS
   (`curl -s 'http://localhost:1420/src/Remote.svelte?svelte&type=style&lang.css'` showed `__vite__css = "<script>…`).
