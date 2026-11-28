@@ -1,0 +1,65 @@
+# Sync (shared folder)
+
+Code: `src-tauri/src/sync.rs` (one round), `Db::merge` / `local_changes` (`db.rs`), `sync_loop` and `/api/sync/*` (`main.rs`).
+The user picks a folder that another tool keeps in sync between PCs (Google Drive for desktop, NAS, Dropbox, Syncthing,
+rclone). The app has no cloud login: it only reads and writes files there.
+
+## What syncs
+Songs (with history), themes, the default themes (global, Bible, per songbook) and the active Bible, all as rows of the
+`changes` table (`kind` = `song` | `theme` | `defaults` | `bible`). Per PC: the output monitor and the sync folder itself.
+Images and Bible files travel as `assets/<sha256>`.
+
+## Folder layout
+- `changes/<machine>-<last hlc>-<count>.jsonl`: one file per push, one `Entry` (`{hlc, machine, kind, id, data}`) per line.
+  Written once by one PC, never rewritten, so no sync tool can make conflicted copies. Drive can't append and re-uploading a
+  growing log would get slow after the first 1,300-song push.
+- `count` in the name: a file with fewer lines is still arriving; it is skipped and read on a later round.
+- `assets/<sha256>`: copied both ways (missing ones only), before changes are merged, so a theme never arrives before its image.
+- Every write goes to `.<name>.tmp` and is renamed. Names starting with `.` are ignored.
+
+## Local state
+- `meta.sync_folder`, `meta.sync_pushed` (last own HLC written), table `sync_seen` (files already merged).
+  Changing the folder clears both, so everything is pushed to and read from the new folder.
+- `sync_log`: this PC's last 30 sync rounds, for the log in Settings (see Rules).
+- `meta.bible_hash`: which Bible file this PC has; `Db::wanted_bible` compares it with the latest `bible` change.
+
+## Rules worth knowing
+- **Untouched defaults are never logged.** A fresh PC would otherwise log its stock "default" theme with a newer HLC
+  and overwrite the other PCs' customised one. Libraries from before sync log their themes once at open
+  (`log_existing_settings`) and their Bible once at startup (`publish_bible`).
+- **Merged settings must validate.** If the result is invalid (e.g. every theme deleted), it isn't applied; the log keeps it.
+- What is on air never changes on a merge (same as a local save); only its theme follows.
+- Progress: `SyncState.progress` is the round's percentage (`None` between rounds): steps done / steps counted up front
+  (each asset copied, the push, each file read, the merge), broadcast only when the whole number changes. Header and
+  Settings show "Sincronizzo… 42%". By file count, not bytes, so a big Bible file is one step.
+- Rounds: startup, 5 s after the last local change (song or settings save), "Sincronizza ora", every 2 min.
+  The database lock is held only for database work, never while copying files.
+- Settings and sync: the Settings screen posts `{settings, base}` (base = what it last loaded or saved);
+  `Settings::rebased` applies only what changed since `base` on top of the current settings, under one db lock. So a
+  theme merged while the screen is open survives its next save (unless the screen edited that same theme: then the
+  screen's edit is newer and wins, per theme). The open screen reloads when sync brings changes and nothing is unsaved.
+- Sync log (Settings → Sincronizzazione → Registro, `GET /api/sync/log`): the last 30 rounds that sent or brought in
+  something, newest first, saved in this PC's library (table `sync_log`, JSON per round, never synced), so it
+  survives a restart. Was in memory at first; changed because a restart after a bad sync hid what it applied. `Db::merge` reports each change it hadn't seen
+  (`Touched::applied`: kind, new/edit/deleted, label, which PC, and `current` = false when it was older than the version
+  already here, so it only went into history). Max 50 items per round, the rest counted. An error is logged once until
+  the message changes, so an offline folder doesn't add a line every 2 minutes.
+  The tab shows this PC's id ("Questo PC", from `GET /api/settings` → `machine`) in the same 4-character form the log
+  uses, so you can tell which PC made a change. The id is also the prefix of this PC's files in `changes/`.
+- Theme history: `GET /api/themes/{id}/history`, `GET /api/themes/deleted`, `POST /api/themes/{id}/restore {hlc}`.
+  Settings → theme → Cronologia, and "Temi eliminati" under the theme list. Every autosave is a version (sliders make
+  many).
+- **The first round on a new PC is slow because of the folder, not the app.** Measured 2026-11-28: copying the folder
+  (≈ 6 MB: Bible + two 1.2 MB song files) through an rclone Google Drive mount took 35 s cold; merging it into an empty
+  library took under 1 s (debug build). Drive downloads files on first read, so the percentage crawls while it does.
+  With Google Drive for desktop, make the folder "Available offline" so files are already local.
+
+## Testing
+- `cargo test`: `sync::tests::two_pcs_through_a_folder` (two in-memory DBs through a temp dir), plus merge/theme tests in `db.rs`.
+- End to end without a GUI: two headless instances with their own `XDG_DATA_HOME` and `CHURCHDISPLAY_PORT`, `meta.sync_folder`
+  set with sqlite, then `POST /api/sync/now`. Verified 2026-11-27: 1,306 songs + Bible + a theme from A to B, an edit from B to A,
+  output monitor stayed per PC.
+- Verified 2026-11-28 on an rclone Google Drive mount (Linux): the first push (1,306 songs + Bible, 1.2 MB file), theme
+  edits as small files, images and the Bible as assets, an older file from a second PC merged. All files complete, no
+  `.tmp` leftovers. Two PCs that had both imported the same samples had identical song content, so nothing was overwritten.
+- Not yet verified: the folder dialog on Windows, Google Drive for desktop, a round trip back to the second PC.

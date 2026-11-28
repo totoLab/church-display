@@ -1,36 +1,82 @@
 <script>
   import Icon from './Icon.svelte';
-  import { api, post } from './live.svelte.js';
+  import { api, post, live, syncText } from './live.svelte.js';
   import Screen from './Screen.svelte';
+  import { untrack } from 'svelte';
 
   // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows.
   let { onclose = () => {} } = $props();
 
   let s = $state(null); // the whole settings object, as the core keeps it
   let monitors = $state([]);
+  let machine = $state(''); // this PC's id in the sync folder (the log shows other PCs by its first 4 characters)
   let books = $state([]);
-  let tab = $state('themes'); // themes | defaults | output
+  let tab = $state('themes'); // themes | defaults | output | sync
   let cur = $state(''); // theme being edited
   let status = $state(''); // '', 'saving', 'saved', or an error
   let confirmDelete = $state(false);
 
+  // What the core had when this screen last loaded or saved. Saves send it along, so the core applies only what was
+  // changed here and keeps what sync brought in meanwhile.
+  let base = null;
+  function adopt(settings) {
+    s = settings;
+    base = $state.snapshot(s);
+    if (!s.themes.some((t) => t.id === cur)) cur = s.default_theme;
+  }
   api('/api/settings').then((r) => {
-    s = r.settings;
     monitors = r.monitors;
-    cur = s.default_theme;
+    machine = r.machine;
+    adopt(r.settings);
   });
   api('/api/songbooks').then((b) => (books = b));
 
-  // Debounced save of the whole object; the core answers with the cleaned-up version.
+  // Debounced save.
   let timer;
   function save() {
     status = 'saving';
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      const r = await post('/api/settings', $state.snapshot(s));
-      if (r.error) return (status = r.error);
+      const [snap, from] = [$state.snapshot(s), base];
+      base = snap;
+      const r = await post('/api/settings', { settings: snap, base: from });
+      if (r.error) {
+        status = r.error;
+        return adopt((await api('/api/settings')).settings); // show what is really saved
+      }
       status = 'saved';
     }, 300);
+  }
+
+  // Sync brought in changes (the core bumps `library`): show them, unless this screen has edits not saved yet.
+  const unsaved = () => status === 'saving' || JSON.stringify($state.snapshot(s)) !== JSON.stringify(base);
+  $effect(() => {
+    live.library;
+    untrack(async () => {
+      if (!s) return;
+      const r = await api('/api/settings');
+      if (!unsaved() && JSON.stringify(r.settings) !== JSON.stringify(base)) adopt(r.settings);
+    });
+  });
+
+  // ---- history: every saved version of a theme, and deleted themes, can be brought back (as a new version) ----
+  let versions = $state(null); // versions of the current theme while "Cronologia" is open
+  let deleted = $state(null); // deleted themes while that list is open
+  const when = (hlc) => new Date(Number(hlc.slice(0, 13))).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'medium' });
+  async function showVersions() {
+    versions = versions ? null : (await api(`/api/themes/${encodeURIComponent(cur)}/history`)).filter((v) => v.theme);
+  }
+  async function showDeleted() {
+    deleted = deleted ? null : await api('/api/themes/deleted');
+  }
+  async function restore(id, hlc) {
+    clearTimeout(timer); // the restored version replaces whatever was still waiting to be saved
+    const r = await post(`/api/themes/${encodeURIComponent(id)}/restore`, { hlc });
+    if (r.error) return (status = r.error);
+    adopt(r);
+    cur = id;
+    versions = deleted = null;
+    status = 'Versione ripristinata';
   }
 
   let theme = $derived(s?.themes.find((t) => t.id === cur));
@@ -40,6 +86,16 @@
   const set = (k, val) => ((theme[k] = val), save());
   const SAMPLES = ['Testo di prova sullo schermo\nseconda riga, per vedere il tema', 'Un\'altra diapositiva\nper provare la transizione'];
   let demo = $state(0); // "Prova" flips the preview between two slides, so the transition can be seen
+  // The preview animates only while "Prova" plays. Its transitions are global (the projector needs that), so an always-
+  // animated preview would fade out first whenever the tab or Settings closes, holding the old tab on screen.
+  let trying = $state(false);
+  let tryTimer;
+  function tryTransition() {
+    trying = true;
+    demo = 1 - demo;
+    clearTimeout(tryTimer);
+    tryTimer = setTimeout(() => (trying = false), (theme.transition_ms ?? 400) + 100);
+  }
 
   const newId = () => 't' + Date.now().toString(36);
   function addTheme(from) {
@@ -73,6 +129,29 @@
       .filter(Boolean)
       .join(', ');
 
+  // The folder dialog opens on this PC's screen (the core shows it), so it also works from a packaged build.
+  let syncError = $state('');
+  async function pickFolder() {
+    syncError = '';
+    const r = await post('/api/sync/pick', {});
+    if (r.error) syncError = r.error;
+  }
+
+  // Sync log: what each round sent and brought in since the app started. Reloaded after every round.
+  let log = $state([]);
+  $effect(() => {
+    if (tab !== 'sync') return;
+    live.sync.last, live.sync.message;
+    api('/api/sync/log').then((l) => (log = l));
+  });
+  const KIND = { song: 'Canto', theme: 'Tema' };
+  const ACTION = { new: 'nuovo', edit: 'modificato', deleted: 'eliminato' };
+  const tag = (a) => (a.kind === 'bible' ? 'Bibbia' : a.kind === 'defaults' ? 'Modificato' : `${KIND[a.kind]} ${ACTION[a.action]}`);
+  const summary = (r) =>
+    [r.applied.length + r.more && `${r.applied.length + r.more} ${r.applied.length + r.more === 1 ? 'modifica ricevuta' : 'modifiche ricevute'}`, r.pushed && `${r.pushed} ${r.pushed === 1 ? 'inviata' : 'inviate'}`]
+      .filter(Boolean)
+      .join(' · ');
+
   function setBook(name, id) {
     if (id) s.book_themes[name] = id;
     else delete s.book_themes[name];
@@ -89,6 +168,7 @@
       <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="palette" />Temi</button>
       <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />Tema per contenuto</button>
       <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />Schermo</button>
+      <button class:primary={tab === 'sync'} onclick={() => (tab = 'sync')}><Icon name="refresh" />Sincronizzazione</button>
     </div>
     <span class="grow"></span>
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
@@ -103,18 +183,30 @@
     <div class="themes">
       <aside>
         {#each s.themes as t (t.id)}
-          <button class="item" class:cur={t.id === cur} onclick={() => ((cur = t.id), (confirmDelete = false))}>
+          <button class="item" class:cur={t.id === cur} onclick={() => ((cur = t.id), (confirmDelete = false), (versions = null))}>
             <span class="mini"><Screen theme={t} /></span>
             <span class="meta"><b>{t.name}</b><small>{usage(t.id)}</small></span>
           </button>
         {/each}
         <button onclick={() => addTheme()}><Icon name="plus" />Nuovo tema</button>
+        <button class="plain" aria-expanded={!!deleted} onclick={showDeleted}><Icon name="trash" />Temi eliminati</button>
+        {#if deleted}
+          {#each deleted as d (d.theme.id)}
+            <div class="item gone">
+              <span class="mini"><Screen theme={d.theme} text="Testo" /></span>
+              <span class="meta"><b>{d.theme.name}</b><small>{when(d.hlc)}</small></span>
+              <button onclick={() => restore(d.theme.id, d.hlc)}><Icon name="undo" />Ripristina</button>
+            </div>
+          {:else}
+            <p class="hint">Nessun tema eliminato.</p>
+          {/each}
+        {/if}
       </aside>
 
       {#if theme}
         <div class="editor">
           <div class="previews">
-            <div class="preview"><Screen {theme} text={SAMPLES[demo]} reference="12. Canto di prova (Raccolta)" animate /></div>
+            <div class="preview"><Screen {theme} text={SAMPLES[demo]} reference="12. Canto di prova (Raccolta)" animate={trying} /></div>
             <div class="preview small"><Screen {theme} logo /></div>
           </div>
 
@@ -214,7 +306,7 @@
               {#if (theme.transition ?? 'fade') !== 'none'}
                 <label>Durata {((theme.transition_ms ?? 400) / 1000).toFixed(2).replace('.', ',')} s<input type="range" min="100" max="2000" step="50" value={theme.transition_ms ?? 400} oninput={(e) => ((theme.transition_ms = +e.currentTarget.value), save())} /></label>
               {/if}
-              <button onclick={() => (demo = 1 - demo)}><Icon name="play" />Prova nell'anteprima</button>
+              <button onclick={tryTransition}><Icon name="play" />Prova nell'anteprima</button>
             </fieldset>
 
             <fieldset>
@@ -252,7 +344,22 @@
                   <button onclick={() => (confirmDelete = true)}><Icon name="trash" />Elimina</button>
                 {/if}
               {/if}
+              <button aria-expanded={!!versions} onclick={showVersions}><Icon name="history" />Cronologia</button>
             </div>
+            {#if versions}
+              <div class="versions wide">
+                <p class="hint">Ogni modifica salvata, la più recente in alto. Ripristinare crea una nuova versione: la cronologia non si perde.</p>
+                {#each versions as ver, i (ver.hlc)}
+                  <div class="item">
+                    <span class="mini"><Screen theme={ver.theme} text="Testo" /></span>
+                    <span class="meta"><b>{when(ver.hlc)}</b><small>{ver.mine ? 'questo PC' : 'altro PC'}{i === 0 ? ' · attuale' : ''}</small></span>
+                    {#if i > 0}<button onclick={() => restore(cur, ver.hlc)}><Icon name="undo" />Ripristina</button>{/if}
+                  </div>
+                {:else}
+                  <p class="hint">Questo tema non è ancora stato modificato.</p>
+                {/each}
+              </div>
+            {/if}
           </div>
         </div>
       {/if}
@@ -278,6 +385,53 @@
           </select>
         {/each}
       </div>
+    </div>
+  {:else if tab === 'sync'}
+    <div class="page">
+      <p class="hint">
+        Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC
+        (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC.
+        Lo schermo del proiettore resta una scelta di ogni PC.
+      </p>
+      <div class="grid">
+        <span>Cartella</span>
+        <b class="path">{live.sync.folder || 'Nessuna'}</b>
+        <span>Questo PC</span>
+        <span><b>PC {machine.slice(0, 4)}</b> <small class="id">{machine}</small></span>
+        <span>Stato</span>
+        <span class:error={live.sync.state === 'error'}>{syncText(live.sync)}</span>
+      </div>
+      <div class="actions">
+        <button class="primary" onclick={pickFolder}><Icon name="folder" />{live.sync.folder ? 'Cambia cartella…' : 'Scegli cartella…'}</button>
+        {#if live.sync.folder}
+          <button onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />Sincronizza ora</button>
+          <button onclick={() => post('/api/sync/stop', {})}><Icon name="x" />Smetti di sincronizzare</button>
+        {/if}
+      </div>
+      {#if syncError}<p class="error">{syncError}</p>{/if}
+
+      <h3>Registro</h3>
+      <p class="hint">Cosa ha fatto ogni sincronizzazione da quando il programma è aperto, la più recente in alto.</p>
+      {#each log as r (r.at)}
+        <div class="round">
+          <div class="round-head"><b>{new Date(r.at).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'medium' })}</b><span>{r.error ? 'Errore' : summary(r)}</span></div>
+          {#if r.error}<p class="error">{r.error}</p>{/if}
+          {#if r.applied.length}
+            <ul>
+              {#each r.applied as a (a.hlc)}
+                <li class:old={!a.current}>
+                  <span class="tag">{tag(a)}</span>
+                  <span>{a.label}{#if !a.current}<small> · più vecchia della versione già qui: resta solo nella cronologia</small>{/if}</span>
+                  <small class="from" title="PC che ha fatto la modifica">PC {a.machine.slice(0, 4)}</small>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          {#if r.more}<p class="hint">… e altre {r.more}</p>{/if}
+        </div>
+      {:else}
+        <p class="hint">Ancora niente da registrare.</p>
+      {/each}
     </div>
   {:else}
     <div class="page">
@@ -325,6 +479,12 @@
   .mini { width: 72px; aspect-ratio: 16 / 9; flex: none; border-radius: 6px; overflow: hidden; outline: 1px solid var(--border); }
   .meta { display: flex; flex-direction: column; min-width: 0; }
   .meta small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .meta { flex: 1; }
+  .item.gone, .versions .item { border: 1px solid var(--border); border-radius: 10px; }
+  .versions { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+  .plain { border-color: transparent; background: transparent; color: var(--muted); }
+  .item.gone { flex-wrap: wrap; }
+  .item.gone button { flex: 1 0 100%; }
 
   .editor { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
   /* Not a grid: Screen uses size containment, and a grid row sized from its content collapses to 0 under it. */
@@ -346,6 +506,20 @@
 
   .page { overflow-y: auto; padding: 24px; max-width: 760px; }
   .hint { color: var(--muted); margin-top: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .path { overflow-wrap: anywhere; }
+  h3 { margin: 28px 0 4px; }
+  .id { color: var(--muted); font-family: ui-monospace, monospace; }
+  .round { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+  .round-head span { color: var(--muted); }
+  .round ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .round li { display: flex; gap: 10px; align-items: baseline; }
+  .round li > span:nth-child(2) { flex: 1; min-width: 0; }
+  .round li.old { color: var(--muted); }
+  .round small { color: var(--muted); }
+  .tag { flex: none; font-size: 0.8rem; font-weight: 600; padding: 1px 8px; border-radius: 6px; background: var(--chip); }
+  .round .error { margin: 6px 0 0; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px 16px; align-items: center; }
   .monitors { display: flex; flex-direction: column; gap: 10px; }
   .mon { flex-direction: row; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); cursor: pointer; }

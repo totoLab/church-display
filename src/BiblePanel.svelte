@@ -1,6 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
-  import { send, api } from './live.svelte.js';
+  import { send, api, live } from './live.svelte.js';
 
   // `compact`: phone layout (one picker at a time). `onshown`: called after a verse is sent live.
   let { compact = false, onshown = () => {} } = $props();
@@ -13,9 +13,13 @@
   let step = $state('book'); // compact only: book | chapter | verse
   let ot = $state(false); // testament shown in the book grid
 
-  api('/api/bible').then((b) => {
-    translation = b.translation;
-    books = b.books;
+  // Reloaded when sync brings in another Bible.
+  $effect(() => {
+    live.library;
+    api('/api/bible').then((b) => {
+      translation = b.translation;
+      books = b.books;
+    });
   });
 
   // Typed reference → resolved name, live as you type.

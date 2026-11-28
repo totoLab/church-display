@@ -201,6 +201,41 @@ impl Settings {
         Ok(self)
     }
 
+    /// What the Settings screen changed (`mine` against the `base` it started from), applied on top of `self`, the
+    /// current settings. Changes merged from other PCs while the screen was open survive, unless the screen changed the
+    /// same theme or the same field (then the screen's edit is the newer one and wins).
+    pub fn rebased(&self, base: &Settings, mine: &Settings) -> Settings {
+        let mut s = self.clone();
+        let find = |v: &[Theme], id: &str| v.iter().find(|t| t.id == id).cloned();
+        let ids: std::collections::BTreeSet<_> = base.themes.iter().chain(&mine.themes).map(|t| t.id.clone()).collect();
+        for id in ids {
+            let (b, m) = (find(&base.themes, &id), find(&mine.themes, &id));
+            if b == m {
+                continue;
+            }
+            match m {
+                Some(t) => match s.themes.iter_mut().find(|x| x.id == id) {
+                    Some(x) => *x = t,
+                    None => s.themes.push(t),
+                },
+                None => s.themes.retain(|x| x.id != id),
+            }
+        }
+        for (field, b, m) in [(&mut s.default_theme, &base.default_theme, &mine.default_theme), (&mut s.bible_theme, &base.bible_theme, &mine.bible_theme), (&mut s.output_monitor, &base.output_monitor, &mine.output_monitor)] {
+            if b != m {
+                *field = m.clone();
+            }
+        }
+        for k in base.book_themes.keys().chain(mine.book_themes.keys()) {
+            match (base.book_themes.get(k), mine.book_themes.get(k)) {
+                (b, m) if b == m => {}
+                (_, Some(m)) => _ = s.book_themes.insert(k.clone(), m.clone()),
+                (_, None) => _ = s.book_themes.remove(k),
+            }
+        }
+        s
+    }
+
     fn by_id(&self, id: &str) -> Option<&Theme> {
         self.themes.iter().find(|t| t.id == id)
     }
@@ -228,6 +263,32 @@ mod tests {
 
     fn theme(id: &str) -> Theme {
         Theme { id: id.into(), name: id.into(), ..Theme::default() }
+    }
+
+    #[test]
+    fn rebased_keeps_what_sync_brought_in_meanwhile() {
+        let base = Settings { themes: vec![theme("a"), theme("b")], default_theme: "a".into(), ..Settings::default() };
+        // While the screen was open, sync changed "b", added "c" and set a Bible theme.
+        let mut now = base.clone();
+        now.themes[1].size = 150;
+        now.themes.push(theme("c"));
+        now.bible_theme = "c".into();
+        // The screen only renamed "a" and gave a songbook a theme.
+        let mut mine = base.clone();
+        mine.themes[0].name = "Nuovo nome".into();
+        mine.book_themes.insert("Libro".into(), "a".into());
+
+        let s = now.rebased(&base, &mine);
+        assert_eq!(s.themes.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!((s.themes[0].name.as_str(), s.themes[1].size), ("Nuovo nome", 150));
+        assert_eq!((s.bible_theme.as_str(), s.book_themes["Libro"].as_str()), ("c", "a"));
+
+        // Deleting on the screen deletes; a theme sync changed but the screen didn't touch stays as sync left it.
+        let mut mine = base.clone();
+        mine.themes.remove(0);
+        mine.default_theme = "b".into();
+        let s = now.rebased(&base, &mine);
+        assert_eq!((s.themes.len(), s.default_theme.as_str(), s.themes[0].size), (2, "b", 150));
     }
 
     #[test]

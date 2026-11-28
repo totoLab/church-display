@@ -55,13 +55,14 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Live screen shows the whole song as a scrollable list (verse on air highlighted, list follows it) so the reader can see every verse.
 
 ### Sync
-- Song library synced between PCs over the internet via Google Drive (other cloud storage possibly later).
+- Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
+- Synced: songs (with history), the Bible, themes with their images, and the default themes (global, per songbook, Bible). Per PC: the output monitor.
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 
 - Later (post-MVP): integration with the innari.it sync system. Scope and access still to be defined (see PLAN.md).
 
 ### MVP (first Sunday)
-- Songs + one Bible, phone remote, Google Drive sync, VideoPsalm import.
+- Songs + one Bible, phone remote, folder sync (tested with Google Drive), VideoPsalm import.
 
 ### Project
 - Name: ChurchDisplay. License: MIT.

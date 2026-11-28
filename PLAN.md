@@ -19,7 +19,7 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
 │ Change log (source of truth, = edit history)      │
 │ Live state (current item, slide, blank/logo, bg)  │
 │ HTTP + WebSocket server (axum) on LAN             │
-│ Sync engine: log files ↔ Google Drive             │
+│ Sync engine: log files ↔ shared folder            │
 │ Importers: VideoPsalm, OpenLP                     │
 └───────────────────────────────────────────────────┘
       ▲ WS            ▲ WS             ▲ WS          ▲ WS (LAN)
@@ -46,24 +46,25 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
   Image effects are light CSS-filter ones: blur, darken/brighten, colour tint (exact set to settle when built).
 - **Settings:** output monitor, themes and their defaults (global, per songbook, Bible), and more still to define (see Open decisions).
 
-## Sync (Google Drive, over the internet)
-Each machine **appends** changes to its **own** log file in a Drive app folder:
-`sync/<machine-id>.jsonl`, one line per change `{hlc_timestamp, song_id, full_song | deleted}`.
+## Sync (shared folder, over the internet)
+The user picks a folder that some other tool keeps in sync (Google Drive for desktop, NAS, Dropbox, Syncthing).
+Each push writes a **new** file, never rewritten: `changes/<machine>-<last hlc>-<count>.jsonl`, one line per change
+`{hlc, machine, kind, id, data | null}` (`kind` = song, theme, defaults or bible). Details: kb/sync.md.
 
-- No two machines ever write the same file, so cloud storage can't produce conflicted copies.
-- Merge = read all logs, keep the latest change per song by hybrid logical clock (last edit wins).
-- **Edit history is free**: the logs *are* the history. "Restore previous version" re-appends an old entry.
+- No two machines ever write the same file, and no file is ever rewritten, so cloud storage can't produce conflicted
+  copies, and Drive never re-uploads a growing log. `count` tells a complete file from one still arriving.
+- Merge = read the files not merged yet, keep the latest change per song/theme by hybrid logical clock (last edit wins).
+- **Edit history is free**: the change log *is* the history. Restoring an old version (song or theme) logs it again as a new change.
 - Bibles, images and logos are uploaded as plain blobs (`assets/<sha256>`), referenced by hash.
-- Drive access: OAuth "desktop app" flow + `drive.file` scope (only files the app created).
-  The sync engine talks to a tiny "folder" interface (list / read / append / upload), so a
-  plain local folder (Syncthing, Dropbox, OneDrive) works too and is what the tests use.
+- Themes and their defaults sync too, last edit wins with history, like songs. The output monitor stays per PC.
+- No OAuth or cloud API in the app: it only reads and writes files in the folder, so any provider works and tests use a temp dir.
 - Log compaction (snapshots) only if logs actually get big.
 
 ### Later: innari.it integration
 innari.it is an Italian web app for worship teams (songs with chords, "innari" = hymnals, groups, setlists, Bible, built-in
 projection) with a real-time **master/follower** sync: a master leads and followers' devices show the same song.
 Its public pages document **no API, SDK or import/export format**, so the design is open until we know what we get access to.
-- Candidate scopes (pick later): (a) sync the song library with innari.it hymnals instead of or alongside Google Drive;
+- Candidate scopes (pick later): (a) sync the song library with innari.it hymnals instead of or alongside the shared folder;
   (b) ChurchDisplay as a follower or master of an innari.it session, so the song on screen follows the team's setlist;
   (c) import songs from innari.it (a scraper of `/innari/?iddoc=` already exists in `batch_song_processor`; not suitable
   as an integration).
@@ -116,13 +117,13 @@ Its public pages document **no API, SDK or import/export format**, so the design
 
 **M1. MVP (first Sunday)** — in progress: UI built to the design canvas; done = ✔, still to do = rest. Songbooks list in song-number order; operator columns are resizable.
 - Song library: SQLite + FTS5 ✔ (change log with HLC, history/restore and merge in the core, tested; see kb/database.md), search ✔ (title + lyrics + number, accent-insensitive, songbook filter), song editor ✔ (in the middle column next to the song list; new/edit/delete, move or copy to another songbook, new songbooks, next free number suggested; explicit Save; saving never changes the screen, "Aggiorna lo schermo" (only for the song on air) puts the new version on screen on the same slide; "Incolla tutto il testo" splits pasted lyrics into slides; slides too long for the screen are flagged, with "Dividi in due"), history UI ✔ (every version, restore, "Canti eliminati" to undo a delete).
-- VideoPsalm song + Bible import: parsers ✔, first-run import from `samples/` ✔ (1,306 songs + Bible). Still to do: an import screen (pick files, add a songbook or swap the Bible on an existing library), since installed builds have no `samples/` folder.
+- VideoPsalm song + Bible import: parsers ✔ (1,306 songs + Bible from `samples/`). The automatic first-run import from `samples/` was removed (2026-11-28): it logged every song as a fresh edit, so after sync it would replace other PCs' corrections. A new PC gets its library through sync. Still to do: an import screen (pick files, add a songbook or swap the Bible) that only adds songs the library lacks.
 - Bible: typing + pickers ✔, next/prev verse ✔ (rolls into the next chapter/book).
 - Projector output: Blank ✔, Logo ✔ (theme's logo image, app name as text if none).
 - Global themes ✔ (font, size, colours, text effects: weight, italic, caps, outline, shadow controls, alignment, vertical position, spacing, band; solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.
 - Settings ✔: output monitor (listed by name, remembered; automatic = first monitor the operator window isn't on; moving between two real monitors verified on Windows, still to verify on Linux; hot-plug not handled), themes and their defaults. Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
-- Google Drive sync + history/restore.
+- Shared-folder sync ✔ (songs, Bible, themes and defaults; see kb/sync.md), with a progress percentage ✔, theme history and restore ✔, and Settings that never overwrite what sync brought in meanwhile ✔. Verified on an rclone Google Drive mount (Linux). Still to verify: Google Drive for desktop on Windows (in progress), the folder dialog on Windows, a round trip to a second PC.
 - IT/EN UI.
 - Windows installer (MSI via Tauri) + Linux AppImage/.deb, built by GitHub Actions.
 
@@ -143,15 +144,12 @@ Small issues raised during use, not yet scheduled.
 
 ## Risks
 - **VideoPsalm format is undocumented**: verify in M0 with real files.
-- **Google OAuth app**: `drive.file` is non-sensitive, but the consent screen still needs a
-  name, privacy policy URL and brand verification before public release. Testing mode
-  works for up to 100 named users meanwhile.
+- **Folder sync tools**: they upload files late or half-written. Write to a temp name and rename; skip unreadable files and retry next round.
 - **Output monitor on Wayland**: GNOME reports no primary monitor and ignores app-set window positions. Pick the monitor the operator window is *not* on, and use `set_fullscreen_on_monitor`, never `position()`. On Windows, verified with two monitors (see kb/windows.md).
 - **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
 
 ## Open decisions
-- **What else goes in Settings** beyond the output monitor and themes (e.g. language, Drive account, remote address).
-- **Do themes sync between PCs?** Settings are per machine for now; images are already stored by hash, ready for `assets/<sha256>`.
+- **What else goes in Settings** beyond the output monitor and themes (e.g. language, sync folder, remote address).
 - **innari.it integration**: what exactly to integrate (library sync, master/follower live sync, or import), and how we get access
   (no public API documented; needs an agreement, credentials or an export format from the people who run it).
 - Meaning of VideoPsalm verse `Tag` values 2, 3, 4, 6, 7, 9.

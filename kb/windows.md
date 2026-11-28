@@ -37,11 +37,6 @@ WebView2 ships with Windows 10/11. Then `npm ci`, `npm run tauri dev`. Open a ne
 - Phone remote from a real phone (Windows Firewall).
 - The church PC itself.
 
-## Sample songbooks in a subfolder
-
-First-run import reads only the `*.json` files directly in `samples/` (no subfolders, `.vpc` and `.bak` ignored). For
-another folder, set `CHURCHDISPLAY_SONGS` before starting: `$env:CHURCHDISPLAY_SONGS = '<folder>'`.
-
 ## Line endings
 
 Files are LF on every OS: `.gitattributes` sets `eol=lf`, overriding Git for Windows' default `core.autocrlf=true`,
