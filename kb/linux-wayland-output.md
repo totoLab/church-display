@@ -25,8 +25,8 @@ Verified with `/api/debug` (see [debugging.md](debugging.md)) on a laptop panel 
 - Monitor picker in Settings (built 2026-11-25): `place_output` leaves fullscreen first, then `set_fullscreen_on_monitor`.
   Verified on Windows with two monitors. On Linux/Wayland it does **not** work, see below.
 - Hot-plug: a thread polls `available_monitors()` every 2 s and re-runs `place_output` when the list changes.
-  Verified on Windows (unplug → preview window, replug → fullscreen). On GNOME a replugged monitor hits the same
-  limitation below: the projector may need Super+Shift+arrow to reach it.
+  Verified on Windows (unplug → preview window, replug → fullscreen). On GNOME, replugging the monitor the projector
+  was on brings it back there by itself; only choosing another monitor in Settings needs Super+Shift+arrow.
 
 ## GNOME ignores the chosen monitor (Mutter 51.1, GTK 3.24.52, 2026-11-28)
 
