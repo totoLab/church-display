@@ -41,4 +41,7 @@ Images and Bible files travel as `assets/<sha256>`.
 - End to end without a GUI: two headless instances with their own `XDG_DATA_HOME` and `CHURCHDISPLAY_PORT`, `meta.sync_folder`
   set with sqlite, then `POST /api/sync/now`. Verified 2026-11-27: 1,306 songs + Bible + a theme from A to B, an edit from B to A,
   output monitor stayed per PC.
-- Not yet verified: the folder dialog (needs a GUI), Windows, a real Google Drive for desktop or rclone folder.
+- Verified 2026-11-28 on an rclone Google Drive mount (Linux): the first push (1,306 songs + Bible, 1.2 MB file), theme
+  edits as small files, images and the Bible as assets, an older file from a second PC merged. All files complete, no
+  `.tmp` leftovers. Two PCs that had both imported the same samples had identical song content, so nothing was overwritten.
+- Not yet verified: the folder dialog on Windows, Google Drive for desktop, a round trip back to the second PC.
