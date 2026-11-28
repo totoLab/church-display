@@ -29,8 +29,8 @@ WebView2 ships with Windows 10/11. Then `npm ci`, `npm run tauri dev`. Open a ne
 - Settings → Schermo: moving between `DISPLAY1` and `DISPLAY2`, back to automatic, and a name that isn't connected all
   place the window correctly, without restarting.
 - Hot-plug (2026-11-28): a thread polls the monitor list every 2 s and calls `place_output` again when names or
-  positions change (Tauri has no monitor-added event). Not yet tried on Windows: plug the projector in with the app
-  running and check it goes fullscreen; unplug it and check it becomes the small preview window.
+  positions change (Tauri has no monitor-added event). Verified: unplugging the projector
+  monitor turns it into the small preview window; plugging it back in puts it fullscreen again.
 
 ## Still to verify
 
