@@ -298,6 +298,18 @@ impl Db {
     }
 
     /// Import many songs in one transaction (VideoPsalm import). Unchanged songs log nothing. Returns how many changed.
+    /// How an imported song fits the library: "present" (this song is or was here: same id, even if deleted since, so an
+    /// import never undoes an edit or a delete), "duplicate" (another song has its number in that songbook) or "new".
+    pub fn song_fit(&self, s: &Song) -> Result<&'static str> {
+        let known: bool = self.conn.query_row("SELECT count(*) FROM changes WHERE kind = 'song' AND song_id = ?1", [&s.id], |r| r.get(0))?;
+        let here: bool = self.conn.query_row("SELECT count(*) FROM songs WHERE id = ?1", [&s.id], |r| r.get(0))?;
+        if known || here {
+            return Ok("present");
+        }
+        let taken: bool = s.number > 0 && self.conn.query_row("SELECT count(*) FROM songs WHERE book = ?1 AND number = ?2", params![s.book, s.number], |r| r.get(0))?;
+        Ok(if taken { "duplicate" } else { "new" })
+    }
+
     pub fn import_songs(&mut self, songs: &[Song]) -> Result<usize> {
         self.conn.execute_batch("BEGIN")?;
         let r = songs.iter().try_fold(0, |n, s| Ok(n + self.save_song(s)? as usize));
@@ -958,6 +970,19 @@ mod tests {
         db.log_existing_settings().unwrap();
         let c = db.local_changes("").unwrap();
         assert_eq!((c.len(), c[0].kind.as_str()), (1, "theme"));
+    }
+
+    #[test]
+    fn import_only_adds_missing_songs() {
+        let mut db = Db::memory().unwrap();
+        db.import_songs(&[song("a", "L", 1, "Uno", "x"), song("b", "L", 2, "Due", "x")]).unwrap();
+        db.delete_song("b").unwrap();
+        let fit = |db: &Db, s: Song| db.song_fit(&s).unwrap();
+        assert_eq!(fit(&db, song("a", "L", 1, "Uno, nuova versione", "y")), "present");
+        assert_eq!(fit(&db, song("b", "L", 2, "Due", "x")), "present"); // deleted here: stays deleted
+        assert_eq!(fit(&db, song("c", "L", 1, "Altro", "x")), "duplicate");
+        assert_eq!(fit(&db, song("d", "L", 3, "Tre", "x")), "new");
+        assert_eq!(fit(&db, song("e", "L", 0, "Senza numero", "x")), "new");
     }
 
     #[test]
