@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import { api, post, live, syncText } from './live.svelte.js';
   import Screen from './Screen.svelte';
+  import Import from './Import.svelte';
   import { untrack } from 'svelte';
 
   // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows.
@@ -11,7 +12,7 @@
   let monitors = $state([]);
   let machine = $state(''); // this PC's id in the sync folder (the log shows other PCs by its first 4 characters)
   let books = $state([]);
-  let tab = $state('themes'); // themes | defaults | output | sync
+  let tab = $state('themes'); // themes | defaults | output | sync | import
   let cur = $state(''); // theme being edited
   let status = $state(''); // '', 'saving', 'saved', or an error
   let confirmDelete = $state(false);
@@ -146,7 +147,7 @@
   });
   const KIND = { song: 'Canto', theme: 'Tema' };
   const ACTION = { new: 'nuovo', edit: 'modificato', deleted: 'eliminato' };
-  const tag = (a) => (a.kind === 'bible' ? 'Bibbia' : a.kind === 'defaults' ? 'Modificato' : `${KIND[a.kind]} ${ACTION[a.action]}`);
+  const tag = (a) => (a.kind === 'bibles' ? `Bibbia ${a.action === 'deleted' ? 'eliminata' : 'salvata'}` : a.kind === 'bible' ? 'Bibbia in uso' : a.kind === 'defaults' ? 'Modificato' : `${KIND[a.kind]} ${ACTION[a.action]}`);
   const summary = (r) =>
     [r.applied.length + r.more && `${r.applied.length + r.more} ${r.applied.length + r.more === 1 ? 'modifica ricevuta' : 'modifiche ricevute'}`, r.pushed && `${r.pushed} ${r.pushed === 1 ? 'inviata' : 'inviate'}`]
       .filter(Boolean)
@@ -158,8 +159,8 @@
     save();
   }
 
-  // Ctrl 1…4 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
-  const TABS = ['themes', 'defaults', 'output', 'sync'];
+  // Ctrl 1…5 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
+  const TABS = ['themes', 'defaults', 'output', 'sync', 'import'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape' || (ctrl && e.key === ',')) return e.preventDefault(), onclose();
@@ -182,6 +183,7 @@
       <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />Tema per contenuto<small>Ctrl 2</small></button>
       <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />Schermo<small>Ctrl 3</small></button>
       <button class:primary={tab === 'sync'} onclick={() => (tab = 'sync')}><Icon name="refresh" />Sincronizzazione<small>Ctrl 4</small></button>
+      <button class:primary={tab === 'import'} onclick={() => (tab = 'import')}><Icon name="download" />Importa<small>Ctrl 5</small></button>
     </div>
     <span class="grow"></span>
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
@@ -400,6 +402,8 @@
         {/each}
       </div>
     </div>
+  {:else if tab === 'import'}
+    <Import />
   {:else if tab === 'sync'}
     <div class="page">
       <p class="hint">
@@ -488,10 +492,12 @@
   header { height: 64px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
   header b { font-size: 1.1rem; }
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
-  .tabs button { height: 40px; padding: 0 18px; border: 0; background: transparent; font-weight: 600; }
+  .tabs button { height: 40px; padding: 0 18px; border: 0; background: transparent; font-weight: 600; white-space: nowrap; }
   .tabs button small { margin-left: 6px; opacity: .6; font-weight: 400; }
   /* Below ~1200px the four tabs and Chiudi no longer fit: drop the key hints (still in the ? sheet) and tighten. */
   @media (max-width: 1200px) { .tabs button small { display: none; } .tabs button { padding: 0 12px; } header { gap: 12px; } }
+  /* Five tabs: below 1100px the icons go too, or Chiudi is pushed off screen at the 960px minimum. */
+  @media (max-width: 1100px) { .tabs button :global(.icon) { display: none; } }
   .tabs button.primary { background: var(--accent); color: #fff; }
   .grow { flex: 1; }
   .status { color: var(--muted); font-size: 0.9rem; }

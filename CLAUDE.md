@@ -43,6 +43,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Import
 - VideoPsalm: songs + Bibles. The user's Bible sample (`samples/bible.json`) is a plain JSON verse list, not VideoPsalm format; support that format too.
+- Import screen lives in Settings (Importa tab). Songs: only songs the library lacks are added. Bibles: from a file or downloaded from getBible (public domain); the download list is filterable by language, Italian by default.
 - OpenLP: songs + Bibles (post-MVP).
 
 ### Outputs
