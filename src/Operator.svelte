@@ -234,7 +234,7 @@
         </select>
       </label>
       <div class="btns">
-        <button class="dark" class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto<small>B</small></button>
+        <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto<small>B</small></button>
         <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo<small>L</small></button>
       </div>
       <span class="grow"></span>

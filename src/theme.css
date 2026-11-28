@@ -21,9 +21,6 @@
   --hover: #eef0f3;
   --accent-hover: #1e40af;
   --live-hover: #a11d17;
-  --strong-bg: #111418;
-  --strong-border: #111418;
-  --strong-hover: #2a2f36;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -44,9 +41,6 @@
     --hover: #262b34;
     --accent-hover: #5282f0;
     --live-hover: #ef4a4f;
-    --strong-bg: #000000;
-    --strong-border: #6b7280;
-    --strong-hover: #1c2027;
   }
 }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
@@ -64,8 +58,6 @@ input:focus { border-color: var(--accent); }
 input::placeholder { color: var(--muted); }
 .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .primary:hover { background: var(--accent-hover); }
-.dark { background: var(--strong-bg); border-color: var(--strong-border); color: #fff; }
-.dark:hover { background: var(--strong-hover); }
 .on { background: var(--live); border-color: var(--live); color: #fff; }
 .on:hover { background: var(--live-hover); }
 
