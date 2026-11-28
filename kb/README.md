@@ -10,7 +10,7 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 |---|---|
 | [decisions.md](decisions.md) | Dated decision log: what was decided and why |
 | [videopsalm-format.md](videopsalm-format.md) | VideoPsalm songbook + JSON Bible file formats, song numbers, section tags |
-| [database.md](database.md) | SQLite library: change log, HLC, FTS5 search, first-run import, startup time |
+| [database.md](database.md) | SQLite library: change log, HLC, FTS5 search, first run (empty; why no automatic import), startup time |
 | [bible-lookup.md](bible-lookup.md) | Typed references (`gv 3 16`), abbreviations, chapter navigation |
 | [linux-wayland-output.md](linux-wayland-output.md) | Putting the projector window on the right monitor (GNOME/Wayland) |
 | [windows.md](windows.md) | Building and testing on Windows: setup, quirks, what is still unverified |

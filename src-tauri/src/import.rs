@@ -238,6 +238,9 @@ mod tests {
         let mut songs = 0;
         for e in std::fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
+            if p.extension().is_none_or(|x| x != "json") {
+                continue; // subfolders, .vpc, .bak
+            }
             let src = std::fs::read_to_string(&p).unwrap();
             if p.ends_with("bible.json") {
                 let b = json_bible(&src).unwrap();

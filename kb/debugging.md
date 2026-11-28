@@ -34,9 +34,10 @@ is laid out at 980px and shrunk, so everything looks about half size. Shoot such
 ## 2b. A throwaway test instance (don't write test data into the real library)
 
 Song edits are append-only history (and will sync), so never test writes against the `tauri dev` instance. Run a second
-core headless on another port, with a temp library filled from synthetic VideoPsalm files, plus a second Vite pointing at it:
+core headless on another port, with its own empty library, plus a second Vite pointing at it. Fill it with synthetic songs
+through `POST /api/songs` (or point it at a temp sync folder); never copy the real library in, its songs would sync.
 ```
-XDG_DATA_HOME=$TMP/data CHURCHDISPLAY_PORT=7788 CHURCHDISPLAY_HEADLESS=1 CHURCHDISPLAY_SONGS=$TMP/songs \
+XDG_DATA_HOME=$TMP/data CHURCHDISPLAY_PORT=7788 CHURCHDISPLAY_HEADLESS=1 \
   src-tauri/target/debug/churchdisplay &
 CD_CORE=http://127.0.0.1:7788 npx vite --port 1421 &
 node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "click:Nuovo canto" "fill:.meta .title input=Prova"

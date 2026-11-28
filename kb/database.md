@@ -34,11 +34,16 @@ Last edit wins = `max(hlc)` per song. Merging is idempotent (`INSERT OR IGNORE` 
 - Lock order: `live` before `db`. `Core::song_changed` must be called with the `db` lock released.
 
 ## First run
-An empty library imports the VideoPsalm `*.json` and `bible.json` from `$CHURCHDISPLAY_SONGS` (default `samples/`).
-Only when empty, so local edits survive restarts. Temporary until there is an import screen.
+A new library starts empty: no songs, no Bible, stock themes. It gets everything by picking the sync folder.
+There used to be an automatic import from `samples/` (`$CHURCHDISPLAY_SONGS`); it was removed on 2026-11-28 because it
+was dangerous: `save_song` logs every new song as an edit made *now*, and song ids are VideoPsalm GUIDs (the same on
+every PC), so a fresh PC that found the songbooks would, after its first sync, replace every other PC's corrections
+with the original lyrics ("last edit wins"). The import code stays (`first_run_import`, parsers, `Db::import_songs`) for future imports; only the
+automatic call at startup was removed.
+Rule for the future import screen: only add songs (and songbooks) the library doesn't have; never log over existing ids.
 
 ## Startup time (debug build, 1,306 songs + 31,105 verses)
-First run (import) ≈ 1.3 s; normal start ≈ 250 ms. Logged as `library ready in …` on every start.
+Import of the samples (when there was one) ≈ 1.3 s; normal start ≈ 250 ms. Logged as `library ready in …` on every start.
 Release build not measured yet.
 
 ## Pitfalls

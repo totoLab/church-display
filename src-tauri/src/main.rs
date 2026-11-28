@@ -651,12 +651,14 @@ async fn asset(State(core): State<Shared>, uri: Uri) -> Response {
     }
 }
 
-// ponytail: until there is an import screen, an empty library is filled on first run from the VideoPsalm *.json
-// and `bible.json` in $CHURCHDISPLAY_SONGS (default: ../samples). Only when empty, so edits survive restarts.
+// Imports the VideoPsalm *.json and `bible.json` in $CHURCHDISPLAY_SONGS (default: ../samples) into an empty library.
+// Not called at startup any more (see kb/database.md): kept for the future import screen.
+#[allow(dead_code)]
 fn library_dir() -> String {
     std::env::var("CHURCHDISPLAY_SONGS").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../samples").into())
 }
 
+#[allow(dead_code)]
 fn first_run_import(db: &mut Db) -> db::Result<()> {
     let dir = std::path::PathBuf::from(library_dir());
     if db.song_count()? == 0 {
@@ -695,8 +697,7 @@ fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn st
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("library.sqlite");
-    let mut db = Db::open(&path)?;
-    first_run_import(&mut db)?;
+    let db = Db::open(&path)?;
     let bible = db.bible()?.map(BibleIndex::new);
     eprintln!("library {path:?}: {} songs, machine {}", db.song_count()?, db.machine());
     Ok((db, bible))
