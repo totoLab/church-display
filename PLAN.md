@@ -48,12 +48,13 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
 
 ## Sync (shared folder, over the internet)
 The user picks a folder that some other tool keeps in sync (Google Drive for desktop, NAS, Dropbox, Syncthing).
-Each machine **appends** changes to its **own** log file in that folder:
-`sync/<machine-id>.jsonl`, one line per change `{hlc_timestamp, song_id, full_song | deleted}`.
+Each push writes a **new** file, never rewritten: `changes/<machine>-<last hlc>-<count>.jsonl`, one line per change
+`{hlc, machine, kind, id, data | null}` (`kind` = song, theme, defaults or bible). Details: kb/sync.md.
 
-- No two machines ever write the same file, so cloud storage can't produce conflicted copies.
-- Merge = read all logs, keep the latest change per song by hybrid logical clock (last edit wins).
-- **Edit history is free**: the logs *are* the history. "Restore previous version" re-appends an old entry.
+- No two machines ever write the same file, and no file is ever rewritten, so cloud storage can't produce conflicted
+  copies, and Drive never re-uploads a growing log. `count` tells a complete file from one still arriving.
+- Merge = read the files not merged yet, keep the latest change per song/theme by hybrid logical clock (last edit wins).
+- **Edit history is free**: the change log *is* the history. Restoring an old version (song or theme) logs it again as a new change.
 - Bibles, images and logos are uploaded as plain blobs (`assets/<sha256>`), referenced by hash.
 - Themes and their defaults sync too, last edit wins with history, like songs. The output monitor stays per PC.
 - No OAuth or cloud API in the app: it only reads and writes files in the folder, so any provider works and tests use a temp dir.
@@ -122,7 +123,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - Global themes ✔ (font, size, colours, text effects: weight, italic, caps, outline, shadow controls, alignment, vertical position, spacing, band; solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.
 - Settings ✔: output monitor (listed by name, remembered; automatic = first monitor the operator window isn't on; moving between two real monitors verified on Windows, still to verify on Linux; hot-plug not handled), themes and their defaults. Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
-- Shared-folder sync ✔ (songs, Bible, themes and defaults; see kb/sync.md). Still to verify: the folder dialog, Windows, a real Google Drive for desktop / rclone folder.
+- Shared-folder sync ✔ (songs, Bible, themes and defaults; see kb/sync.md), with a progress percentage ✔, theme history and restore ✔, and Settings that never overwrite what sync brought in meanwhile ✔. Verified on an rclone Google Drive mount (Linux). Still to verify: Google Drive for desktop on Windows (in progress), the folder dialog on Windows, a round trip to a second PC.
 - IT/EN UI.
 - Windows installer (MSI via Tauri) + Linux AppImage/.deb, built by GitHub Actions.
 

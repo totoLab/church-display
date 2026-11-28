@@ -40,7 +40,10 @@ Images and Bible files travel as `assets/<sha256>`.
 - Theme history: `GET /api/themes/{id}/history`, `GET /api/themes/deleted`, `POST /api/themes/{id}/restore {hlc}`.
   Settings → theme → Cronologia, and "Temi eliminati" under the theme list. Every autosave is a version (sliders make
   many).
-
+- **The first round on a new PC is slow because of the folder, not the app.** Measured 2026-11-28: copying the folder
+  (≈ 6 MB: Bible + two 1.2 MB song files) through an rclone Google Drive mount took 35 s cold; merging it into an empty
+  library took under 1 s (debug build). Drive downloads files on first read, so the percentage crawls while it does.
+  With Google Drive for desktop, make the folder "Available offline" so files are already local.
 
 ## Testing
 - `cargo test`: `sync::tests::two_pcs_through_a_folder` (two in-memory DBs through a temp dir), plus merge/theme tests in `db.rs`.
