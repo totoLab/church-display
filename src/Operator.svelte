@@ -133,7 +133,7 @@
       ['→  ↓  Pag↓  Spazio', 'diapositiva successiva'],
       ['←  ↑  Pag↑', 'diapositiva precedente'],
       ['Inizio  Fine', 'prima / ultima diapositiva'],
-      ['1 … 9', 'strofa 1 … 9 del canto'],
+      ['1  …  9', 'strofa 1 … 9 del canto'],
       ['R', 'ritornello (il prossimo)'],
       ['B  oppure  .', 'schermo vuoto (di nuovo: lo toglie)'],
       ['L', 'logo (di nuovo: lo toglie)'],
@@ -152,6 +152,9 @@
     ]],
     ['Altro', [['Ctrl ,', 'impostazioni (Esc o di nuovo Ctrl , per chiudere)'], ['Ctrl ←  /  Ctrl →', 'nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 4)'], ['?  oppure  F1', 'questo elenco']]],
   ];
+
+  // Keys in KEYS are separated by two spaces; these words go between the chips, not in them.
+  const JOIN = ['oppure', '/', '…'];
 
   let slide = $derived(live.slides[live.index]);
 </script>
@@ -261,7 +264,7 @@
         {#each KEYS as [name, rows] (name)}
           <div class="kgroup">
             <h3>{name}</h3>
-            <dl>{#each rows as [k, what] (k + what)}<dt><kbd>{k}</kbd></dt><dd>{what}</dd>{/each}</dl>
+            <dl>{#each rows as [k, what] (k + what)}<dt>{#each k.split(/\s{2,}/) as key, i (i)}{#if JOIN.includes(key)}<span class="join">{key}</span>{:else}<kbd>{key}</kbd>{/if}{/each}</dt><dd>{what}</dd>{/each}</dl>
           </div>
         {/each}
       </div>
@@ -311,14 +314,16 @@
   kbd { font: inherit; font-weight: 700; font-size: 0.8rem; padding: 1px 6px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); background: var(--panel); white-space: nowrap; }
   .keys .all { margin-left: auto; min-height: 32px; padding: 0 10px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
   .veil { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.45); display: grid; place-items: center; padding: 24px; }
-  .sheet { background: var(--panel); color: var(--text); border-radius: 14px; padding: 20px 24px; max-width: 760px; width: 100%; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .sheet { background: var(--panel); color: var(--text); border-radius: 14px; padding: 20px 24px; max-width: 940px; width: 100%; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
   .sheet-head { display: flex; align-items: center; gap: 12px; }
   .sheet-head h2 { margin: 0; flex: 1; font-size: 1.3rem; }
   .sheet-head button { min-height: 44px; padding: 0 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
   .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 28px; }
   .kgroup { display: flex; flex-direction: column; gap: 8px; }
   h3 { margin: 0; font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: baseline; }
+  dl { margin: 0; display: grid; grid-template-columns: 10rem 1fr; gap: 8px 14px; align-items: baseline; }
+  dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+  .join { color: var(--muted); font-size: 0.8rem; }
   dd { margin: 0; }
   .empty { margin: auto; color: var(--muted); font-size: 1.1rem; }
   .cap { font-size: 0.8rem; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
