@@ -135,6 +135,21 @@
     if (r.error) syncError = r.error;
   }
 
+  // Sync log: what each round sent and brought in since the app started. Reloaded after every round.
+  let log = $state([]);
+  $effect(() => {
+    if (tab !== 'sync') return;
+    live.sync.last, live.sync.message;
+    api('/api/sync/log').then((l) => (log = l));
+  });
+  const KIND = { song: 'Canto', theme: 'Tema' };
+  const ACTION = { new: 'nuovo', edit: 'modificato', deleted: 'eliminato' };
+  const tag = (a) => (a.kind === 'bible' ? 'Bibbia' : a.kind === 'defaults' ? 'Modificato' : `${KIND[a.kind]} ${ACTION[a.action]}`);
+  const summary = (r) =>
+    [r.applied.length + r.more && `${r.applied.length + r.more} ${r.applied.length + r.more === 1 ? 'modifica ricevuta' : 'modifiche ricevute'}`, r.pushed && `${r.pushed} ${r.pushed === 1 ? 'inviata' : 'inviate'}`]
+      .filter(Boolean)
+      .join(' · ');
+
   function setBook(name, id) {
     if (id) s.book_themes[name] = id;
     else delete s.book_themes[name];
@@ -390,6 +405,29 @@
         {/if}
       </div>
       {#if syncError}<p class="error">{syncError}</p>{/if}
+
+      <h3>Registro</h3>
+      <p class="hint">Cosa ha fatto ogni sincronizzazione da quando il programma è aperto, la più recente in alto.</p>
+      {#each log as r (r.at)}
+        <div class="round">
+          <div class="round-head"><b>{new Date(r.at).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'medium' })}</b><span>{r.error ? 'Errore' : summary(r)}</span></div>
+          {#if r.error}<p class="error">{r.error}</p>{/if}
+          {#if r.applied.length}
+            <ul>
+              {#each r.applied as a (a.hlc)}
+                <li class:old={!a.current}>
+                  <span class="tag">{tag(a)}</span>
+                  <span>{a.label}{#if !a.current}<small> · più vecchia della versione già qui: resta solo nella cronologia</small>{/if}</span>
+                  <small class="from" title="PC che ha fatto la modifica">PC {a.machine.slice(0, 4)}</small>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          {#if r.more}<p class="hint">… e altre {r.more}</p>{/if}
+        </div>
+      {:else}
+        <p class="hint">Ancora niente da registrare.</p>
+      {/each}
     </div>
   {:else}
     <div class="page">
@@ -466,6 +504,17 @@
   .hint { color: var(--muted); margin-top: 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
   .path { overflow-wrap: anywhere; }
+  h3 { margin: 28px 0 4px; }
+  .round { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+  .round-head span { color: var(--muted); }
+  .round ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .round li { display: flex; gap: 10px; align-items: baseline; }
+  .round li > span:nth-child(2) { flex: 1; min-width: 0; }
+  .round li.old { color: var(--muted); }
+  .round small { color: var(--muted); }
+  .tag { flex: none; font-size: 0.8rem; font-weight: 600; padding: 1px 8px; border-radius: 6px; background: var(--chip); }
+  .round .error { margin: 6px 0 0; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px 16px; align-items: center; }
   .monitors { display: flex; flex-direction: column; gap: 10px; }
   .mon { flex-direction: row; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); cursor: pointer; }

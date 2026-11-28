@@ -37,6 +37,11 @@ Images and Bible files travel as `assets/<sha256>`.
   `Settings::rebased` applies only what changed since `base` on top of the current settings, under one db lock. So a
   theme merged while the screen is open survives its next save (unless the screen edited that same theme: then the
   screen's edit is newer and wins, per theme). The open screen reloads when sync brings changes and nothing is unsaved.
+- Sync log (Settings → Sincronizzazione → Registro, `GET /api/sync/log`): the last 30 rounds that sent or brought in
+  something, newest first, in memory only (gone on restart). `Db::merge` reports each change it hadn't seen
+  (`Touched::applied`: kind, new/edit/deleted, label, which PC, and `current` = false when it was older than the version
+  already here, so it only went into history). Max 50 items per round, the rest counted. An error is logged once until
+  the message changes, so an offline folder doesn't add a line every 2 minutes.
 - Theme history: `GET /api/themes/{id}/history`, `GET /api/themes/deleted`, `POST /api/themes/{id}/restore {hlc}`.
   Settings → theme → Cronologia, and "Temi eliminati" under the theme list. Every autosave is a version (sliders make
   many).

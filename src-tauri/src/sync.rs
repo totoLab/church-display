@@ -20,6 +20,8 @@ use std::sync::Mutex;
 pub struct Outcome {
     pub touched: Touched,
     pub bible: Option<Bible>,
+    /// How many of this PC's changes went to the folder.
+    pub pushed: usize,
 }
 
 fn other(e: impl ToString) -> io::Error {
@@ -134,7 +136,7 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
         }
         step();
     }
-    let mut out = Outcome::default();
+    let mut out = Outcome { pushed: mine.len(), ..Outcome::default() };
     if !files.is_empty() {
         out.touched = db.lock().unwrap().merge(&files).map_err(other)?;
     }

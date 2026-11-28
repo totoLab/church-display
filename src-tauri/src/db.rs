@@ -93,12 +93,28 @@ pub struct BibleRef {
     pub hash: String,
 }
 
-/// What a merge changed, so the core knows what to reload.
+/// What a merge changed, so the core knows what to reload, and what it brought in, for the sync log.
 #[derive(Debug, Default, PartialEq)]
 pub struct Touched {
     pub songs: bool,
     pub settings: bool,
     pub bible: bool,
+    pub applied: Vec<Applied>,
+}
+
+/// One change from another PC that a merge brought in (changes already known are not listed).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Applied {
+    pub hlc: String,
+    pub machine: String,
+    /// song | theme | defaults | bible
+    pub kind: String,
+    /// new | edit | deleted
+    pub action: String,
+    /// What it is: "12. Titolo (Raccolta)", a theme's name, the Bible's translation.
+    pub label: String,
+    /// false: older than the version already here (last edit wins), so it only went into the history.
+    pub current: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -123,6 +139,21 @@ fn now_ms() -> u64 {
 fn parse_hlc(h: &str) -> Option<(u64, u32)> {
     let mut p = h.splitn(3, '.');
     Some((p.next()?.parse().ok()?, p.next()?.parse().ok()?))
+}
+
+/// How the sync log names a change: "12. Titolo (Raccolta)", a theme's name, the Bible's translation.
+fn label(kind: &str, data: Option<&serde_json::Value>) -> String {
+    let s = |k: &str| data.and_then(|d| d.get(k)).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    match kind {
+        "song" => {
+            let n = data.and_then(|d| d.get("number")).and_then(|v| v.as_u64()).unwrap_or(0);
+            let title = if n > 0 { format!("{n}. {}", s("title")) } else { s("title") };
+            format!("{title} ({})", s("book"))
+        }
+        "theme" => s("name"),
+        "bible" => s("translation"),
+        _ => "Tema per contenuto".into(),
+    }
 }
 
 fn json_err(e: serde_json::Error) -> rusqlite::Error {
@@ -195,6 +226,15 @@ impl Db {
     fn set_meta(&self, key: &str, value: &str) -> Result<()> {
         self.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)", [key, value])?;
         Ok(())
+    }
+
+    /// Latest version that wasn't a deletion, to name something that was deleted.
+    fn last_version(&self, kind: &str, id: &str) -> Result<Option<serde_json::Value>> {
+        let json: Option<String> = self
+            .conn
+            .query_row("SELECT song FROM changes WHERE kind = ?1 AND song_id = ?2 AND song IS NOT NULL ORDER BY hlc DESC LIMIT 1", [kind, id], |r| r.get(0))
+            .optional()?;
+        json.map(|j| serde_json::from_str(&j).map_err(json_err)).transpose()
     }
 
     /// Latest data logged for a non-song entity (`None` = never logged, `Some(None)` = deleted).
@@ -326,6 +366,22 @@ impl Db {
                     let Some(t) = parse_hlc(&e.hlc) else { continue };
                     self.clock = self.clock.max(t);
                     let json = e.data.as_ref().map(|d| d.to_string());
+                    let known: bool = self.conn.query_row("SELECT count(*) FROM changes WHERE hlc = ?1", [&e.hlc], |r| r.get(0))?;
+                    if !known {
+                        let before = self.latest(&e.kind, &e.id)?; // None = never seen; Some(None) = deleted
+                        let shown = match (&e.data, &before) {
+                            (Some(d), _) => Some(d.clone()),
+                            (None, _) => self.last_version(&e.kind, &e.id)?,
+                        };
+                        // A theme never edited here (e.g. the stock "default") has no log yet but already exists.
+                        let exists = e.kind == "theme" && self.settings()?.themes.iter().any(|t| t.id == e.id);
+                        let action = match (&e.data, before) {
+                            (None, _) => "deleted",
+                            (Some(_), None | Some(None)) if !exists => "new",
+                            _ => "edit",
+                        };
+                        touched.applied.push(Applied { hlc: e.hlc.clone(), machine: e.machine.clone(), kind: e.kind.clone(), action: action.into(), label: label(&e.kind, shown.as_ref()), current: false });
+                    }
                     if e.kind == "song" {
                         let song = json.as_deref().map(serde_json::from_str::<Song>).transpose().map_err(json_err)?;
                         self.record(&Change { hlc: e.hlc.clone(), machine: e.machine.clone(), song_id: e.id.clone(), song })?;
@@ -346,6 +402,10 @@ impl Db {
             }
             if !themes.is_empty() || defaults {
                 touched.settings = self.apply_settings(&themes)?;
+            }
+            for a in &mut touched.applied {
+                let latest: String = self.conn.query_row("SELECT max(hlc) FROM changes WHERE kind = ?1 AND song_id = (SELECT song_id FROM changes WHERE hlc = ?2)", [&a.kind, &a.hlc], |r| r.get(0))?;
+                a.current = latest == a.hlc;
             }
             Ok(())
         })();
@@ -659,6 +719,34 @@ mod tests {
     /// Everything `db` has to send, as one sync file.
     fn file(db: &Db, name: &str) -> Vec<(String, Vec<Entry>)> {
         vec![(name.into(), db.local_changes("").unwrap())]
+    }
+
+    #[test]
+    fn merge_lists_what_it_brought_in() {
+        fn row(a: &Applied) -> (&str, &str, bool) {
+            (a.action.as_str(), a.label.as_str(), a.current)
+        }
+        let mut here = library();
+        let mut there = Db::memory().unwrap();
+        let got = there.merge(&file(&here, "h1")).unwrap().applied;
+        assert_eq!(got.iter().map(row).collect::<Vec<_>>(), [
+            ("new", "2. Città sul monte (Libro A)", true),
+            ("new", "1. Prima canzone (Libro A)", true),
+            ("new", "Senza numero (Libro B)", true),
+            ("new", "12. Dodici (Libro B)", true),
+        ]);
+        assert!(there.merge(&file(&here, "h1")).unwrap().applied.is_empty()); // already known: nothing new
+
+        // An edit and a deletion; an edit older than what is here only goes into history.
+        let after = here.local_changes("").unwrap().last().unwrap().hlc.clone();
+        here.save_song(&song("a", "Libro A", 2, "Città, corretto", "x")).unwrap();
+        here.delete_song("d").unwrap();
+        let old = here.local_changes(&after).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        there.save_song(&song("a", "Libro A", 2, "Più recente qui", "y")).unwrap();
+        let got = there.merge(&[("h2".into(), old)]).unwrap().applied;
+        assert_eq!(got.iter().map(row).collect::<Vec<_>>(), [("edit", "2. Città, corretto (Libro A)", false), ("deleted", "12. Dodici (Libro B)", true)]);
+        assert!(got.iter().all(|a| a.machine == here.machine() && a.kind == "song"));
     }
 
     #[test]

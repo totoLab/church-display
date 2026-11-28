@@ -77,6 +77,20 @@ struct Live {
     chosen: Option<String>,
 }
 
+/// One sync round in the log: what it sent, what it brought in, or why it failed.
+#[derive(Clone, Serialize)]
+struct Round {
+    /// Unix ms.
+    at: u64,
+    pushed: usize,
+    /// At most `LOG_ITEMS`; `more` counts the rest (a first sync brings in the whole library).
+    applied: Vec<db::Applied>,
+    more: usize,
+    error: String,
+}
+const LOG_ITEMS: usize = 50;
+const LOG_ROUNDS: usize = 30;
+
 /// Folder sync as the operator sees it (header dot, Settings).
 #[derive(Clone, Serialize, Default)]
 struct SyncState {
@@ -121,6 +135,8 @@ struct Core {
     /// Lock order: `live` before `settings`, never the other way round.
     settings: Mutex<Settings>,
     assets: std::path::PathBuf,
+    /// Recent sync rounds that did something, newest last (Settings → Sincronizzazione). In memory only.
+    sync_log: Mutex<std::collections::VecDeque<Round>>,
     phones: AtomicUsize,
     tx: broadcast::Sender<String>,
     app: tauri::AppHandle,
@@ -196,6 +212,14 @@ impl Core {
         if o.touched.songs || o.touched.settings || o.touched.bible {
             l.library += 1;
         }
+    }
+
+    fn log_round(&self, r: Round) {
+        let mut log = self.sync_log.lock().unwrap();
+        if log.len() == LOG_ROUNDS {
+            log.pop_front();
+        }
+        log.push_back(r);
     }
 
     fn set_sync(&self, f: impl FnOnce(&mut SyncState)) {
@@ -589,6 +613,11 @@ async fn sync_pick(State(core): State<Shared>) -> Response {
     Json(serde_json::json!({ "folder": folder })).into_response()
 }
 
+/// Recent sync rounds, newest first.
+async fn sync_log(State(core): State<Shared>) -> Json<Vec<Round>> {
+    Json(core.sync_log.lock().unwrap().iter().rev().cloned().collect())
+}
+
 async fn sync_now(State(core): State<Shared>) -> Json<serde_json::Value> {
     let _ = core.kick.send(true);
     Json(serde_json::json!({ "ok": true }))
@@ -619,14 +648,24 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
             };
             let result = sync::run(&core.db, std::path::Path::new(&folder), &core.assets, &report);
             core.set_sync(|s| s.progress = None);
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
             match result {
-                Ok(o) => {
+                Ok(mut o) => {
+                    let mut applied = std::mem::take(&mut o.touched.applied);
+                    let more = applied.len().saturating_sub(LOG_ITEMS);
+                    applied.truncate(LOG_ITEMS);
+                    if o.pushed > 0 || !applied.is_empty() {
+                        core.log_round(Round { at: now, pushed: o.pushed, applied, more, error: String::new() });
+                    }
                     core.synced(o);
-                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
                     core.set_sync(|s| (s.state, s.message, s.last) = ("ok".into(), String::new(), now));
                 }
                 Err(e) => {
                     eprintln!("sync: {e}");
+                    // A folder that stays offline fails every round: log it once, not every 2 minutes.
+                    if core.sync_log.lock().unwrap().back().is_none_or(|r| r.error != e.to_string()) {
+                        core.log_round(Round { at: now, pushed: 0, applied: vec![], more: 0, error: e.to_string() });
+                    }
                     core.set_sync(|s| (s.state, s.message) = ("error".into(), e.to_string()));
                 }
             }
@@ -804,7 +843,7 @@ fn main() {
             let folder = db.sync_folder()?;
             let (kick, kicked) = mpsc::channel();
             let core = Arc::new(Core {
-                db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), assets,
+                db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), assets, sync_log: Default::default(),
                 phones: AtomicUsize::new(0), tx, app: app.handle().clone(),
             });
             core.retheme(&mut core.live.lock().unwrap());
@@ -835,6 +874,7 @@ fn main() {
                 .route("/api/assets/{hash}", get(get_asset))
                 .route("/api/sync/pick", post(sync_pick))
                 .route("/api/sync/now", post(sync_now))
+                .route("/api/sync/log", get(sync_log))
                 .route("/api/sync/stop", post(sync_stop));
             #[cfg(debug_assertions)]
             let router = router.route("/api/debug", get(debug));
