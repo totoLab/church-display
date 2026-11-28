@@ -234,7 +234,7 @@
   {#if !song}
     <p class="empty">{status || 'Caricamento…'}</p>
   {:else if tab === 'edit'}
-    <div class="page scrolls">
+    <div class="page scrolls flush">
       {#if deleted}
         <div class="banner">
           <span>Questo canto è stato eliminato. Qui sotto c'è l'ultima versione.</span>
@@ -388,7 +388,7 @@
   .status.err, .warn { color: var(--live-ink); font-weight: 600; }
   .empty { margin: auto; color: var(--muted); }
 
-  .page { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 10px 8px 4px; display: flex; flex-direction: column; gap: 12px; }
+  .page { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 6px 8px 4px; margin-left: -4px; display: flex; flex-direction: column; gap: 12px; }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
   .meta { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; }
   .meta .title { grid-column: 1 / -1; }

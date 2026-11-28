@@ -46,6 +46,8 @@
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
 /* Scrolling lists: room for the scrollbar so it never sits on top of (or flush against) a button. */
 .scrolls { scrollbar-gutter: stable; padding-right: 10px; }
+/* In a column with 16px side padding: the scrollbar sits in that padding, so the list lines up with what's above it. */
+.scrolls.flush { margin-right: -16px; padding-right: 6px; }
 body { margin: 0; font-family: 'Inter Variable', Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
 button, input, select { font: inherit; color: var(--text); }
 button { cursor: pointer; touch-action: manipulation; background: var(--panel); border: 1px solid var(--control-border); border-radius: 10px; }
