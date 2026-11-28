@@ -165,7 +165,7 @@ impl Core {
         l.subtitle = b.translation.clone();
         l.slides = verses
             .iter()
-            .map(|v| Slide { label: format!("{}:{}", v.2, v.3), text: v.4.clone(), reference: format!("{name} {}:{}", v.2, v.3) })
+            .map(|v| Slide { label: format!("{}:{}", v.2, v.3), text: v.4.clone(), reference: format!("{name} {}:{} ({})", v.2, v.3, b.translation) })
             .collect();
         l.index = index.unwrap_or(l.slides.len() - 1).min(l.slides.len() - 1);
         l.chapter = Some((book, chapter));
