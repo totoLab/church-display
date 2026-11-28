@@ -9,6 +9,7 @@
 
   let s = $state(null); // the whole settings object, as the core keeps it
   let monitors = $state([]);
+  let machine = $state(''); // this PC's id in the sync folder (the log shows other PCs by its first 4 characters)
   let books = $state([]);
   let tab = $state('themes'); // themes | defaults | output | sync
   let cur = $state(''); // theme being edited
@@ -25,6 +26,7 @@
   }
   api('/api/settings').then((r) => {
     monitors = r.monitors;
+    machine = r.machine;
     adopt(r.settings);
   });
   api('/api/songbooks').then((b) => (books = b));
@@ -394,6 +396,8 @@
       <div class="grid">
         <span>Cartella</span>
         <b class="path">{live.sync.folder || 'Nessuna'}</b>
+        <span>Questo PC</span>
+        <span><b>PC {machine.slice(0, 4)}</b> <small class="id">{machine}</small></span>
         <span>Stato</span>
         <span class:error={live.sync.state === 'error'}>{syncText(live.sync)}</span>
       </div>
@@ -505,6 +509,7 @@
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
   .path { overflow-wrap: anywhere; }
   h3 { margin: 28px 0 4px; }
+  .id { color: var(--muted); font-family: ui-monospace, monospace; }
   .round { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
   .round-head span { color: var(--muted); }

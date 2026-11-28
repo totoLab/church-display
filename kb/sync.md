@@ -42,6 +42,8 @@ Images and Bible files travel as `assets/<sha256>`.
   (`Touched::applied`: kind, new/edit/deleted, label, which PC, and `current` = false when it was older than the version
   already here, so it only went into history). Max 50 items per round, the rest counted. An error is logged once until
   the message changes, so an offline folder doesn't add a line every 2 minutes.
+  The tab shows this PC's id ("Questo PC", from `GET /api/settings` → `machine`) in the same 4-character form the log
+  uses, so you can tell which PC made a change. The id is also the prefix of this PC's files in `changes/`.
 - Theme history: `GET /api/themes/{id}/history`, `GET /api/themes/deleted`, `POST /api/themes/{id}/restore {hlc}`.
   Settings → theme → Cronologia, and "Temi eliminati" under the theme list. Every autosave is a version (sliders make
   many).

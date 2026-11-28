@@ -528,7 +528,8 @@ async fn get_settings(State(core): State<Shared>) -> Json<serde_json::Value> {
         .map(|m| MonitorInfo { name: m.name().cloned().unwrap_or_default(), width: m.size().width, height: m.size().height, operator: Some(*m.position()) == mine })
         .collect();
     let settings = core.settings.lock().unwrap().clone();
-    Json(serde_json::json!({ "settings": settings, "monitors": monitors }))
+    let machine = core.db.lock().unwrap().machine().to_string();
+    Json(serde_json::json!({ "settings": settings, "monitors": monitors, "machine": machine }))
 }
 
 /// The Settings screen's whole object, and `base`: the version it started from (its last save, or what it loaded).
