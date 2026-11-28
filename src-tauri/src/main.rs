@@ -507,26 +507,45 @@ async fn get_settings(State(core): State<Shared>) -> Json<serde_json::Value> {
     Json(serde_json::json!({ "settings": settings, "monitors": monitors }))
 }
 
-/// Replace all settings (the Settings screen sends the whole object). What is on air follows at once.
-async fn save_settings(State(core): State<Shared>, Json(s): Json<Settings>) -> Response {
-    let s = match s.validated() {
-        Ok(s) => s,
-        Err(e) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e }))).into_response(),
-    };
-    let saved = core.db.lock().unwrap().save_settings(&s);
-    if let Err(e) = saved {
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": e.to_string() }))).into_response();
-    }
-    let moved = std::mem::replace(&mut *core.settings.lock().unwrap(), s.clone()).output_monitor != s.output_monitor;
-    core.retheme(&mut core.live.lock().unwrap());
-    core.broadcast();
-    let _ = core.kick.send(false);
-    if moved {
-        if let Err(e) = place_output(&core.app, &s.output_monitor) {
-            eprintln!("could not move the output window: {e}");
+/// The Settings screen's whole object, and `base`: the version it started from (its last save, or what it loaded).
+#[derive(Deserialize)]
+struct SaveSettings {
+    settings: Settings,
+    base: Settings,
+}
+
+/// Save what the Settings screen changed since `base`, on top of the current settings, so themes that sync brought
+/// in while the screen was open are kept. Answers with the result. What is on air follows at once.
+async fn save_settings(State(core): State<Shared>, Json(b): Json<SaveSettings>) -> Response {
+    // One db lock for read, rebase and save, so a sync merge can't slip in between.
+    let saved = {
+        let mut db = core.db.lock().unwrap();
+        match db.settings().map(|now| now.rebased(&b.base, &b.settings).validated()) {
+            Ok(Ok(s)) => db.save_settings(&s).map(|_| s),
+            Ok(Err(e)) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e }))).into_response(),
+            Err(e) => Err(e),
         }
+    };
+    match saved {
+        Ok(s) => Json(core.settings_changed(s)).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
-    Json(s).into_response()
+}
+
+impl Core {
+    /// Settings were saved on this PC: use them, put what is on air in its new theme, push soon, move the projector.
+    fn settings_changed(&self, s: Settings) -> Settings {
+        let moved = std::mem::replace(&mut *self.settings.lock().unwrap(), s.clone()).output_monitor != s.output_monitor;
+        self.retheme(&mut self.live.lock().unwrap());
+        self.broadcast();
+        let _ = self.kick.send(false);
+        if moved {
+            if let Err(e) = place_output(&self.app, &s.output_monitor) {
+                eprintln!("could not move the output window: {e}");
+            }
+        }
+        s
+    }
 }
 
 /// Pick the shared folder with the system's folder dialog (on this PC's screen), then sync at once.

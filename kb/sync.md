@@ -33,8 +33,11 @@ Images and Bible files travel as `assets/<sha256>`.
   Settings show "Sincronizzo… 42%". By file count, not bytes, so a big Bible file is one step.
 - Rounds: startup, 5 s after the last local change (song or settings save), "Sincronizza ora", every 2 min.
   The database lock is held only for database work, never while copying files.
-- Known gap: the Settings screen posts the whole settings object, so a theme merged while it is open is overwritten by
-  its next save (logged as a new change, so it is in history).
+- Settings and sync: the Settings screen posts `{settings, base}` (base = what it last loaded or saved);
+  `Settings::rebased` applies only what changed since `base` on top of the current settings, under one db lock. So a
+  theme merged while the screen is open survives its next save (unless the screen edited that same theme: then the
+  screen's edit is newer and wins, per theme). The open screen reloads when sync brings changes and nothing is unsaved.
+
 
 ## Testing
 - `cargo test`: `sync::tests::two_pcs_through_a_folder` (two in-memory DBs through a temp dir), plus merge/theme tests in `db.rs`.

@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import { api, post, live, syncText } from './live.svelte.js';
   import Screen from './Screen.svelte';
+  import { untrack } from 'svelte';
 
   // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows.
   let { onclose = () => {} } = $props();
@@ -14,24 +15,47 @@
   let status = $state(''); // '', 'saving', 'saved', or an error
   let confirmDelete = $state(false);
 
+  // What the core had when this screen last loaded or saved. Saves send it along, so the core applies only what was
+  // changed here and keeps what sync brought in meanwhile.
+  let base = null;
+  function adopt(settings) {
+    s = settings;
+    base = $state.snapshot(s);
+    if (!s.themes.some((t) => t.id === cur)) cur = s.default_theme;
+  }
   api('/api/settings').then((r) => {
-    s = r.settings;
     monitors = r.monitors;
-    cur = s.default_theme;
+    adopt(r.settings);
   });
   api('/api/songbooks').then((b) => (books = b));
 
-  // Debounced save of the whole object; the core answers with the cleaned-up version.
+  // Debounced save.
   let timer;
   function save() {
     status = 'saving';
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      const r = await post('/api/settings', $state.snapshot(s));
-      if (r.error) return (status = r.error);
+      const [snap, from] = [$state.snapshot(s), base];
+      base = snap;
+      const r = await post('/api/settings', { settings: snap, base: from });
+      if (r.error) {
+        status = r.error;
+        return adopt((await api('/api/settings')).settings); // show what is really saved
+      }
       status = 'saved';
     }, 300);
   }
+
+  // Sync brought in changes (the core bumps `library`): show them, unless this screen has edits not saved yet.
+  const unsaved = () => status === 'saving' || JSON.stringify($state.snapshot(s)) !== JSON.stringify(base);
+  $effect(() => {
+    live.library;
+    untrack(async () => {
+      if (!s) return;
+      const r = await api('/api/settings');
+      if (!unsaved() && JSON.stringify(r.settings) !== JSON.stringify(base)) adopt(r.settings);
+    });
+  });
 
   let theme = $derived(s?.themes.find((t) => t.id === cur));
   // Themes saved before the text effects existed lack those fields until the core fills them in; read with a fallback.
