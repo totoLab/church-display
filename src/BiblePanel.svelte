@@ -105,7 +105,7 @@
   {:else if error}
     <div class="err">{error}</div>
   {:else}
-    <div class="hint">Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16 — Invio per mostrare, Esc per uscire</div>
+    <div class="hint">Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16<br />Invio per mostrare · Esc per uscire</div>
   {/if}
   {#if !translation && books.length === 0}<div class="err">Nessuna Bibbia importata</div>{/if}
 
@@ -122,7 +122,7 @@
   <div class="pickers">
     {#if !compact || step === 'book'}
       <div class="col">
-        <div class="cap">LIBRO · TESTAMENTO</div>
+        <div class="cap">Libro · Testamento</div>
         <div class="testament" role="group" aria-label="Testamento">
           <button class:primary={ot} aria-pressed={ot} onclick={() => (ot = true)}>{compact ? 'Antico Testamento' : 'Antico'}</button>
           <button class:primary={!ot} aria-pressed={!ot} onclick={() => (ot = false)}>{compact ? 'Nuovo Testamento' : 'Nuovo'}</button>
@@ -132,7 +132,7 @@
             <div class="sec-name"><i></i>{g.name}</div>
             <div class="grid books">
               {#each g.books as b (b.no)}
-                <button class:primary={sel.book === b.no} class:long={b.name.length > 16} onclick={() => pickBook(b.no)}>{b.name}</button>
+                <button class:primary={sel.book === b.no} class:long={b.name.length > 14} title={b.name} onclick={() => pickBook(b.no)}>{b.name}</button>
               {/each}
             </div>
           </div>
@@ -142,7 +142,7 @@
     {#if !compact || step !== 'book'}
       <div class="col">
         {#if !compact || step === 'chapter'}
-          <div class="cap">CAPITOLO</div>
+          <div class="cap">Capitolo</div>
           <div class="grid nums">
             {#each chapters as c (c)}
               <button class:primary={sel.chapter === c} onclick={() => pickChapter(c)}>{c}</button>
@@ -152,7 +152,7 @@
           </div>
         {/if}
         {#if !compact || step === 'verse'}
-          <div class="cap">VERSETTO</div>
+          <div class="cap">Versetto</div>
           <div class="grid nums">
             {#each verses as v (v)}
               <button class:on={sel.verse === v} onclick={() => show(sel.book, sel.chapter, v)}>{v}</button>
@@ -179,7 +179,7 @@
   .section .books button:not(.primary) { border-left: 5px solid var(--c); background: color-mix(in srgb, var(--c) 9%, var(--panel)); }
   .section .books button:not(.primary):hover { background: color-mix(in srgb, var(--c) 18%, var(--panel)); }
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; overflow-y: auto; }
-  label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  label, .or, .cap { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
   .row { display: flex; gap: 8px; }
   input { font-size: 1.25rem; font-weight: 600; height: 52px; }
   .search { position: relative; flex: 1; min-width: 0; }
@@ -189,18 +189,17 @@
   .go:disabled { opacity: 0.5; cursor: default; }
   .resolved { font-weight: 600; color: var(--accent-ink); }
   .err { font-weight: 600; color: var(--live-ink); }
-  .hint { font-size: 0.85rem; color: var(--muted); }
+  .hint { font-size: 0.85rem; color: var(--muted); text-wrap: pretty; }
   .hint.wide { grid-column: 1 / -1; }
-  .or { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  .or { display: flex; align-items: center; gap: 8px; }
   .or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
   .pickers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
   .col { display: flex; flex-direction: column; gap: 8px; }
-  .cap { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); }
   .grid { display: grid; gap: 4px; }
   .books { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nums { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .grid button { height: 36px; padding: 0 8px; border-radius: 8px; font-size: 0.9rem; font-weight: 500; }
-  .books button { text-align: left; font-size: 0.85rem; padding: 0 6px; white-space: nowrap; }
+  .books button { text-align: left; font-size: 0.85rem; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nums button { padding: 0; }
   .testament { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .testament button { height: 40px; border: 0; background: transparent; font-weight: 600; font-size: 0.9rem; padding: 0 6px; }
