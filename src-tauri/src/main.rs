@@ -9,9 +9,10 @@ use axum::{
     body::Bytes,
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        DefaultBodyLimit, Path, Query, State,
+        DefaultBodyLimit, Path, Query, Request, State,
     },
-    http::{header, StatusCode, Uri},
+    http::{header, HeaderValue, Method, StatusCode, Uri},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
@@ -876,6 +877,25 @@ fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn st
     Ok((db, bible))
 }
 
+/// The packaged app's pages are served from `tauri.localhost` (Windows) or `tauri://` (Linux), so their calls to this
+/// server are cross-origin and the webview drops the replies without these headers. Only those two origins are allowed,
+/// so a website open in a browser can't read the library.
+async fn app_cors(req: Request, next: Next) -> Response {
+    let origin = req.headers().get(header::ORIGIN)
+        .filter(|o| matches!(o.as_bytes(), b"http://tauri.localhost" | b"tauri://localhost")).cloned();
+    let preflight = req.method() == Method::OPTIONS;
+    let mut res = if preflight && origin.is_some() { StatusCode::NO_CONTENT.into_response() } else { next.run(req).await };
+    if let Some(origin) = origin {
+        let h = res.headers_mut();
+        h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        if preflight {
+            h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST"));
+            h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("content-type"));
+        }
+    }
+    res
+}
+
 /// Position of the monitor the operator window is on (falling back to the one at the origin).
 /// Wayland/GNOME reports no primary monitor, so this is how we tell "the operator's screen" apart.
 fn operator_monitor(app: &tauri::AppHandle) -> Option<tauri::Monitor> {
@@ -984,7 +1004,7 @@ fn main() {
             #[cfg(debug_assertions)]
             let router = router.route("/api/debug", get(debug));
             let core_for_watch = core.clone();
-            let router = router.fallback(asset).with_state(core);
+            let router = router.fallback(asset).layer(middleware::from_fn(app_cors)).with_state(core);
             tauri::async_runtime::spawn(async move {
                 let l = tokio::net::TcpListener::bind(("0.0.0.0", port())).await.unwrap_or_else(|e| panic!("port {}: {e}", port()));
                 axum::serve(l, router).await.unwrap();

@@ -41,3 +41,9 @@ WebView2 ships with Windows 10/11. Then `npm ci`, `npm run tauri dev`. Open a ne
 
 Files are LF on every OS: `.gitattributes` sets `eol=lf`, overriding Git for Windows' default `core.autocrlf=true`,
 which checked everything out as CRLF.
+
+## Release build
+
+`npm ci`, then `npm run tauri build` (it builds the web UI itself). Verified 2026-11-29. Output in
+`src-tauri/target/release/`: `churchdisplay.exe`, `bundle/nsis/ChurchDisplay_<version>_x64-setup.exe` and
+`bundle/msi/ChurchDisplay_<version>_x64_en-US.msi`. The first bundle downloads NSIS from GitHub, so it needs a network.

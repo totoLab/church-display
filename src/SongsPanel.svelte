@@ -10,6 +10,7 @@
   let { big = false, onshown = () => {}, onedit = null, onpick = null, current = '' } = $props();
   let q = $state('');
   let books = $state([]); // [{ name, count }]
+  let loaded = $state(false); // songbook list arrived (an empty library is not "loading")
   let results = $state(null); // search hits, or null while not searching
   let cache = $state({}); // book → songs, loaded when a songbook is first opened
   let open = $state({}); // browse mode: book → expanded
@@ -19,7 +20,7 @@
   let showDeleted = $state(false);
   let version = $state(0); // bumped when the library changes, re-runs the search
 
-  const loadBooks = () => api('/api/songbooks').then((b) => (books = b));
+  const loadBooks = () => api('/api/songbooks').then((b) => ((books = b), (loaded = true)));
   loadBooks();
 
   // Someone saved, deleted or restored a song (here or on another client): reload what is on screen.
@@ -143,7 +144,7 @@
         {/if}
       </div>
     {:else}
-      <p class="empty">{results ? 'Nessun canto trovato' : 'Caricamento…'}</p>
+      <p class="empty">{results ? 'Nessun canto trovato' : loaded ? 'Nessun canto. Importali da Impostazioni → Importa.' : 'Caricamento…'}</p>
     {/each}
     {#if onedit && !results}
       <div class="group trash">
