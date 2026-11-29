@@ -95,3 +95,8 @@ Always check the song count after a parser change (expected 1,306).
   on every control, with light and dark palettes.
 - **Whole songbook missing**: `skipping Altri.json: invalid value: integer -1, expected u32` in the log
   (see [videopsalm-format.md](videopsalm-format.md)).
+- **Installed app loads forever, `tauri dev` is fine** (2026-11-29): packaged pages come from `http://tauri.localhost`
+  and call `http://127.0.0.1:7777`, and the core sent no CORS headers, so every `fetch` failed (the WebSocket, not
+  subject to CORS, still connected). Dev never showed it because Vite proxies the calls. Fix: `app_cors` in `main.rs`.
+  To inspect a release build's webview on Windows, set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`
+  before launching it, then open `http://127.0.0.1:9333/json` (DevTools protocol). Close any other copy first (port 7777).

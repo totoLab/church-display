@@ -24,3 +24,4 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [sessions/2026-11-26.md](sessions/2026-11-26.md) | Song editor, history and restore, test instance |
 | [sessions/2026-11-27.md](sessions/2026-11-27.md) | Autopilot check; plan and build of folder sync |
 | [sessions/2026-11-28.md](sessions/2026-11-28.md) | Dev-server CSS leak after a branch switch; a11y warnings |
+| [sessions/2026-11-29.md](sessions/2026-11-29.md) | First Windows release build; installed app loading forever (CORS) |
