@@ -597,7 +597,7 @@
 
 <style>
   .overlay { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; }
-  header { height: 56px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header { height: 64px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
   header b { font-size: 1.1rem; }
   .body { flex: 1; min-height: 0; display: flex; }
   /* Tabs down the side: six Italian labels never fit across a 960px header, and a column costs only ~200px. */
