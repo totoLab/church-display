@@ -47,7 +47,7 @@ Size limits (layout review 2026-11-28): the window can't go below 960×600 (`tau
 `minmax(200px, saved width)` and the middle `minmax(340px, 1fr)`, so a narrow window shrinks the sides instead of
 crushing the slides (dragging alone used to guarantee this, resizing the window didn't). Titles in the song list
 wrap anywhere (an unbreakable name made the list scroll sideways); the on-air title stops at 2 lines (full on hover).
-Settings (six tabs, Italian labels) drops the Ctrl 1…6 hints under 1560px, the tab icons under 1250px and shrinks the tab padding under 1050px, or Chiudi slides off screen. The operator header drops the
+Settings tabs sit in a left column (six Italian labels never fit across the header at 960px); the Ctrl 1…6 hints drop under 1250px, labels always stay. Temi is list | form | previews, so the previews never scroll away while a slider moves; under 1250px the previews and buttons become a strip above the form. Form controls are one row each (label | control | value), fieldsets flow in CSS columns on an inner box (columns on the height-limited scroller overflow sideways). The operator header drops the
 "Ctrl ," hint under 1100px (with sync on, the two status chips pushed the page 13px sideways at 960). Settings tabs
 other than Temi use the full window width (no 760px cap); label/value rows keep the value next to its label
 (`max-content` + ≤ 420px) instead of flinging it to the far edge. Every list scrolls on its
@@ -137,7 +137,7 @@ alignment, size. The text box keeps the strip clear. Logo shows the theme's logo
 - Song numbers from the files' song `ID`; songbooks ordered by number.
 - Dark mode added (canvas is light only).
 - Columns resizable.
-- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs: Temi, Tema per contenuto, Schermo). Schermo has an **Aggiorna schermi** button next to Proiettore (re-reads the monitor list, icon spins for at least 0.6 s so the click visibly did something; the core re-places the projector on its own). It also picks what the projector shows at startup (Schermo vuoto by default, Logo, or Sfondo del tema).
+- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs down the left: Temi, Tema per contenuto, Schermo, Sincronizzazione, Importa, Generale). Schermo has an **Aggiorna schermi** button next to Proiettore (re-reads the monitor list, icon spins for at least 0.6 s so the click visibly did something; the core re-places the projector on its own). It also picks what the projector shows at startup (Schermo vuoto by default, Logo, or Sfondo del tema).
   See [themes-settings.md](themes-settings.md).
 - Right column: the on-air preview is drawn with the real theme (`Screen.svelte`); a **Tema** picker under it
   switches the theme live.
