@@ -1,5 +1,6 @@
 <script>
   import { live, send } from './live.svelte.js';
+  import { t } from './i18n.js';
 
   // `big`: phone sizing. Slides always stack in one column.
   let { big = false } = $props();
@@ -35,7 +36,7 @@
     <button bind:this={els[i]} class="card" class:cur={i === live.index && onAir} onclick={() => send({ cmd: 'goto', index: i })}>
       <span class="tags">
         <span class="tag">{s.label}</span>
-        {#if i === live.index && onAir}<span class="air">IN ONDA</span>{/if}
+        {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{/if}
       </span>
       <span class="text">{s.text}</span>
     </button>

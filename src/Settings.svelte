@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
+  import { t, tError, locale, plural, choice, setLang } from './i18n.js';
   import { api, post, live, syncText } from './live.svelte.js';
   import Screen from './Screen.svelte';
   import Import from './Import.svelte';
@@ -71,7 +72,7 @@
   // ---- history: every saved version of a theme, and deleted themes, can be brought back (as a new version) ----
   let versions = $state(null); // versions of the current theme while "Cronologia" is open
   let deleted = $state(null); // deleted themes while that list is open
-  const when = (hlc) => new Date(Number(hlc.slice(0, 13))).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (hlc) => new Date(Number(hlc.slice(0, 13))).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' });
   async function showVersions() {
     versions = versions ? null : (await api(`/api/themes/${encodeURIComponent(cur)}/history`)).filter((v) => v.theme);
   }
@@ -85,7 +86,7 @@
     adopt(r);
     cur = id;
     versions = deleted = null;
-    status = 'Versione ripristinata';
+    status = t('Versione ripristinata');
   }
 
   let theme = $derived(s?.themes.find((t) => t.id === cur));
@@ -93,7 +94,7 @@
   const FALLBACK = { weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000', shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4, align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50 };
   const v = (k) => theme[k] ?? FALLBACK[k];
   const set = (k, val) => ((theme[k] = val), save());
-  const SAMPLES = ['Testo di prova sullo schermo\nseconda riga, per vedere il tema', 'Un\'altra diapositiva\nper provare la transizione'];
+  const SAMPLES = [t('Testo di prova sullo schermo\nseconda riga, per vedere il tema'), t("Un'altra diapositiva\nper provare la transizione")];
   let demo = $state(0); // "Prova" flips the preview between two slides, so the transition can be seen
   // The preview animates only while "Prova" plays. Its transitions are global (the projector needs that), so an always-
   // animated preview would fade out first whenever the tab or Settings closes, holding the old tab on screen.
@@ -108,10 +109,10 @@
 
   const newId = () => 't' + Date.now().toString(36);
   function addTheme(from) {
-    const t = { ...(from ?? s.themes.find((x) => x.id === s.default_theme)), id: newId(), name: from ? `${from.name} (copia)` : 'Nuovo tema' };
-    if (!from) Object.assign(t, { bg_image: '', blur: 0, brightness: 100, tint_strength: 0 });
-    s.themes.push(t);
-    cur = t.id;
+    const th = { ...(from ?? s.themes.find((x) => x.id === s.default_theme)), id: newId(), name: from ? t('{name} (copia)', { name: from.name }) : t('Nuovo tema') };
+    if (!from) Object.assign(th, { bg_image: '', blur: 0, brightness: 100, tint_strength: 0 });
+    s.themes.push(th);
+    cur = th.id;
     save();
   }
   function removeTheme() {
@@ -134,7 +135,7 @@
   }
 
   const usage = (id) =>
-    [id === s.default_theme && 'predefinito', id === s.bible_theme && 'Bibbia', ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
+    [id === s.default_theme && t('predefinito'), id === s.bible_theme && t('Bibbia'), ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
       .filter(Boolean)
       .join(', ');
 
@@ -153,11 +154,15 @@
     live.sync.last, live.sync.message;
     api('/api/sync/log').then((l) => (log = l));
   });
-  const KIND = { song: 'Canto', theme: 'Tema' };
-  const ACTION = { new: 'nuovo', edit: 'modificato', deleted: 'eliminato' };
-  const tag = (a) => (a.kind === 'bibles' ? `Bibbia ${a.action === 'deleted' ? 'eliminata' : 'salvata'}` : a.kind === 'bible' ? 'Bibbia in uso' : a.kind === 'defaults' ? 'Modificato' : `${KIND[a.kind]} ${ACTION[a.action]}`);
+  // Whole phrases, not "Canto" + "nuovo": the word order and agreement differ between languages.
+  const TAGS = {
+    'song new': 'Canto nuovo', 'song edit': 'Canto modificato', 'song deleted': 'Canto eliminato', // i18n-keys
+    'theme new': 'Tema nuovo', 'theme edit': 'Tema modificato', 'theme deleted': 'Tema eliminato', // i18n-keys
+    'bibles deleted': 'Bibbia eliminata', bibles: 'Bibbia salvata', bible: 'Bibbia in uso', defaults: 'Modificato', // i18n-keys
+  };
+  const tag = (a) => t(TAGS[`${a.kind} ${a.action}`] ?? TAGS[a.kind] ?? `${a.kind} ${a.action}`);
   const summary = (r) =>
-    [r.applied.length + r.more && `${r.applied.length + r.more} ${r.applied.length + r.more === 1 ? 'modifica ricevuta' : 'modifiche ricevute'}`, r.pushed && `${r.pushed} ${r.pushed === 1 ? 'inviata' : 'inviate'}`]
+    [r.applied.length + r.more && plural(r.applied.length + r.more, '{n} modifica ricevuta', '{n} modifiche ricevute'), r.pushed && plural(r.pushed, '{n} inviata', '{n} inviate')]
       .filter(Boolean)
       .join(' · ');
 
@@ -183,45 +188,45 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="overlay" role="dialog" aria-modal="true" aria-label="Impostazioni">
+<div class="overlay" role="dialog" aria-modal="true" aria-label={t('Impostazioni')}>
   <header>
-    <b>Impostazioni</b>
+    <b>{t('Impostazioni')}</b>
     <div class="tabs">
-      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="palette" />Temi<small>Ctrl 1</small></button>
-      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />Tema per contenuto<small>Ctrl 2</small></button>
-      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />Schermo<small>Ctrl 3</small></button>
-      <button class:primary={tab === 'sync'} onclick={() => (tab = 'sync')}><Icon name="refresh" />Sincronizzazione<small>Ctrl 4</small></button>
-      <button class:primary={tab === 'import'} onclick={() => (tab = 'import')}><Icon name="download" />Importa<small>Ctrl 5</small></button>
+      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="palette" />{t('Temi')}<small>Ctrl 1</small></button>
+      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />{t('Tema per contenuto')}<small>Ctrl 2</small></button>
+      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />{t('Schermo')}<small>Ctrl 3</small></button>
+      <button class:primary={tab === 'sync'} onclick={() => (tab = 'sync')}><Icon name="refresh" />{t('Sincronizzazione')}<small>Ctrl 4</small></button>
+      <button class:primary={tab === 'import'} onclick={() => (tab = 'import')}><Icon name="download" />{t('Importa')}<small>Ctrl 5</small></button>
     </div>
     <span class="grow"></span>
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
-      {status === 'saving' ? 'Salvataggio…' : status === 'saved' ? 'Salvato' : status}
+      {status === 'saving' ? t('Salvataggio…') : status === 'saved' ? t('Salvato') : status}
     </span>
-    <button class="close" onclick={onclose}><Icon name="x" />Chiudi</button>
+    <button class="close" onclick={onclose}><Icon name="x" />{t('Chiudi')}</button>
   </header>
 
   {#if !s}
-    <p class="empty">Caricamento…</p>
+    <p class="empty">{t('Caricamento…')}</p>
   {:else if tab === 'themes'}
     <div class="themes">
       <aside>
-        {#each s.themes as t (t.id)}
-          <button class="item" class:cur={t.id === cur} onclick={() => ((cur = t.id), (confirmDelete = false), (versions = null))}>
-            <span class="mini"><Screen theme={t} /></span>
-            <span class="meta"><b>{t.name}</b><small>{usage(t.id)}</small></span>
+        {#each s.themes as th (th.id)}
+          <button class="item" class:cur={th.id === cur} onclick={() => ((cur = th.id), (confirmDelete = false), (versions = null))}>
+            <span class="mini"><Screen theme={th} /></span>
+            <span class="meta"><b>{th.name}</b><small>{usage(th.id)}</small></span>
           </button>
         {/each}
-        <button onclick={() => addTheme()}><Icon name="plus" />Nuovo tema</button>
-        <button class="plain" aria-expanded={!!deleted} onclick={showDeleted}><Icon name="trash" />Temi eliminati</button>
+        <button onclick={() => addTheme()}><Icon name="plus" />{t('Nuovo tema')}</button>
+        <button class="plain" aria-expanded={!!deleted} onclick={showDeleted}><Icon name="trash" />{t('Temi eliminati')}</button>
         {#if deleted}
           {#each deleted as d (d.theme.id)}
             <div class="item gone">
-              <span class="mini"><Screen theme={d.theme} text="Testo" /></span>
+              <span class="mini"><Screen theme={d.theme} text={t('Testo')} /></span>
               <span class="meta"><b>{d.theme.name}</b><small>{when(d.hlc)}</small></span>
-              <button onclick={() => restore(d.theme.id, d.hlc)}><Icon name="undo" />Ripristina</button>
+              <button onclick={() => restore(d.theme.id, d.hlc)}><Icon name="undo" />{t('Ripristina')}</button>
             </div>
           {:else}
-            <p class="hint">Nessun tema eliminato.</p>
+            <p class="hint">{t('Nessun tema eliminato.')}</p>
           {/each}
         {/if}
       </aside>
@@ -229,158 +234,158 @@
       {#if theme}
         <div class="editor">
           <div class="previews">
-            <div class="pv"><div class="preview"><Screen {theme} text={SAMPLES[demo]} reference="12. Canto di prova (Raccolta)" animate={trying} /></div><span class="cap">Testo</span></div>
-            <div class="pv small"><div class="preview"><Screen {theme} logo /></div><span class="cap">Logo</span></div>
+            <div class="pv"><div class="preview"><Screen {theme} text={SAMPLES[demo]} reference={t('12. Canto di prova (Raccolta)')} animate={trying} /></div><span class="cap">{t('Testo')}</span></div>
+            <div class="pv small"><div class="preview"><Screen {theme} logo /></div><span class="cap">{t('Logo')}</span></div>
           </div>
 
           <div class="form">
-            <label class="wide">Nome<input bind:value={theme.name} oninput={save} /></label>
+            <label class="wide">{t('Nome')}<input bind:value={theme.name} oninput={save} /></label>
 
             <fieldset>
-              <legend>Testo</legend>
-              <label>Carattere
+              <legend>{t('Testo')}</legend>
+              <label>{t('Carattere')}
                 <select bind:value={theme.font} onchange={save}>
-                  <option value="sans">Senza grazie</option>
-                  <option value="serif">Con grazie</option>
-                  <option value="condensed">Stretto</option>
+                  <option value="sans">{t('Senza grazie')}</option>
+                  <option value="serif">{t('Con grazie')}</option>
+                  <option value="condensed">{t('Stretto')}</option>
                 </select>
               </label>
-              <label>Spessore
+              <label>{t('Spessore')}
                 <select value={v('weight')} onchange={(e) => set('weight', e.currentTarget.value)}>
-                  <option value="light">Sottile</option>
-                  <option value="normal">Normale</option>
-                  <option value="bold">Grassetto</option>
+                  <option value="light">{t('Sottile')}</option>
+                  <option value="normal">{t('Normale')}</option>
+                  <option value="bold">{t('Grassetto')}</option>
                 </select>
               </label>
-              <label>Grandezza {theme.size}%<input type="range" min="50" max="200" step="5" bind:value={theme.size} oninput={save} /></label>
-              <label class="row">Colore<input type="color" bind:value={theme.color} oninput={save} /></label>
-              <label class="row"><input type="checkbox" checked={v('italic')} onchange={(e) => set('italic', e.currentTarget.checked)} />Corsivo</label>
-              <label class="row"><input type="checkbox" checked={v('uppercase')} onchange={(e) => set('uppercase', e.currentTarget.checked)} />TUTTO MAIUSCOLO</label>
+              <label>{t('Grandezza')} {theme.size}%<input type="range" min="50" max="200" step="5" bind:value={theme.size} oninput={save} /></label>
+              <label class="row">{t('Colore')}<input type="color" bind:value={theme.color} oninput={save} /></label>
+              <label class="row"><input type="checkbox" checked={v('italic')} onchange={(e) => set('italic', e.currentTarget.checked)} />{t('Corsivo')}</label>
+              <label class="row"><input type="checkbox" checked={v('uppercase')} onchange={(e) => set('uppercase', e.currentTarget.checked)} />{t('TUTTO MAIUSCOLO')}</label>
             </fieldset>
 
             <fieldset>
-              <legend>Contorno e ombra</legend>
-              <label>Contorno {v('outline') ? v('outline') : 'nessuno'}<input type="range" min="0" max="15" value={v('outline')} oninput={(e) => set('outline', +e.currentTarget.value)} /></label>
-              {#if v('outline')}<label class="row">Colore contorno<input type="color" value={v('outline_color')} oninput={(e) => set('outline_color', e.currentTarget.value)} /></label>{/if}
-              <label class="row"><input type="checkbox" bind:checked={theme.shadow} onchange={save} />Ombra dietro il testo</label>
+              <legend>{t('Contorno e ombra')}</legend>
+              <label>{t('Contorno')} {v('outline') ? v('outline') : t('nessuno')}<input type="range" min="0" max="15" value={v('outline')} oninput={(e) => set('outline', +e.currentTarget.value)} /></label>
+              {#if v('outline')}<label class="row">{t('Colore contorno')}<input type="color" value={v('outline_color')} oninput={(e) => set('outline_color', e.currentTarget.value)} /></label>{/if}
+              <label class="row"><input type="checkbox" bind:checked={theme.shadow} onchange={save} />{t('Ombra dietro il testo')}</label>
               {#if theme.shadow}
-                <label class="row">Colore ombra<input type="color" value={v('shadow_color')} oninput={(e) => set('shadow_color', e.currentTarget.value)} /></label>
-                <label>Intensità ombra {v('shadow_opacity')}%<input type="range" min="0" max="100" step="5" value={v('shadow_opacity')} oninput={(e) => set('shadow_opacity', +e.currentTarget.value)} /></label>
-                <label>Sfumatura ombra {v('shadow_blur')}<input type="range" min="0" max="50" value={v('shadow_blur')} oninput={(e) => set('shadow_blur', +e.currentTarget.value)} /></label>
-                <label>Distanza ombra {v('shadow_distance')}<input type="range" min="0" max="30" value={v('shadow_distance')} oninput={(e) => set('shadow_distance', +e.currentTarget.value)} /></label>
+                <label class="row">{t('Colore ombra')}<input type="color" value={v('shadow_color')} oninput={(e) => set('shadow_color', e.currentTarget.value)} /></label>
+                <label>{t('Intensità ombra')} {v('shadow_opacity')}%<input type="range" min="0" max="100" step="5" value={v('shadow_opacity')} oninput={(e) => set('shadow_opacity', +e.currentTarget.value)} /></label>
+                <label>{t('Sfumatura ombra')} {v('shadow_blur')}<input type="range" min="0" max="50" value={v('shadow_blur')} oninput={(e) => set('shadow_blur', +e.currentTarget.value)} /></label>
+                <label>{t('Distanza ombra')} {v('shadow_distance')}<input type="range" min="0" max="30" value={v('shadow_distance')} oninput={(e) => set('shadow_distance', +e.currentTarget.value)} /></label>
               {/if}
             </fieldset>
 
             <fieldset>
-              <legend>Disposizione</legend>
-              <label>Allineamento
+              <legend>{t('Disposizione')}</legend>
+              <label>{t('Allineamento')}
                 <select value={v('align')} onchange={(e) => set('align', e.currentTarget.value)}>
-                  <option value="center">Al centro</option>
-                  <option value="left">A sinistra</option>
-                  <option value="right">A destra</option>
+                  <option value="center">{t('Al centro')}</option>
+                  <option value="left">{t('A sinistra')}</option>
+                  <option value="right">{t('A destra')}</option>
                 </select>
               </label>
-              <label>Posizione verticale
+              <label>{t('Posizione verticale')}
                 <select value={v('valign')} onchange={(e) => set('valign', e.currentTarget.value)}>
-                  <option value="middle">Al centro</option>
-                  <option value="top">In alto</option>
-                  <option value="bottom">In basso</option>
+                  <option value="middle">{t('Al centro')}</option>
+                  <option value="top">{t('In alto')}</option>
+                  <option value="bottom">{t('In basso')}</option>
                 </select>
               </label>
-              <label>Interlinea {v('line_height')}%<input type="range" min="70" max="200" step="5" value={v('line_height')} oninput={(e) => set('line_height', +e.currentTarget.value)} /></label>
-              <label>Spaziatura lettere {v('letter_spacing')}<input type="range" min="-5" max="30" value={v('letter_spacing')} oninput={(e) => set('letter_spacing', +e.currentTarget.value)} /></label>
-              <label class="row"><input type="checkbox" checked={v('band')} onchange={(e) => set('band', e.currentTarget.checked)} />Fascia dietro il testo</label>
+              <label>{t('Interlinea')} {v('line_height')}%<input type="range" min="70" max="200" step="5" value={v('line_height')} oninput={(e) => set('line_height', +e.currentTarget.value)} /></label>
+              <label>{t('Spaziatura lettere')} {v('letter_spacing')}<input type="range" min="-5" max="30" value={v('letter_spacing')} oninput={(e) => set('letter_spacing', +e.currentTarget.value)} /></label>
+              <label class="row"><input type="checkbox" checked={v('band')} onchange={(e) => set('band', e.currentTarget.checked)} />{t('Fascia dietro il testo')}</label>
               {#if v('band')}
-                <label class="row">Colore fascia<input type="color" value={v('band_color')} oninput={(e) => set('band_color', e.currentTarget.value)} /></label>
-                <label>Opacità fascia {v('band_opacity')}%<input type="range" min="0" max="100" step="5" value={v('band_opacity')} oninput={(e) => set('band_opacity', +e.currentTarget.value)} /></label>
+                <label class="row">{t('Colore fascia')}<input type="color" value={v('band_color')} oninput={(e) => set('band_color', e.currentTarget.value)} /></label>
+                <label>{t('Opacità fascia')} {v('band_opacity')}%<input type="range" min="0" max="100" step="5" value={v('band_opacity')} oninput={(e) => set('band_opacity', +e.currentTarget.value)} /></label>
               {/if}
             </fieldset>
 
             <fieldset>
-              <legend>Riferimento</legend>
-              <label class="row"><input type="checkbox" checked={theme.ref_show ?? true} onchange={(e) => ((theme.ref_show = e.currentTarget.checked), save())} />Mostra il riferimento</label>
-              <p class="hint sub">Il versetto, oppure numero, titolo e raccolta del canto.</p>
+              <legend>{t('Riferimento')}</legend>
+              <label class="row"><input type="checkbox" checked={theme.ref_show ?? true} onchange={(e) => ((theme.ref_show = e.currentTarget.checked), save())} />{t('Mostra il riferimento')}</label>
+              <p class="hint sub">{t('Il versetto, oppure numero, titolo e raccolta del canto.')}</p>
               {#if theme.ref_show ?? true}
-                <label>Posizione
+                <label>{t('Posizione')}
                   <select value={theme.ref_position ?? 'bottom'} onchange={(e) => ((theme.ref_position = e.currentTarget.value), save())}>
-                    <option value="bottom">In basso</option>
-                    <option value="top">In alto</option>
+                    <option value="bottom">{t('In basso')}</option>
+                    <option value="top">{t('In alto')}</option>
                   </select>
                 </label>
-                <label>Allineamento
+                <label>{t('Allineamento')}
                   <select value={theme.ref_align ?? 'center'} onchange={(e) => ((theme.ref_align = e.currentTarget.value), save())}>
-                    <option value="center">Al centro</option>
-                    <option value="left">A sinistra</option>
-                    <option value="right">A destra</option>
+                    <option value="center">{t('Al centro')}</option>
+                    <option value="left">{t('A sinistra')}</option>
+                    <option value="right">{t('A destra')}</option>
                   </select>
                 </label>
-                <label>Grandezza {theme.ref_size ?? 100}%<input type="range" min="50" max="200" step="5" value={theme.ref_size ?? 100} oninput={(e) => ((theme.ref_size = +e.currentTarget.value), save())} /></label>
+                <label>{t('Grandezza')} {theme.ref_size ?? 100}%<input type="range" min="50" max="200" step="5" value={theme.ref_size ?? 100} oninput={(e) => ((theme.ref_size = +e.currentTarget.value), save())} /></label>
               {/if}
             </fieldset>
 
             <fieldset>
-              <legend>Transizione</legend>
-              <label>Cambio diapositiva
+              <legend>{t('Transizione')}</legend>
+              <label>{t('Cambio diapositiva')}
                 <select value={theme.transition ?? 'fade'} onchange={(e) => ((theme.transition = e.currentTarget.value), save())}>
-                  <option value="fade">Dissolvenza</option>
-                  <option value="rise">Dissolvenza dal basso</option>
-                  <option value="none">Nessuna (stacco netto)</option>
+                  <option value="fade">{t('Dissolvenza')}</option>
+                  <option value="rise">{t('Dissolvenza dal basso')}</option>
+                  <option value="none">{t('Nessuna (stacco netto)')}</option>
                 </select>
               </label>
               {#if (theme.transition ?? 'fade') !== 'none'}
-                <label>Durata {((theme.transition_ms ?? 400) / 1000).toFixed(2).replace('.', ',')} s<input type="range" min="100" max="2000" step="50" value={theme.transition_ms ?? 400} oninput={(e) => ((theme.transition_ms = +e.currentTarget.value), save())} /></label>
+                <label>{t('Durata')} {((theme.transition_ms ?? 400) / 1000).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s<input type="range" min="100" max="2000" step="50" value={theme.transition_ms ?? 400} oninput={(e) => ((theme.transition_ms = +e.currentTarget.value), save())} /></label>
               {/if}
-              <button onclick={tryTransition}><Icon name="play" />Prova nell'anteprima</button>
+              <button onclick={tryTransition}><Icon name="play" />{t("Prova nell'anteprima")}</button>
             </fieldset>
 
             <fieldset>
-              <legend>Sfondo</legend>
-              <label class="row">Colore<input type="color" bind:value={theme.bg_color} oninput={save} /></label>
+              <legend>{t('Sfondo')}</legend>
+              <label class="row">{t('Colore')}<input type="color" bind:value={theme.bg_color} oninput={save} /></label>
               <div class="row">
-                <label class="file"><Icon name="image" />{theme.bg_image ? 'Cambia immagine' : 'Scegli immagine'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'bg_image')} /></label>
-                {#if theme.bg_image}<button onclick={() => ((theme.bg_image = ''), save())}><Icon name="x" />Togli immagine</button>{/if}
+                <label class="file"><Icon name="image" />{t(theme.bg_image ? 'Cambia immagine' : 'Scegli immagine')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'bg_image')} /></label>
+                {#if theme.bg_image}<button onclick={() => ((theme.bg_image = ''), save())}><Icon name="x" />{t('Togli immagine')}</button>{/if}
               </div>
               {#if theme.bg_image}
-                <label>Sfocatura {theme.blur}<input type="range" min="0" max="40" bind:value={theme.blur} oninput={save} /></label>
-                <label>Luminosità {theme.brightness}%<input type="range" min="20" max="200" step="5" bind:value={theme.brightness} oninput={save} /></label>
+                <label>{t('Sfocatura')} {theme.blur}<input type="range" min="0" max="40" bind:value={theme.blur} oninput={save} /></label>
+                <label>{t('Luminosità')} {theme.brightness}%<input type="range" min="20" max="200" step="5" bind:value={theme.brightness} oninput={save} /></label>
               {/if}
-              <label class="row">Velatura<input type="color" bind:value={theme.tint} oninput={save} /></label>
-              <label>Intensità velatura {theme.tint_strength}%<input type="range" min="0" max="100" step="5" bind:value={theme.tint_strength} oninput={save} /></label>
+              <label class="row">{t('Velatura')}<input type="color" bind:value={theme.tint} oninput={save} /></label>
+              <label>{t('Intensità velatura')} {theme.tint_strength}%<input type="range" min="0" max="100" step="5" bind:value={theme.tint_strength} oninput={save} /></label>
             </fieldset>
 
             <fieldset>
-              <legend>Logo (pulsante Logo)</legend>
+              <legend>{t('Logo (pulsante Logo)')}</legend>
               <div class="row">
-                <label class="file"><Icon name="image" />{theme.logo ? 'Cambia logo' : 'Scegli logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'logo')} /></label>
-                {#if theme.logo}<button onclick={() => ((theme.logo = ''), save())}><Icon name="x" />Togli logo</button>{/if}
+                <label class="file"><Icon name="image" />{t(theme.logo ? 'Cambia logo' : 'Scegli logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'logo')} /></label>
+                {#if theme.logo}<button onclick={() => ((theme.logo = ''), save())}><Icon name="x" />{t('Togli logo')}</button>{/if}
               </div>
             </fieldset>
             {#if uploadError}<p class="error">{uploadError}</p>{/if}
 
             <div class="row wide">
-              <button onclick={() => addTheme(theme)}><Icon name="copy" />Duplica</button>
+              <button onclick={() => addTheme(theme)}><Icon name="copy" />{t('Duplica')}</button>
               {#if s.themes.length > 1}
                 {#if confirmDelete}
-                  <span>Eliminare «{theme.name}»?</span>
-                  <button class="on" onclick={removeTheme}><Icon name="trash" />Sì, elimina</button>
-                  <button onclick={() => (confirmDelete = false)}>No</button>
+                  <span>{t('Eliminare «{name}»?', { name: theme.name })}</span>
+                  <button class="on" onclick={removeTheme}><Icon name="trash" />{t('Sì, elimina')}</button>
+                  <button onclick={() => (confirmDelete = false)}>{t('No')}</button>
                 {:else}
-                  <button onclick={() => (confirmDelete = true)}><Icon name="trash" />Elimina</button>
+                  <button onclick={() => (confirmDelete = true)}><Icon name="trash" />{t('Elimina')}</button>
                 {/if}
               {/if}
-              <button aria-expanded={!!versions} onclick={showVersions}><Icon name="history" />Cronologia</button>
+              <button aria-expanded={!!versions} onclick={showVersions}><Icon name="history" />{t('Cronologia')}</button>
             </div>
             {#if versions}
               <div class="versions wide">
-                <p class="hint">Ogni modifica salvata, la più recente in alto. Ripristinare crea una nuova versione: la cronologia non si perde.</p>
+                <p class="hint">{t('Ogni modifica salvata, la più recente in alto. Ripristinare crea una nuova versione: la cronologia non si perde.')}</p>
                 {#each versions as ver, i (ver.hlc)}
                   <div class="item">
-                    <span class="mini"><Screen theme={ver.theme} text="Testo" /></span>
-                    <span class="meta"><b>{when(ver.hlc)}</b><small>{ver.mine ? 'questo PC' : 'altro PC'}{i === 0 ? ' · attuale' : ''}</small></span>
-                    {#if i > 0}<button onclick={() => restore(cur, ver.hlc)}><Icon name="undo" />Ripristina</button>{/if}
+                    <span class="mini"><Screen theme={ver.theme} text={t('Testo')} /></span>
+                    <span class="meta"><b>{when(ver.hlc)}</b><small>{t(ver.mine ? 'questo PC' : 'altro PC')}{i === 0 ? ' · ' + t('attuale') : ''}</small></span>
+                    {#if i > 0}<button onclick={() => restore(cur, ver.hlc)}><Icon name="undo" />{t('Ripristina')}</button>{/if}
                   </div>
                 {:else}
-                  <p class="hint">Questo tema non è ancora stato modificato.</p>
+                  <p class="hint">{t('Questo tema non è ancora stato modificato.')}</p>
                 {/each}
               </div>
             {/if}
@@ -390,22 +395,22 @@
     </div>
   {:else if tab === 'defaults'}
     <div class="page">
-      <p class="hint">Quando un canto o un versetto va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.</p>
+      <p class="hint">{t('Quando un canto o un versetto va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
       <div class="grid">
-        <span>Tutto il resto (predefinito)</span>
+        <span>{t('Tutto il resto (predefinito)')}</span>
         <select bind:value={s.default_theme} onchange={save}>
-          {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+          {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
         </select>
-        <span>Bibbia</span>
+        <span>{t('Bibbia')}</span>
         <select bind:value={s.bible_theme} onchange={save}>
-          <option value="">Come il predefinito</option>
-          {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+          <option value="">{t('Come il predefinito')}</option>
+          {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
         </select>
         {#each books as b (b.name)}
           <span>{b.name}</span>
           <select value={s.book_themes[b.name] ?? ''} onchange={(e) => setBook(b.name, e.currentTarget.value)}>
-            <option value="">Come il predefinito</option>
-            {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+            <option value="">{t('Come il predefinito')}</option>
+            {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
           </select>
         {/each}
       </div>
@@ -415,79 +420,85 @@
   {:else if tab === 'sync'}
     <div class="page">
       <p class="hint">
-        Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC
-        (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC.
-        Lo schermo del proiettore resta una scelta di ogni PC.
+        {t('Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC. Lo schermo del proiettore resta una scelta di ogni PC.')}
       </p>
       <div class="grid">
-        <span>Cartella</span>
-        <b class="path">{live.sync.folder || 'Nessuna'}</b>
-        <span>Questo PC</span>
+        <span>{t('Cartella')}</span>
+        <b class="path">{live.sync.folder || t('Nessuna')}</b>
+        <span>{t('Questo PC')}</span>
         <span><b>PC {machine.slice(0, 4)}</b> <small class="id">{machine}</small></span>
-        <span>Stato</span>
+        <span>{t('Stato')}</span>
         <span class:error={live.sync.state === 'error'}>{syncText(live.sync)}</span>
       </div>
       <div class="actions">
-        <button class="primary" onclick={pickFolder}><Icon name="folder" />{live.sync.folder ? 'Cambia cartella…' : 'Scegli cartella…'}</button>
+        <button class="primary" onclick={pickFolder}><Icon name="folder" />{t(live.sync.folder ? 'Cambia cartella…' : 'Scegli cartella…')}</button>
         {#if live.sync.folder}
-          <button onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />Sincronizza ora</button>
-          <button onclick={() => post('/api/sync/stop', {})}><Icon name="x" />Smetti di sincronizzare</button>
+          <button onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />{t('Sincronizza ora')}</button>
+          <button onclick={() => post('/api/sync/stop', {})}><Icon name="x" />{t('Smetti di sincronizzare')}</button>
         {/if}
       </div>
       {#if syncError}<p class="error">{syncError}</p>{/if}
 
-      <h3>Registro</h3>
-      <p class="hint">Cosa ha fatto ogni sincronizzazione da quando il programma è aperto, la più recente in alto.</p>
+      <h3>{t('Registro')}</h3>
+      <p class="hint">{t('Cosa ha fatto ogni sincronizzazione da quando il programma è aperto, la più recente in alto.')}</p>
       {#each log as r (r.at)}
         <div class="round">
-          <div class="round-head"><b>{new Date(r.at).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'medium' })}</b><span>{r.error ? 'Errore' : summary(r)}</span></div>
-          {#if r.error}<p class="error">{r.error}</p>{/if}
+          <div class="round-head"><b>{new Date(r.at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' })}</b><span>{r.error ? t('Errore') : summary(r)}</span></div>
+          {#if r.error}<p class="error">{tError(r.error)}</p>{/if}
           {#if r.applied.length}
             <ul>
               {#each r.applied as a (a.hlc)}
                 <li class:old={!a.current}>
                   <span class="tag">{tag(a)}</span>
-                  <span>{a.label}{#if !a.current}<small> · più vecchia della versione già qui: resta solo nella cronologia</small>{/if}</span>
-                  <small class="from" title="PC che ha fatto la modifica">PC {a.machine.slice(0, 4)}</small>
+                  <span>{a.label}{#if !a.current}<small> · {t('più vecchia della versione già qui: resta solo nella cronologia')}</small>{/if}</span>
+                  <small class="from" title={t('PC che ha fatto la modifica')}>PC {a.machine.slice(0, 4)}</small>
                 </li>
               {/each}
             </ul>
           {/if}
-          {#if r.more}<p class="hint">… e altre {r.more}</p>{/if}
+          {#if r.more}<p class="hint">{t('… e altre {n}', { n: r.more })}</p>{/if}
         </div>
       {:else}
-        <p class="hint">Ancora niente da registrare.</p>
+        <p class="hint">{t('Ancora niente da registrare.')}</p>
       {/each}
     </div>
   {:else}
     <div class="page">
       <div class="row h3row">
-        <h3 class="first">Proiettore</h3>
-        <button class="plain" class:spin={refreshing} disabled={refreshing} onclick={refreshMonitors}><Icon name="refresh" />Aggiorna schermi</button>
+        <h3 class="first">{t('Proiettore')}</h3>
+        <button class="plain" class:spin={refreshing} disabled={refreshing} onclick={refreshMonitors}><Icon name="refresh" />{t('Aggiorna schermi')}</button>
       </div>
-      <p class="hint">Su quale schermo va il proiettore. Il cambio è immediato.</p>
+      <p class="hint">{t('Su quale schermo va il proiettore. Il cambio è immediato.')}</p>
       <div class="monitors">
         <label class="mon" class:cur={!s.output_monitor}>
           <input type="radio" name="mon" value="" bind:group={s.output_monitor} onchange={save} />
-          <span><b>Automatico</b><small>Il primo schermo diverso da quello di questa finestra</small></span>
+          <span><b>{t('Automatico')}</b><small>{t('Il primo schermo diverso da quello di questa finestra')}</small></span>
         </label>
         {#each monitors as m, i (m.name)}
           <label class="mon" class:cur={s.output_monitor === m.name}>
             <input type="radio" name="mon" value={m.name} bind:group={s.output_monitor} onchange={save} />
             <span>
-              <b>Schermo {i + 1}</b>
-              <small>{m.name} · {m.width}×{m.height}{m.operator ? ' · questa finestra è qui: il proiettore la coprirebbe' : ''}</small>
+              <b>{t('Schermo {n}', { n: i + 1 })}</b>
+              <small>{m.name} · {m.width}×{m.height}{m.operator ? ' · ' + t('questa finestra è qui: il proiettore la coprirebbe') : ''}</small>
             </span>
           </label>
         {/each}
         {#if s.output_monitor && !monitors.some((m) => m.name === s.output_monitor)}
-          <p class="hint">«{s.output_monitor}» non è collegato: finché non torna si usa la scelta automatica.</p>
+          <p class="hint">{t('«{name}» non è collegato: finché non torna si usa la scelta automatica.', { name: s.output_monitor })}</p>
         {/if}
       </div>
-      <h3>All'avvio</h3>
-      <p class="hint">Cosa mostra il proiettore all'avvio del programma.</p>
+      <!-- Named in both languages: whoever can't read the current one still finds it. -->
+      <h3><label for="ui-lang">Lingua · Language</label></h3>
+      <p class="hint">{t('La lingua dei menu su questo PC. Canti e Bibbia restano nella loro lingua.')}</p>
+      <select id="ui-lang" class="lang" value={choice} onchange={(e) => setLang(e.currentTarget.value)}>
+        <option value="">{t('Lingua del sistema')}</option>
+        <option value="it">Italiano</option>
+        <option value="en">English</option>
+      </select>
+      <h3>{t("All'avvio")}</h3>
+      <p class="hint">{t("Cosa mostra il proiettore all'avvio del programma.")}</p>
       <div class="monitors">
-        {#each [['blank', 'Schermo vuoto', 'Niente sul proiettore finché non mandi qualcosa'], ['logo', 'Logo', 'Il logo del tema predefinito'], ['theme', 'Sfondo del tema', 'Lo sfondo del tema predefinito, senza testo']] as [v, label, info] (v)}
+        {#each [['blank', t('Schermo vuoto'), t('Niente sul proiettore finché non mandi qualcosa')], ['logo', t('Logo'), t('Il logo del tema predefinito')], ['theme', t('Sfondo del tema'), t('Lo sfondo del tema predefinito, senza testo')]] as [v, label, info] (v)}
           <label class="mon" class:cur={s.startup_screen === v}>
             <input type="radio" name="start" value={v} bind:group={s.startup_screen} onchange={save} />
             <span><b>{label}</b><small>{info}</small></span>
@@ -514,6 +525,7 @@
   .status { color: var(--muted); font-size: 0.9rem; }
   .status.err, .error { color: var(--live-ink); font-weight: 600; }
   .close { height: 44px; padding: 0 20px; font-weight: 700; }
+  .lang { width: auto; min-width: 240px; }
   .empty { margin: auto; color: var(--muted); }
   button { min-height: 40px; padding: 0 14px; }
 

@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
+  import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
   import { live, send, api, liveKey, syncText } from './live.svelte.js';
@@ -128,33 +129,34 @@
     liveKey(e);
   }
 
+  // Key names (Pag↓, Spazio, Invio…) and descriptions both go through t().
   const KEYS = [
-    ['In onda', [
-      ['→  ↓  Pag↓  Spazio', 'diapositiva successiva'],
-      ['←  ↑  Pag↑', 'diapositiva precedente'],
-      ['Inizio  Fine', 'prima / ultima diapositiva'],
-      ['1  …  9', 'strofa 1 … 9 del canto'],
-      ['R', 'ritornello (il prossimo)'],
-      ['B  oppure  .', 'schermo vuoto (di nuovo: lo toglie)'],
-      ['L', 'logo (di nuovo: lo toglie)'],
+    [t('In onda'), [
+      [t('→  ↓  Pag↓  Spazio'), t('diapositiva successiva')],
+      [t('←  ↑  Pag↑'), t('diapositiva precedente')],
+      [t('Inizio  Fine'), t('prima / ultima diapositiva')],
+      ['1  …  9', t('strofa 1 … 9 del canto')],
+      ['R', t('ritornello (il prossimo)')],
+      [t('B  oppure  .'), t('schermo vuoto (di nuovo: lo toglie)')],
+      ['L', t('logo (di nuovo: lo toglie)')],
     ]],
-    ['Cercare', [
-      ['Ctrl K', 'vai alla casella di ricerca'],
-      ['Ctrl ←  /  Ctrl →', 'Canti / Bibbia (anche Ctrl 1 / Ctrl 2)'],
-      ['↓  ↑', 'nei risultati: scegli il canto'],
-      ['Invio', 'mostra il canto scelto o il versetto scritto'],
-      ['Esc', 'svuota la ricerca ed esci dalla casella'],
+    [t('Cercare'), [
+      ['Ctrl K', t('vai alla casella di ricerca')],
+      ['Ctrl ←  /  Ctrl →', t('Canti / Bibbia (anche Ctrl 1 / Ctrl 2)')],
+      ['↓  ↑', t('nei risultati: scegli il canto')],
+      [t('Invio'), t('mostra il canto scelto o il versetto scritto')],
+      ['Esc', t('svuota la ricerca ed esci dalla casella')],
     ]],
-    ['Canti', [
-      ['Ctrl E', 'modifica il canto in onda'],
-      ['Ctrl S', "nell'editor: salva"],
-      ['Esc', "nell'editor: chiudi (o «Resta» se chiede conferma)"],
+    [t('Canti'), [
+      ['Ctrl E', t('modifica il canto in onda')],
+      ['Ctrl S', t("nell'editor: salva")],
+      ['Esc', t("nell'editor: chiudi (o «Resta» se chiede conferma)")],
     ]],
-    ['Altro', [['Ctrl ,', 'impostazioni (Esc o di nuovo Ctrl , per chiudere)'], ['Ctrl ←  /  Ctrl →', 'nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 5)'], ['?  oppure  F1', 'questo elenco']]],
+    [t('Altro'), [['Ctrl ,', t('impostazioni (Esc o di nuovo Ctrl , per chiudere)')], ['Ctrl ←  /  Ctrl →', t('nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 5)')], [t('?  oppure  F1'), t('questo elenco')]]],
   ];
 
   // Keys in KEYS are separated by two spaces; these words go between the chips, not in them.
-  const JOIN = ['oppure', '/', '…'];
+  const JOIN = [t('oppure'), '/', '…'];
 
   let slide = $derived(live.slides[live.index]);
 </script>
@@ -165,25 +167,25 @@
   <header>
     <b class="brand">ChurchDisplay</b>
     <div class="tabs">
-      <button class:primary={tab === 'songs'} title="Ctrl ←" onclick={() => (tab = 'songs')}><Icon name="music" />Canti</button>
-      <button class:primary={tab === 'bible'} title="Ctrl →" onclick={() => (tab = 'bible')}><Icon name="book" />Bibbia</button>
+      <button class:primary={tab === 'songs'} title="Ctrl ←" onclick={() => (tab = 'songs')}><Icon name="music" />{t('Canti')}</button>
+      <button class:primary={tab === 'bible'} title="Ctrl →" onclick={() => (tab = 'bible')}><Icon name="book" />{t('Bibbia')}</button>
     </div>
     {#if tab === 'songs'}
       <!-- One "Nuovo" menu instead of two header buttons; picking an item closes it. -->
       <details class="new" bind:this={newMenu}>
-        <summary><Icon name="plus" />Nuovo</summary>
+        <summary><Icon name="plus" />{t('Nuovo')}</summary>
         <div class="menu">
-          <button onclick={() => (newMenu.removeAttribute('open'), edit(''))}><Icon name="music" />Canto</button>
-          <button onclick={() => (newMenu.removeAttribute('open'), edit('', '', true))}><Icon name="folder-plus" />Raccolta</button>
+          <button onclick={() => (newMenu.removeAttribute('open'), edit(''))}><Icon name="music" />{t('Canto')}</button>
+          <button onclick={() => (newMenu.removeAttribute('open'), edit('', '', true))}><Icon name="folder-plus" />{t('Raccolta')}</button>
         </div>
       </details>
     {/if}
     <span class="grow"></span>
-    <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />Impostazioni<small>Ctrl ,</small></button>
+    <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />{t('Impostazioni')}<small>Ctrl ,</small></button>
     {#if live.sync.folder}
-      <span class="status" title={syncText(live.sync)}><i class="dot" class:ok={live.sync.state === 'ok'}></i>{live.sync.progress != null ? `Sincronizzo… ${live.sync.progress}%` : live.sync.state === 'error' ? 'Non sincronizzato' : live.sync.last ? 'Sincronizzato' : 'Sincronizzo…'}</span>
+      <span class="status" title={syncText(live.sync)}><i class="dot" class:ok={live.sync.state === 'ok'}></i>{live.sync.progress != null ? t('Sincronizzo… {n}%', { n: live.sync.progress }) : live.sync.state === 'error' ? t('Non sincronizzato') : live.sync.last ? t('Sincronizzato') : t('Sincronizzo…')}</span>
     {/if}
-    <span class="status" title={live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono connesso' : 'telefoni connessi'} come telecomando` : 'Il core non risponde'}><i class="dot" class:ok={live.connected}></i>{live.connected ? `${live.phones} ${live.phones === 1 ? 'telefono' : 'telefoni'}` : 'non connesso'}</span>
+    <span class="status" title={live.connected ? plural(live.phones, '{n} telefono connesso come telecomando', '{n} telefoni connessi come telecomando') : t('Il core non risponde')}><i class="dot" class:ok={live.connected}></i>{live.connected ? plural(live.phones, '{n} telefono', '{n} telefoni') : t('non connesso')}</span>
   </header>
 
   <div class="cols" style="grid-template-columns: minmax(200px, {widths[tab]}px) 6px minmax(340px, 1fr) 6px minmax(200px, {widths.right}px)">
@@ -193,7 +195,7 @@
 
     <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="split" role="separator" aria-orientation="vertical" aria-label="Ridimensiona la colonna sinistra" tabindex="0" onpointerdown={drag(tab, 1)} onkeydown={nudge(tab, 1)}></div>
+    <div class="split" role="separator" aria-orientation="vertical" aria-label={t('Ridimensiona la colonna sinistra')} tabindex="0" onpointerdown={drag(tab, 1)} onkeydown={nudge(tab, 1)}></div>
 
     <section class="mid">
       {#if editing}
@@ -208,43 +210,43 @@
         <div class="head">
           <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.subtitle}</span></div>
           {#if live.kind === 'song' && live.song_id}
-            <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />Modifica<small>Ctrl E</small></button>
+            <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
           {/if}
         </div>
         <div class="slides scrolls flush"><SlideList /></div>
         <div class="keys">
-          <span><kbd>↑</kbd> <kbd>↓</kbd> diapositiva</span>
-          <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />Tutti i tasti <kbd>?</kbd></button>
+          <span><kbd>↑</kbd> <kbd>↓</kbd> {t('diapositiva')}</span>
+          <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />{t('Tutti i tasti')} <kbd>?</kbd></button>
         </div>
       {:else}
-        <div class="empty">Scegli un canto o un versetto: andrà in onda qui.</div>
+        <div class="empty">{t('Scegli un canto o un versetto: andrà in onda qui.')}</div>
       {/if}
     </section>
 
     <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="split" role="separator" aria-orientation="vertical" aria-label="Ridimensiona la colonna destra" tabindex="0" onpointerdown={drag('right', -1)} onkeydown={nudge('right', -1)}></div>
+    <div class="split" role="separator" aria-orientation="vertical" aria-label={t('Ridimensiona la colonna destra')} tabindex="0" onpointerdown={drag('right', -1)} onkeydown={nudge('right', -1)}></div>
 
     <section class="right">
-      <div class="cap air">IN ONDA</div>
+      <div class="cap air">{t('IN ONDA')}</div>
       <div class="preview" class:on={!live.blank}>
         <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} />
       </div>
       <label class="theme">
-        <span class="cap">Tema</span>
+        <span class="cap">{t('Tema')}</span>
         <select value={live.theme?.id ?? ''} onchange={(e) => send({ cmd: 'set_theme', id: e.currentTarget.value })}>
           {#each themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
         </select>
       </label>
       <div class="btns">
-        <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto<small>B</small></button>
+        <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />{t('Schermo vuoto')}<small>B</small></button>
         <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo<small>L</small></button>
       </div>
       <div class="remote">
-        <div class="qr" role="img" aria-label="Codice QR del telecomando">{@html qr}</div>
+        <div class="qr" role="img" aria-label={t('Codice QR del telecomando')}>{@html qr}</div>
         <div>
-          <b>Telecomando</b>
-          <p>Inquadra con il telefono, stessa rete Wi‑Fi</p>
+          <b>{t('Telecomando')}</b>
+          <p>{t('Inquadra con il telefono, stessa rete Wi‑Fi')}</p>
           <code>{#each remoteUrl.split(/(?<=\/)/) as part, i (i)}{part}<wbr />{/each}</code>
         </div>
       </div>
@@ -257,8 +259,8 @@
 {#if help}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="veil" onclick={() => (help = false)}>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="Tasti rapidi" tabindex="-1" onclick={(e) => e.stopPropagation()}>
-      <div class="sheet-head"><h2>Tasti rapidi</h2><button onclick={() => (help = false)}><Icon name="x" />Chiudi<small>Esc</small></button></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label={t('Tasti rapidi')} tabindex="-1" onclick={(e) => e.stopPropagation()}>
+      <div class="sheet-head"><h2>{t('Tasti rapidi')}</h2><button onclick={() => (help = false)}><Icon name="x" />{t('Chiudi')}<small>Esc</small></button></div>
       <div class="groups">
         {#each KEYS as [name, rows] (name)}
           <div class="kgroup">

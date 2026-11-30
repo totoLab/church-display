@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
+  import { t } from './i18n.js';
   import { send, api, post, live } from './live.svelte.js';
 
   // `compact`: phone layout (one picker at a time). `onshown`: called after a verse is sent live.
@@ -24,7 +25,7 @@
     api('/api/bibles').then((l) => (saved = l));
   });
   // The verse on air follows to the new translation.
-  const switchTo = (t) => post('/api/bibles/use', { translation: t });
+  const switchTo = (translation) => post('/api/bibles/use', { translation });
 
   // Typed reference → resolved name, live as you type.
   $effect(() => {
@@ -32,22 +33,22 @@
     found = null;
     error = '';
     if (!q) return;
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       const r = await api('/api/bible/lookup', { q });
       if (r.error) error = r.error;
       else found = r;
     }, 150);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   });
 
   // Traditional sections of the 66-book canon, by book number; each gets a colour (`--c1`…`--c5`).
   const SECTIONS = [
-    [5, 'Pentateuco'], [17, 'Libri storici'], [22, 'Libri poetici'], [27, 'Profeti maggiori'], [39, 'Profeti minori'],
-    [43, 'Vangeli'], [44, 'Atti'], [57, 'Lettere di Paolo'], [65, 'Lettere generali'], [66, 'Apocalisse'],
+    [5, t('Pentateuco')], [17, t('Libri storici')], [22, t('Libri poetici')], [27, t('Profeti maggiori')], [39, t('Profeti minori')],
+    [43, t('Vangeli')], [44, t('Atti')], [57, t('Lettere di Paolo')], [65, t('Lettere generali')], [66, t('Apocalisse')],
   ];
   const sectionOf = (no) => {
     const i = SECTIONS.findIndex(([last]) => no <= last);
-    return i < 0 ? { name: 'Altri libri', color: 0 } : { name: SECTIONS[i][1], color: (i % 5) + 1 };
+    return i < 0 ? { name: t('Altri libri'), color: 0 } : { name: SECTIONS[i][1], color: (i % 5) + 1 };
   };
   let groups = $derived(
     books
@@ -97,47 +98,47 @@
 <div class="panel scrolls" class:compact>
   {#if saved.length > 1}
     <div class="which">
-      <label for="bible-which">Bibbia</label>
+      <label for="bible-which">{t('Bibbia')}</label>
       <select id="bible-which" value={translation} onchange={(e) => switchTo(e.currentTarget.value)}>
         {#each saved as b (b.translation)}<option value={b.translation}>{b.translation}</option>{/each}
       </select>
     </div>
   {/if}
-  <label for="bible-ref">Scrivi il riferimento</label>
+  <label for="bible-ref">{t('Scrivi il riferimento')}</label>
   <div class="row">
     <div class="search">
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-      <input id="bible-ref" data-search placeholder="gv 3 16" bind:value={ref} onkeydown={onkey} autocomplete="off" />
-      {#if ref}<button class="clear" aria-label="Cancella riferimento" onclick={(e) => { ref = ''; e.currentTarget.previousElementSibling.focus(); }}><Icon name="x" /></button>{/if}
+      <input id="bible-ref" data-search placeholder={t('gv 3 16')} bind:value={ref} onkeydown={onkey} autocomplete="off" />
+      {#if ref}<button class="clear" aria-label={t('Cancella riferimento')} onclick={(e) => { ref = ''; e.currentTarget.previousElementSibling.focus(); }}><Icon name="x" /></button>{/if}
     </div>
-    {#if compact}<button class="on go" disabled={!found} onclick={submit}><Icon name="play" />Mostra</button>{/if}
+    {#if compact}<button class="on go" disabled={!found} onclick={submit}><Icon name="play" />{t('Mostra')}</button>{/if}
   </div>
   {#if found}
     <div class="resolved">→ {label}</div>
   {:else if error}
     <div class="err">{error}</div>
   {:else}
-    <div class="hint">Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16<br />Invio per mostrare · Esc per uscire</div>
+    <div class="hint">{t('Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16')}<br />{t('Invio per mostrare · Esc per uscire')}</div>
   {/if}
-  {#if !translation && books.length === 0}<div class="err">Nessuna Bibbia importata</div>{/if}
+  {#if !translation && books.length === 0}<div class="err">{t('Nessuna Bibbia importata')}</div>{/if}
 
-  <div class="or"><span>oppure scegli</span></div>
+  <div class="or"><span>{t('oppure scegli')}</span></div>
 
   {#if compact}
     <div class="steps">
-      <button class:primary={step === 'book'} onclick={() => (step = 'book')}>{book ? book.name : 'Libro'}</button>
-      <button class:primary={step === 'chapter'} disabled={!book} onclick={() => (step = 'chapter')}>{sel.chapter ? 'Cap. ' + sel.chapter : 'Capitolo'}</button>
-      <button class:primary={step === 'verse'} disabled={!sel.chapter} onclick={() => (step = 'verse')}>Versetto</button>
+      <button class:primary={step === 'book'} onclick={() => (step = 'book')}>{book ? book.name : t('Libro')}</button>
+      <button class:primary={step === 'chapter'} disabled={!book} onclick={() => (step = 'chapter')}>{sel.chapter ? t('Cap. {n}', { n: sel.chapter }) : t('Capitolo')}</button>
+      <button class:primary={step === 'verse'} disabled={!sel.chapter} onclick={() => (step = 'verse')}>{t('Versetto')}</button>
     </div>
   {/if}
 
   <div class="pickers">
     {#if !compact || step === 'book'}
       <div class="col">
-        <div class="cap">Libro · Testamento</div>
-        <div class="testament" role="group" aria-label="Testamento">
-          <button class:primary={ot} aria-pressed={ot} onclick={() => (ot = true)}>{compact ? 'Antico Testamento' : 'Antico'}</button>
-          <button class:primary={!ot} aria-pressed={!ot} onclick={() => (ot = false)}>{compact ? 'Nuovo Testamento' : 'Nuovo'}</button>
+        <div class="cap">{t('Libro · Testamento')}</div>
+        <div class="testament" role="group" aria-label={t('Testamento')}>
+          <button class:primary={ot} aria-pressed={ot} onclick={() => (ot = true)}>{t(compact ? 'Antico Testamento' : 'Antico')}</button>
+          <button class:primary={!ot} aria-pressed={!ot} onclick={() => (ot = false)}>{t(compact ? 'Nuovo Testamento' : 'Nuovo')}</button>
         </div>
         {#each groups as g (g.name)}
           <div class="section" style="--c: var(--c{g.color})">
@@ -154,22 +155,22 @@
     {#if !compact || step !== 'book'}
       <div class="col">
         {#if !compact || step === 'chapter'}
-          <div class="cap">Capitolo</div>
+          <div class="cap">{t('Capitolo')}</div>
           <div class="grid nums">
             {#each chapters as c (c)}
               <button class:primary={sel.chapter === c} onclick={() => pickChapter(c)}>{c}</button>
             {:else}
-              <div class="hint wide">Scegli un libro</div>
+              <div class="hint wide">{t('Scegli un libro')}</div>
             {/each}
           </div>
         {/if}
         {#if !compact || step === 'verse'}
-          <div class="cap">Versetto</div>
+          <div class="cap">{t('Versetto')}</div>
           <div class="grid nums">
             {#each verses as v (v)}
               <button class:on={sel.verse === v} onclick={() => show(sel.book, sel.chapter, v)}>{v}</button>
             {:else}
-              <div class="hint wide">Scegli un capitolo</div>
+              <div class="hint wide">{t('Scegli un capitolo')}</div>
             {/each}
           </div>
         {/if}

@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { live, send, api } from './live.svelte.js';
   import Icon from './Icon.svelte';
+  import { t } from './i18n.js';
 
   // `big`: phone sizing. `onshown`: called after a song is sent live (the phone jumps back to "In onda").
   // `onedit(id, book, newBook)`: PC only; opens the editor from the deleted-songs list ('' = new song).
@@ -115,11 +116,11 @@
 <div class="panel" class:big bind:this={panel}>
   <div class="search">
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-    <input id="song-q" data-search aria-label="Cerca canto per titolo, testo o numero" placeholder="Cerca per titolo, testo o numero…" bind:value={q} onkeydown={onkey} autocomplete="off" />
-    {#if q}<button class="clear" aria-label="Cancella ricerca" onclick={(e) => { q = ''; e.currentTarget.previousElementSibling.focus(); }}><Icon name="x" /></button>{/if}
+    <input id="song-q" data-search aria-label={t('Cerca canto per titolo, testo o numero')} placeholder={t('Cerca per titolo, testo o numero…')} bind:value={q} onkeydown={onkey} autocomplete="off" />
+    {#if q}<button class="clear" aria-label={t('Cancella ricerca')} onclick={(e) => { q = ''; e.currentTarget.previousElementSibling.focus(); }}><Icon name="x" /></button>{/if}
   </div>
-  {#if onpick}<p class="mode">Stai modificando: un clic su un canto lo apre nell'editor.</p>{/if}
-  {#if results?.length && !big}<p class="keyhint"><kbd>↓</kbd> <kbd>↑</kbd> scegli · <kbd>Invio</kbd> mostra · <kbd>Esc</kbd> esci</p>{/if}
+  {#if onpick}<p class="mode">{t("Stai modificando: un clic su un canto lo apre nell'editor.")}</p>{/if}
+  {#if results?.length && !big}<p class="keyhint"><kbd>↓</kbd> <kbd>↑</kbd> {t('scegli')} · <kbd>{t('Invio')}</kbd> {t('mostra')} · <kbd>Esc</kbd> {t('esci')}</p>{/if}
   <div class="books scrolls flush">
     {#each groups as g (g.name)}
       <div class="group">
@@ -138,19 +139,19 @@
                 </li>
               {/each}
             {:else}
-              <li class="empty">Caricamento…</li>
+              <li class="empty">{t('Caricamento…')}</li>
             {/if}
           </ul>
         {/if}
       </div>
     {:else}
-      <p class="empty">{results ? 'Nessun canto trovato' : loaded ? 'Nessun canto. Importali da Impostazioni → Importa.' : 'Caricamento…'}</p>
+      <p class="empty">{t(results ? 'Nessun canto trovato' : loaded ? 'Nessun canto. Importali da Impostazioni → Importa.' : 'Caricamento…')}</p>
     {/each}
     {#if onedit && !results}
       <div class="group trash">
         <button class="head" aria-expanded={showDeleted} onclick={toggleDeleted}>
           <svg aria-hidden="true" viewBox="0 0 24 24" class:turned={showDeleted}><path d="M9 18l6-6-6-6" /></svg>
-          <span class="name">Canti eliminati</span>
+          <span class="name">{t('Canti eliminati')}</span>
         </button>
         {#if showDeleted}
           {@const w = numWidth(deleted)}
@@ -158,7 +159,7 @@
             {#each deleted ?? [] as s (s.id)}
               <li><button class="song" class:cur={s.id === current} onclick={() => onedit(s.id)}>{#if w}<span class="num">{s.number || ''}</span>{/if}<span>{s.title}<small>{` · ${s.book}`}</small></span></button></li>
             {:else}
-              <li class="empty">{deleted ? 'Nessun canto eliminato' : 'Caricamento…'}</li>
+              <li class="empty">{t(deleted ? 'Nessun canto eliminato' : 'Caricamento…')}</li>
             {/each}
           </ul>
         {/if}

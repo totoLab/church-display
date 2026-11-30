@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
+  import { t, plural, locale, lang as uiLang } from './i18n.js';
   import { api, post, live } from './live.svelte.js';
 
   // Settings → Importa. Songs: VideoPsalm songbooks, only songs the library lacks are added. Bibles: several are kept,
@@ -31,10 +32,9 @@
     const r = await post('/api/import/songs', { files: chosen.map((f) => ({ text: f.text, book: f.book })), apply: true });
     busy = false;
     if (r.error) return (songMsg = r.error);
-    songMsg = r.added === 1 ? '1 canto aggiunto' : `${r.added} canti aggiunti`;
+    songMsg = plural(r.added, '{n} canto aggiunto', '{n} canti aggiunti');
     files = [];
   }
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   // ── Bibles ──
   let bibles = $state([]);
@@ -48,10 +48,10 @@
   const say = (msg, err = false) => ((bibleMsg = msg), (bibleErr = err));
 
   async function addBible(text, label) {
-    say(`Salvataggio di ${label}…`);
+    say(t('Salvataggio di {name}…', { name: label }));
     const r = await post('/api/bibles', new Blob([text], { type: 'application/json' }));
     if (r.error) return say(`${label}: ${r.error}`, true);
-    say(`«${r.translation}» salvata (${r.verses.toLocaleString('it-IT')} versetti)`);
+    say(t('«{name}» salvata ({n} versetti)', { name: r.translation, n: r.verses.toLocaleString(locale) }));
   }
   async function pickBible(e) {
     const f = e.currentTarget.files[0];
@@ -65,7 +65,7 @@
   async function deleteBible(translation) {
     confirmDel = '';
     const r = await post('/api/bibles/delete', { translation });
-    say(r.error || `«${translation}» eliminata`, !!r.error);
+    say(r.error || t('«{name}» eliminata', { name: translation }), !!r.error);
   }
 
   // ── Download (getBible) ──
@@ -75,7 +75,7 @@
   let lang = $state('it');
   let downloading = $state('');
   const langName = (() => {
-    const d = new Intl.DisplayNames(['it'], { type: 'language' });
+    const d = new Intl.DisplayNames([uiLang], { type: 'language' });
     return (code, fallback) => {
       try {
         const n = d.of(code);
@@ -89,114 +89,113 @@
     catalogErr = '';
     try {
       const all = await fetch(`${GETBIBLE}/translations.json`).then((r) => r.json());
-      catalog = Object.values(all).map((t) => ({ key: t.abbreviation, name: t.translation, lang: t.lang, language: langName(t.lang, t.language), license: t.distribution_license }));
+      catalog = Object.values(all).map((b) => ({ key: b.abbreviation, name: b.translation, lang: b.lang, language: langName(b.lang, b.language), license: b.distribution_license }));
     } catch {
       catalog = [];
-      catalogErr = 'Elenco non disponibile: controlla la connessione a internet e riprova.';
+      catalogErr = t('Elenco non disponibile: controlla la connessione a internet e riprova.');
     }
   }
   loadCatalog();
   let languages = $derived(
-    [...new Map((catalog ?? []).map((t) => [t.lang, t.language])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'it')),
+    [...new Map((catalog ?? []).map((x) => [x.lang, x.language])).entries()].sort((a, b) => a[1].localeCompare(b[1], uiLang)),
   );
-  let offered = $derived((catalog ?? []).filter((t) => t.lang === lang).sort((a, b) => a.name.localeCompare(b.name, 'it')));
-  async function download(t) {
-    downloading = t.key;
-    say(`Scaricamento di «${t.name}»…`);
+  let offered = $derived((catalog ?? []).filter((b) => b.lang === lang).sort((a, b) => a.name.localeCompare(b.name, 'it')));
+  async function download(b) {
+    downloading = b.key;
+    say(t('Scaricamento di «{name}»…', { name: b.name }));
     try {
-      const text = await fetch(`${GETBIBLE}/${t.key}.json`).then((r) => (r.ok ? r.text() : Promise.reject()));
-      await addBible(text, `«${t.name}»`);
+      const text = await fetch(`${GETBIBLE}/${b.key}.json`).then((r) => (r.ok ? r.text() : Promise.reject()));
+      await addBible(text, `«${b.name}»`);
     } catch {
-      say(`Scaricamento di «${t.name}» non riuscito: controlla la connessione e riprova.`, true);
+      say(t('Scaricamento di «{name}» non riuscito: controlla la connessione e riprova.', { name: b.name }), true);
     }
     downloading = '';
   }
 </script>
 
 <div class="page">
-  <h3 class="first">Canti da VideoPsalm</h3>
+  <h3 class="first">{t('Canti da VideoPsalm')}</h3>
   <p class="hint">
-    Scegli uno o più canzonieri VideoPsalm (file .json). Si aggiungono solo i canti che non ci sono già: quelli presenti,
-    anche se modificati o eliminati da qualche PC, restano come sono.
+    {t('Scegli uno o più canzonieri VideoPsalm (file .json). Si aggiungono solo i canti che non ci sono già: quelli presenti, anche se modificati o eliminati da qualche PC, restano come sono.')}
   </p>
   <div class="actions">
-    <label class="button primary"><Icon name="folder" />Scegli file VideoPsalm…<input type="file" accept=".json" multiple onchange={pickSongs} /></label>
+    <label class="button primary"><Icon name="folder" />{t('Scegli file VideoPsalm…')}<input type="file" accept=".json" multiple onchange={pickSongs} /></label>
   </div>
   {#if files.length}
     <div class="files">
       {#each files as f, i (f.file + i)}
         <div class="file" class:bad={f.error}>
-          <input type="checkbox" aria-label="Importa {f.file}" bind:checked={f.use} disabled={!!f.error || !f.new} />
+          <input type="checkbox" aria-label={t('Importa {name}', { name: f.file })} bind:checked={f.use} disabled={!!f.error || !f.new} />
           <span class="name"><b>{f.file}</b>
             {#if f.error}<small class="error">{f.error}</small>
             {:else if f.total !== undefined}
               <small>
-                {plural(f.total, 'canto', 'canti')} · <b>{plural(f.new, 'nuovo', 'nuovi')}</b>
-                {#if f.present} · {f.present} già presenti{/if}
-                {#if f.duplicate} · {plural(f.duplicate, 'possibile doppione', 'possibili doppioni')} (stesso numero nella raccolta), saltati{/if}
+                {plural(f.total, '{n} canto', '{n} canti')} · <b>{plural(f.new, '{n} nuovo', '{n} nuovi')}</b>
+                {#if f.present} · {plural(f.present, '{n} già presente', '{n} già presenti')}{/if}
+                {#if f.duplicate} · {plural(f.duplicate, '{n} possibile doppione (stesso numero nella raccolta), saltato', '{n} possibili doppioni (stesso numero nella raccolta), saltati')}{/if}
               </small>
             {/if}
           </span>
           {#if !f.error}
-            <label class="book">Raccolta <input bind:value={f.book} onchange={preview} /></label>
+            <label class="book">{t('Raccolta')} <input bind:value={f.book} onchange={preview} /></label>
           {/if}
         </div>
       {/each}
     </div>
     <div class="actions">
-      <button class="primary" disabled={!toAdd || busy} onclick={importSongs}><Icon name="download" />{busy ? 'Importazione…' : `Importa ${plural(toAdd, 'canto', 'canti')}`}</button>
-      <button onclick={() => (files = [])}><Icon name="x" />Annulla</button>
+      <button class="primary" disabled={!toAdd || busy} onclick={importSongs}><Icon name="download" />{busy ? t('Importazione…') : plural(toAdd, 'Importa {n} canto', 'Importa {n} canti')}</button>
+      <button onclick={() => (files = [])}><Icon name="x" />{t('Annulla')}</button>
     </div>
   {/if}
   {#if songMsg}<p class="msg">{songMsg}</p>{/if}
 
-  <h3>Bibbie</h3>
-  <p class="hint">Le Bibbie salvate restano tutte: scegli quale usare. Passano agli altri PC con la sincronizzazione.</p>
+  <h3>{t('Bibbie')}</h3>
+  <p class="hint">{t('Le Bibbie salvate restano tutte: scegli quale usare. Passano agli altri PC con la sincronizzazione.')}</p>
   <div class="bibles">
     {#each bibles as b (b.translation)}
       <div class="bible" class:cur={b.active}>
-        <span class="name"><b>{b.translation}</b><small>{plural(b.verses, 'versetto', 'versetti').replace(/^\d+/, b.verses.toLocaleString('it-IT'))}</small></span>
+        <span class="name"><b>{b.translation}</b><small>{plural(b.verses, '{n} versetto', '{n} versetti')}</small></span>
         {#if b.active}
-          <span class="inuse"><Icon name="check" />In uso</span>
+          <span class="inuse"><Icon name="check" />{t('In uso')}</span>
         {:else if confirmDel === b.translation}
-          <span>Eliminare?</span>
-          <button class="on" onclick={() => deleteBible(b.translation)}><Icon name="trash" />Sì, elimina</button>
-          <button onclick={() => (confirmDel = '')}>No</button>
+          <span>{t('Eliminare?')}</span>
+          <button class="on" onclick={() => deleteBible(b.translation)}><Icon name="trash" />{t('Sì, elimina')}</button>
+          <button onclick={() => (confirmDel = '')}>{t('No')}</button>
         {:else}
-          <button class="primary" onclick={() => useBible(b.translation)}><Icon name="check" />Usa</button>
-          <button onclick={() => (confirmDel = b.translation)}><Icon name="trash" />Elimina</button>
+          <button class="primary" onclick={() => useBible(b.translation)}><Icon name="check" />{t('Usa')}</button>
+          <button onclick={() => (confirmDel = b.translation)}><Icon name="trash" />{t('Elimina')}</button>
         {/if}
       </div>
     {:else}
-      <p class="hint">Nessuna Bibbia salvata.</p>
+      <p class="hint">{t('Nessuna Bibbia salvata.')}</p>
     {/each}
   </div>
   <div class="actions">
-    <label class="button"><Icon name="folder" />Aggiungi da file…<input type="file" accept=".json" onchange={pickBible} /></label>
+    <label class="button"><Icon name="folder" />{t('Aggiungi da file…')}<input type="file" accept=".json" onchange={pickBible} /></label>
   </div>
   {#if bibleMsg}<p class="msg" class:error={bibleErr}>{bibleMsg}</p>{/if}
 
-  <h3>Scarica una Bibbia</h3>
-  <p class="hint">Bibbie di pubblico dominio da getBible.net. Internet serve solo durante lo scaricamento.</p>
+  <h3>{t('Scarica una Bibbia')}</h3>
+  <p class="hint">{t('Bibbie di pubblico dominio da getBible.net. Internet serve solo durante lo scaricamento.')}</p>
   {#if catalog === null}
-    <p class="hint">Caricamento dell'elenco…</p>
+    <p class="hint">{t("Caricamento dell'elenco…")}</p>
   {:else if catalogErr}
     <p class="error">{catalogErr}</p>
-    <div class="actions"><button onclick={loadCatalog}><Icon name="refresh" />Riprova</button></div>
+    <div class="actions"><button onclick={loadCatalog}><Icon name="refresh" />{t('Riprova')}</button></div>
   {:else}
-    <label class="lang">Lingua
+    <label class="lang">{t('Lingua')}
       <select bind:value={lang}>
         {#each languages as [code, name] (code)}<option value={code}>{name}</option>{/each}
       </select>
     </label>
     <div class="bibles">
-      {#each offered as t (t.key)}
-        {@const have = bibles.some((b) => b.translation === t.name)}
+      {#each offered as bk (bk.key)}
+        {@const have = bibles.some((b) => b.translation === bk.name)}
         <div class="bible">
-          <span class="name"><b>{t.name}</b><small>{t.license}</small></span>
-          {#if have}<span class="inuse"><Icon name="check" />Già salvata</span>{/if}
-          <button class:primary={!have} disabled={!!downloading} onclick={() => download(t)}>
-            <Icon name="download" />{downloading === t.key ? 'Scaricamento…' : have ? 'Aggiorna' : 'Scarica'}
+          <span class="name"><b>{bk.name}</b><small>{bk.license}</small></span>
+          {#if have}<span class="inuse"><Icon name="check" />{t('Già salvata')}</span>{/if}
+          <button class:primary={!have} disabled={!!downloading} onclick={() => download(bk)}>
+            <Icon name="download" />{t(downloading === bk.key ? 'Scaricamento…' : have ? 'Aggiorna' : 'Scarica')}
           </button>
         </div>
       {/each}
