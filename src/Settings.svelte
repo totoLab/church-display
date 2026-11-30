@@ -213,8 +213,8 @@
 
   <div class="body">
   <nav>
-    {#each [['themes', 'palette', 'Temi'], ['defaults', 'list', 'Tema per contenuto'], ['output', 'monitor', 'Schermo'], ['sync', 'refresh', 'Sincronizzazione'], ['import', 'download', 'Importa'], ['general', 'gear', 'Generale']] as [id, icon, label], i (id)}
-      <button class:cur={tab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{t(label)}</span><small>Ctrl {i + 1}</small></button>
+    {#each [['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizzazione')], ['import', 'download', t('Importa')], ['general', 'gear', t('Generale')]] as [id, icon, label], i (id)}
+      <button class:cur={tab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
   </nav>
 
