@@ -1,5 +1,5 @@
 // UI language. The Italian text in the code is the key; EN maps it to English, and anything missing stays Italian.
-// Per device (localStorage): the PC picks in Settings, a phone follows its browser. '' = follow the system.
+// Per device (localStorage): the PC picks in Settings → Generale, a phone follows its browser. '' = follow the system.
 // Projected content (lyrics, verses, book names) is never translated: it is in the language of the song or Bible.
 import { EN, SERVER, EN_ERRORS } from './en.js';
 

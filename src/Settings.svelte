@@ -13,7 +13,7 @@
   let monitors = $state([]);
   let machine = $state(''); // this PC's id in the sync folder (the log shows other PCs by its first 4 characters)
   let books = $state([]);
-  let tab = $state('themes'); // themes | defaults | output | sync | import
+  let tab = $state('themes'); // themes | defaults | output | sync | import | general
   let cur = $state(''); // theme being edited
   let status = $state(''); // '', 'saving', 'saved', or an error
   let confirmDelete = $state(false);
@@ -172,8 +172,8 @@
     save();
   }
 
-  // Ctrl 1…5 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
-  const TABS = ['themes', 'defaults', 'output', 'sync', 'import'];
+  // Ctrl 1…6 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
+  const TABS = ['themes', 'defaults', 'output', 'sync', 'import', 'general'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape' || (ctrl && e.key === ',')) return e.preventDefault(), onclose();
@@ -197,6 +197,7 @@
       <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />{t('Schermo')}<small>Ctrl 3</small></button>
       <button class:primary={tab === 'sync'} onclick={() => (tab = 'sync')}><Icon name="refresh" />{t('Sincronizzazione')}<small>Ctrl 4</small></button>
       <button class:primary={tab === 'import'} onclick={() => (tab = 'import')}><Icon name="download" />{t('Importa')}<small>Ctrl 5</small></button>
+      <button class:primary={tab === 'general'} onclick={() => (tab = 'general')}><Icon name="gear" />{t('Generale')}<small>Ctrl 6</small></button>
     </div>
     <span class="grow"></span>
     <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
@@ -415,6 +416,17 @@
         {/each}
       </div>
     </div>
+  {:else if tab === 'general'}
+    <div class="page">
+      <!-- Named in both languages: whoever can't read the current one still finds it. -->
+      <h3 class="first"><label for="ui-lang">Lingua · Language</label></h3>
+      <p class="hint">{t('La lingua dei menu su questo PC. Canti e Bibbia restano nella loro lingua.')}</p>
+      <select id="ui-lang" class="lang" value={choice} onchange={(e) => setLang(e.currentTarget.value)}>
+        <option value="">{t('Lingua del sistema')}</option>
+        <option value="it">Italiano</option>
+        <option value="en">English</option>
+      </select>
+    </div>
   {:else if tab === 'import'}
     <Import />
   {:else if tab === 'sync'}
@@ -487,14 +499,6 @@
           <p class="hint">{t('«{name}» non è collegato: finché non torna si usa la scelta automatica.', { name: s.output_monitor })}</p>
         {/if}
       </div>
-      <!-- Named in both languages: whoever can't read the current one still finds it. -->
-      <h3><label for="ui-lang">Lingua · Language</label></h3>
-      <p class="hint">{t('La lingua dei menu su questo PC. Canti e Bibbia restano nella loro lingua.')}</p>
-      <select id="ui-lang" class="lang" value={choice} onchange={(e) => setLang(e.currentTarget.value)}>
-        <option value="">{t('Lingua del sistema')}</option>
-        <option value="it">Italiano</option>
-        <option value="en">English</option>
-      </select>
       <h3>{t("All'avvio")}</h3>
       <p class="hint">{t("Cosa mostra il proiettore all'avvio del programma.")}</p>
       <div class="monitors">
@@ -516,10 +520,11 @@
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 40px; padding: 0 18px; border: 0; background: transparent; font-weight: 600; white-space: nowrap; }
   .tabs button small { margin-left: 6px; opacity: .6; font-weight: 400; }
-  /* Below ~1200px the four tabs and Chiudi no longer fit: drop the key hints (still in the ? sheet) and tighten. */
-  @media (max-width: 1200px) { .tabs button small { display: none; } .tabs button { padding: 0 12px; } header { gap: 12px; } }
-  /* Five tabs: below 1100px the icons go too, or Chiudi is pushed off screen at the 960px minimum. */
-  @media (max-width: 1100px) { .tabs button :global(.icon) { display: none; } }
+  /* Six tabs with Italian labels need ~1560px with the key hints: below that drop them (still in the ? sheet) and tighten. */
+  @media (max-width: 1560px) { .tabs button small { display: none; } .tabs button { padding: 0 12px; } header { gap: 12px; } }
+  /* Below 1250px the icons go too, and below 1050px the padding shrinks, or Chiudi is pushed off screen at the 960px minimum. */
+  @media (max-width: 1250px) { .tabs button :global(.icon) { display: none; } }
+  @media (max-width: 1050px) { .tabs button { padding: 0 8px; } header { gap: 8px; padding: 0 12px; } }
   .tabs button.primary { background: var(--accent); color: #fff; }
   .grow { flex: 1; }
   .status { color: var(--muted); font-size: 0.9rem; }
