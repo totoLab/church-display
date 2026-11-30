@@ -1,4 +1,5 @@
 import { t, tError, locale } from './i18n.js';
+import { FITS, ZOOM_STEP, resetView, zoomed, panned } from './pdfmath.js';
 
 // One live state, owned by the Rust core. Every view is a WebSocket client of it.
 // Served over http with a port (Vite dev, or phone hitting the core) → same host.
@@ -25,10 +26,13 @@ const tr = (j) => (j?.error ? { ...j, error: tError(j.error) } : j);
 
 /** URL of an uploaded image (themes store its SHA-256). */
 export const assetUrl = (hash) => (hash ? `${base}/api/assets/${hash}` : '');
+/** A PDF on this PC (only the projector and the operator load it) and its page thumbnails (1-based; phones too). */
+export const docFileUrl = (hash) => `${base}/api/docs/${hash}/file`;
+export const thumbUrl = (hash, page) => `${base}/api/docs/${hash}/thumb/${page}`;
 
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, ip: '', connected: false,
-  theme: null, song_id: '', library: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null },
+  theme: null, song_id: '', library: 0, docs: 0, pdf: null, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null },
 });
 
 /** One line for the sync status (header and Settings). */
@@ -75,6 +79,29 @@ connect();
 
 export const send = (msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
 
+// ---- PDF on air: zoom, pan, layout. The view lives in the core's state, so every screen follows. ----
+// `frame` is what the live view on this device last drew ({ L, W, H }, see pdf.js); without one (a phone) zoom keeps the
+// centre and pan isn't offered.
+export const pdfFrame = { current: null };
+/** What Screen needs to draw the PDF page on air (null when something else is on air). */
+export const livePdf = () => (live.kind === 'pdf' && live.pdf ? { ...live.pdf, page: live.index + 1 } : null);
+const view = (v) => send({ cmd: 'pdf_view', ...v });
+/** Zoom by `k` (> 1 in, < 1 out) about the screen point (X, Y) of the live frame, or its centre. */
+export function pdfZoom(k, X, Y) {
+  if (live.pdf) view(zoomed(live.pdf, k, pdfFrame.current, X, Y));
+}
+export const pdfZoomIn = () => pdfZoom(ZOOM_STEP);
+export const pdfZoomOut = () => pdfZoom(1 / ZOOM_STEP);
+/** Back to the whole page in the current layout. */
+export const pdfReset = () => live.pdf && view(resetView(live.pdf.fit));
+export const pdfFit = (fit) => view({ fit });
+export const pdfNextFit = () => live.pdf && view({ fit: FITS[(FITS.indexOf(live.pdf.fit) + 1) % FITS.length] });
+export const pdfTrim = () => live.pdf && view({ trim: !live.pdf.trim });
+/** Move the page by (dx, dy) px of the live frame. */
+export function pdfPan(dx, dy) {
+  if (live.pdf && pdfFrame.current) view(panned(pdfFrame.current, dx, dy));
+}
+
 // ---- keys that drive what is on air: the operator and the projector window share them ----
 const CHORUS = /^(rit|coro|chorus|refrain)/i;
 /** Next chorus after the slide on air, wrapping round; -1 if the song has none. */
@@ -89,6 +116,7 @@ function chorusAfter() {
 /**
  * Handle a live key (slides, blank, logo). Returns true if it was one, after sending the command.
  * → ↓ PgDn Space: next · ← ↑ PgUp: previous · Home/End: first/last · 1–9: verse S1–S9 · R: chorus · B or .: blank · L: logo.
+ * PDF on air: + / -: zoom · 0: whole page · F: next layout · M: trim margins · Shift + arrows: move the page.
  * Keys with Ctrl/Alt/Cmd are left alone (Ctrl B must not blank the screen).
  */
 export function liveKey(e) {
@@ -96,6 +124,7 @@ export function liveKey(e) {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const last = live.slides.length - 1;
   let msg = null;
+  if (live.kind === 'pdf' && live.pdf && pdfKey(e, k)) return e.preventDefault(), true;
   if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(k)) msg = { cmd: 'next' };
   else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(k)) msg = { cmd: 'prev' };
   else if (k === 'Home' && last >= 0) msg = { cmd: 'goto', index: 0 };
@@ -113,4 +142,18 @@ export function liveKey(e) {
   e.preventDefault();
   send(msg);
   return true;
+}
+
+// Shift + arrow moves the page a fifth of the screen; Shift + Page Up/Down a whole screen (reading down a page).
+function pdfKey(e, k) {
+  const f = pdfFrame.current;
+  const step = f ? f.H / 5 : 0;
+  const pan = { ArrowUp: [0, step], ArrowDown: [0, -step], ArrowLeft: [step, 0], ArrowRight: [-step, 0], PageUp: [0, step * 4], PageDown: [0, -step * 4] }[k];
+  if (e.shiftKey && pan) return f && pdfPan(...pan), true;
+  if (k === '+' || k === '=') return pdfZoomIn(), true;
+  if (k === '-' || k === '_') return pdfZoomOut(), true;
+  if (k === '0') return pdfReset(), true;
+  if (k === 'f') return pdfNextFit(), true;
+  if (k === 'm') return pdfTrim(), true;
+  return false;
 }

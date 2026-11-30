@@ -151,3 +151,7 @@ Newest first. One line of decision, one line of why.
 - 2026-11-30: PDF layout modes fit, fill, fit width plus a trim-margins toggle; no stretch. Why: user asked for the three; trim is cheap and helps A4 on 16:9; stretch distorts text.
 - 2026-11-30: PDF zoom/pan live in the core's live state as normalised page coordinates. Why: one live state, so previews and phones frame exactly like the projector.
 - 2026-11-30: Phone remote shows PDF page thumbnails (JPEGs rendered by the operator) in place of the lyrics list, never the PDF itself. Why: user wants the preview; thumbnails keep big PDFs off the Wi-Fi.
+- 2026-11-30: PDF pages: only the visible part is drawn, into a canvas that size. Why: pdf.js paints the whole canvas white (letterbox would turn white) and a 5× zoom stays as cheap as 1×.
+- 2026-11-30: A page change resets the PDF view (zoom 1; top of the page in "width"); fit and trim are remembered per document. Why: after zooming into a detail the next page is wanted whole; the layout suits the document, not the page.
+- 2026-11-30: Deleting the PDF on air clears the screen content (nothing on air). Why: its file is gone, the projector can't draw it.
+- 2026-11-30: Operator Ctrl ← / → step through the three tabs without wrapping. Why: same feel as the old two-tab switch.

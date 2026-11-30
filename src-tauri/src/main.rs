@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod bible;
 mod db;
+mod docs;
 mod import;
 mod settings;
 mod sync;
@@ -66,6 +67,8 @@ struct Live {
     /// Bumped on every song edit, delete or restore, and when sync brings in songs, themes or a Bible:
     /// clients reload their lists.
     library: u64,
+    /// Bumped when this PC's document list changes (a PDF added, re-measured or removed): clients reload it.
+    docs: u64,
     sync: SyncState,
     /// Bible only: the chapter on screen, so Next/Prev can roll into the next/previous one.
     #[serde(skip)]
@@ -80,6 +83,8 @@ struct Live {
     /// Theme picked live by the operator; cleared when new content goes on air.
     #[serde(skip)]
     chosen: Option<String>,
+    /// PDF on air (kind "pdf"): which file and how it is framed. Always sent, `null` included, so clients drop it.
+    pdf: Option<docs::PdfView>,
 }
 
 /// One sync round in the log: what it sent, what it brought in, or why it failed.
@@ -131,6 +136,16 @@ enum Cmd {
     ShowVerse { book: u8, chapter: u16, verse: u16 },
     /// Switch the theme on air (`None` = back to the content's default). Defaults are not changed.
     SetTheme { id: Option<String> },
+    /// Put a PDF on air at `page` (0-based, default the first).
+    ShowDoc { hash: String, page: Option<usize> },
+    /// Frame the PDF on air: layout mode, zoom, pan, margins. Fields left out stay as they are.
+    PdfView {
+        fit: Option<String>,
+        zoom: Option<f32>,
+        cx: Option<f32>,
+        cy: Option<f32>,
+        trim: Option<bool>,
+    },
 }
 
 struct Core {
@@ -142,6 +157,8 @@ struct Core {
     live: Mutex<Live>,
     /// Lock order: `live` before `settings`, never the other way round.
     settings: Mutex<Settings>,
+    /// PDFs on this PC (never synced). Lock order: `live` before `docs`.
+    docs: Mutex<docs::Docs>,
     assets: std::path::PathBuf,
     phones: AtomicUsize,
     tx: broadcast::Sender<String>,
@@ -179,6 +196,7 @@ impl Core {
             .collect();
         l.index = index.unwrap_or(l.slides.len() - 1).min(l.slides.len() - 1);
         l.chapter = Some((book, chapter));
+        l.pdf = None;
         true
     }
 
@@ -194,6 +212,19 @@ impl Core {
         l.chapter = None;
         l.book = s.book;
         l.song_id = s.id;
+        l.pdf = None;
+    }
+
+    /// Put a PDF on air: one slide per page (the page number as its label), framed as last chosen for it.
+    fn load_doc(&self, l: &mut Live, d: &docs::Doc) {
+        l.kind = "pdf".into();
+        l.title = d.name.clone();
+        l.subtitle = "PDF".into();
+        l.slides = (1..=d.pages).map(|p| Slide { label: p.to_string(), ..Default::default() }).collect();
+        l.chapter = None;
+        l.book.clear();
+        l.song_id.clear();
+        l.pdf = Some(docs::PdfView::new(d));
     }
 
     /// After a song was saved, deleted or restored: every client reloads its lists. What is on air does not change:
@@ -259,6 +290,8 @@ impl Core {
     fn apply(&self, cmd: Cmd) {
         {
             let mut l = self.live.lock().unwrap();
+            // A new page of the same PDF starts from the whole page again (see the end of this block).
+            let (page, doc) = (l.index, l.pdf.as_ref().map(|v| v.hash.clone()));
             match cmd {
                 Cmd::Next if l.index + 1 < l.slides.len() => l.index += 1,
                 Cmd::Next => {
@@ -317,6 +350,35 @@ impl Core {
                 Cmd::SetTheme { id } => {
                     l.chosen = id;
                     self.retheme(&mut l);
+                }
+                Cmd::ShowDoc { hash, page } => {
+                    let d = match self.docs.lock().unwrap().touch(&hash) {
+                        Ok(Some(d)) => d,
+                        Ok(None) => return,
+                        Err(e) => {
+                            eprintln!("documents: {e}");
+                            return;
+                        }
+                    };
+                    self.load_doc(&mut l, &d);
+                    l.index = page.unwrap_or(0).min(l.slides.len() - 1);
+                    l.chosen = None;
+                    l.blank = false;
+                    l.logo = false;
+                    self.retheme(&mut l);
+                }
+                Cmd::PdfView { fit, zoom, cx, cy, trim } => {
+                    let Some(v) = l.pdf.as_mut() else { return };
+                    if v.change(fit, zoom, cx, cy, trim) {
+                        if let Err(e) = self.docs.lock().unwrap().set_layout(&v.hash, &v.fit, v.trim) {
+                            eprintln!("documents: {e}");
+                        }
+                    }
+                }
+            }
+            if l.index != page {
+                if let Some(v) = l.pdf.as_mut().filter(|v| Some(&v.hash) == doc.as_ref()) {
+                    v.reset();
                 }
             }
         }
@@ -628,6 +690,106 @@ async fn preview(State(core): State<Shared>, Query(q): Query<PreviewQuery>) -> R
         return err(StatusCode::BAD_REQUEST, "manca il canto o il capitolo");
     }
     Json(serde_json::json!({ "kind": l.kind, "title": l.title, "subtitle": l.subtitle, "slides": l.slides, "index": l.index, "song_id": l.song_id, "book": q.book, "chapter": q.chapter })).into_response()
+}
+
+/// Biggest PDF accepted (a scanned booklet can be large).
+const MAX_PDF: usize = 300 * 1024 * 1024;
+
+async fn docs_list(State(core): State<Shared>) -> Json<Vec<docs::Doc>> {
+    Json(core.docs.lock().unwrap().list())
+}
+
+/// Body: the PDF as-is. Answers its hash, and `doc` if this file is already in the list (then the operator skips
+/// measuring it again).
+async fn doc_upload(State(core): State<Shared>, body: Bytes) -> Response {
+    let r = core.docs.lock().unwrap().put_file(&body);
+    match r {
+        Ok((hash, doc)) => {
+            if doc.is_some() {
+                core.docs_changed();
+            }
+            Json(serde_json::json!({ "hash": hash, "doc": doc })).into_response()
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => err(StatusCode::UNSUPPORTED_MEDIA_TYPE, e),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+/// Add a stored file to the list with what pdf.js measured (page count, margins).
+async fn doc_add(State(core): State<Shared>, Json(n): Json<docs::NewDoc>) -> Response {
+    let r = core.docs.lock().unwrap().add(n);
+    match r {
+        Ok(d) => {
+            core.docs_changed();
+            Json(d).into_response()
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => err(StatusCode::UNPROCESSABLE_ENTITY, e),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn doc_file(State(core): State<Shared>, Path(hash): Path<String>) -> Response {
+    let path = core.docs.lock().unwrap().file(&hash);
+    match path.map(std::fs::read) {
+        Some(Ok(b)) => ([(header::CONTENT_TYPE, "application/pdf"), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], b).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn doc_thumb(State(core): State<Shared>, Path((hash, page)): Path<(String, usize)>) -> Response {
+    let path = core.docs.lock().unwrap().thumb(&hash, page);
+    match path.map(std::fs::read) {
+        // Not immutable: a thumbnail is rewritten when the same file is dropped again.
+        Some(Ok(b)) => ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "public, max-age=3600")], b).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn doc_put_thumb(State(core): State<Shared>, Path((hash, page)): Path<(String, usize)>, body: Bytes) -> Response {
+    let r = core.docs.lock().unwrap().put_thumb(&hash, page, &body);
+    match r {
+        Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => err(StatusCode::UNPROCESSABLE_ENTITY, e),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+/// Thumbnails are all in: clients reload the list (its first-page pictures).
+async fn doc_ready(State(core): State<Shared>) -> Json<serde_json::Value> {
+    core.docs_changed();
+    Json(serde_json::json!({ "ok": true }))
+}
+
+/// Remove a document from this PC. If it is on air, the screen goes blank (its file is gone).
+async fn doc_delete(State(core): State<Shared>, Path(hash): Path<String>) -> Response {
+    let mut l = core.live.lock().unwrap();
+    let r = core.docs.lock().unwrap().delete(&hash);
+    match r {
+        Ok(true) => {
+            if l.pdf.as_ref().is_some_and(|v| v.hash == hash) {
+                l.kind.clear();
+                l.title.clear();
+                l.subtitle.clear();
+                l.slides.clear();
+                l.index = 0;
+                l.pdf = None;
+            }
+            l.docs += 1;
+            drop(l);
+            core.broadcast();
+            Json(serde_json::json!({ "ok": true })).into_response()
+        }
+        Ok(false) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+impl Core {
+    /// The document list changed: clients reload it.
+    fn docs_changed(&self) {
+        self.live.lock().unwrap().docs += 1;
+        self.broadcast();
+    }
 }
 
 fn lan_ip() -> String {
@@ -1000,9 +1162,10 @@ fn main() {
             let assets = app.path().app_data_dir()?.join("assets");
             std::fs::create_dir_all(&assets)?;
             let folder = db.sync_folder()?;
+            let docs = docs::Docs::open(app.path().app_data_dir()?.join("docs"))?;
             let (kick, kicked) = mpsc::channel();
             let core = Arc::new(Core {
-                db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), assets,
+                db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), docs: Mutex::new(docs), assets,
                 phones: AtomicUsize::new(0), tx, app: app.handle().clone(),
             });
             {
@@ -1049,6 +1212,12 @@ fn main() {
                 .route("/api/settings", get(get_settings).post(save_settings))
                 .route("/api/assets", post(upload_asset).layer(DefaultBodyLimit::max(MAX_ASSET)))
                 .route("/api/assets/{hash}", get(get_asset))
+                .route("/api/docs", get(docs_list).post(doc_add))
+                .route("/api/docs/file", post(doc_upload).layer(DefaultBodyLimit::max(MAX_PDF)))
+                .route("/api/docs/ready", post(doc_ready))
+                .route("/api/docs/{hash}/file", get(doc_file))
+                .route("/api/docs/{hash}/delete", post(doc_delete))
+                .route("/api/docs/{hash}/thumb/{page}", get(doc_thumb).post(doc_put_thumb).layer(DefaultBodyLimit::max(MAX_ASSET)))
                 .route("/api/sync/pick", post(sync_pick))
                 .route("/api/sync/now", post(sync_now))
                 .route("/api/sync/log", get(sync_log))

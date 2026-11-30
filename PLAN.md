@@ -88,13 +88,13 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
   `fit` = `fit` (whole page, letterbox in the theme's bg colour; default) | `fill` (cover, crop) | `width`. No stretch (distorts text).
   `zoom` 1×–5× in ×1.25 steps on top of the fit mode; `cx, cy` = view centre in page coordinates 0–1, so every client frames the
   same at its own resolution. Pan is clamped to the page. A page change resets zoom to 1× and keeps the fit mode.
-  Commands: `ShowPdf {id, page?}`, `PdfView {fit?, zoom?, cx?, cy?, trim?}`.
+  Commands: `ShowDoc {hash, page?}`, `PdfView {fit?, zoom?, cx?, cy?, trim?}`.
 - **Trim margins** (per-document toggle): the white border found on a low-res render of each page is cropped before fitting.
   Handy for A4 handouts on a 16:9 screen.
 - **Storage, per PC, never synced:** `docs/<sha256>.pdf` next to the database, **not** in `assets/` (sync copies that folder both ways).
-  A local table `docs {id, name, hash, pages, aspects, fit, trim, last_used}`, outside the change log. Import by "Apri PDF…" or by
+  An index `docs/index.json` (name, hash, pages, per-page ink boxes, fit, trim, last used), outside the change log. Import by "Apri PDF…" or by
   dropping files on the Documenti tab: the operator's pdf.js reads the page count and page sizes and renders thumbnails
-  (JPEG, ~320 px wide) that it uploads to the core (`docs/<hash>/<page>.jpg`). Delete from the list removes the files.
+  (JPEG, ≤360×640 px) that it uploads to the core (`docs/<hash>/<page>.jpg`). Delete from the list removes the files.
 - **Projector (`Screen.svelte`):** PDF layer in place of the text; background colour from the theme; text effects and the
   on-screen reference ignored; the theme's transition plays on page change, zoom/pan cut.
 - **Operator:** left column gets a third tab **Documenti** (drop zone, "Apri PDF…", recent list, search by name). Middle column:
@@ -158,7 +158,7 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
 **M2**
 - Confidence monitor (current + next slide, clock).
 - OpenLP import.
-- PDF display: see "PDF display" above.
+- PDF display ✔ built (see "PDF display" above and kb/pdf.md); checked in Chromium, still to check on WebKitGTK (Linux) and on the church PC.
 
 **Later**
 - innari.it integration (see "Later: innari.it integration").

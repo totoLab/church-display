@@ -1,5 +1,5 @@
 <script>
-  import { live, send } from './live.svelte.js';
+  import { live, send, thumbUrl } from './live.svelte.js';
   import { t } from './i18n.js';
 
   // `big`: phone sizing. Slides always stack in one column.
@@ -35,6 +35,20 @@
   });
 </script>
 
+<!-- A PDF shows its pages as thumbnails in a grid; songs and verses as text cards in one column. -->
+{#if !item && live.kind === 'pdf' && live.pdf}
+  <div class="grid" class:big>
+    {#each live.slides as s, i (live.pdf.hash + i)}
+      <button bind:this={els[i]} class="page" class:cur={i === live.index && onAir} aria-label={t('Pagina {n}', { n: s.label })} onclick={() => send({ cmd: 'goto', index: i })}>
+        <span class="thumb"><img src={thumbUrl(live.pdf.hash, i + 1)} alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} /></span>
+        <span class="tags">
+          <span class="tag">{s.label}</span>
+          {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{/if}
+        </span>
+      </button>
+    {/each}
+  </div>
+{:else}
 <div class="list" class:big>
   {#each shownItem.slides as s, i (shownItem.title + i)}
     <button bind:this={els[i]} class="card" class:cur={i === live.index && onAir} class:sel={item && i === item.index} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
@@ -46,6 +60,7 @@
     </button>
   {/each}
 </div>
+{/if}
 
 <style>
   .list { display: flex; flex-direction: column; gap: 12px; }
@@ -61,5 +76,12 @@
   .text { white-space: pre-line; }
   .cur .text { font-weight: 600; }
   .big { gap: 8px; }
+  /* Pages: as many columns as fit at ~150px, the page on air framed like a card on air. */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .grid.big { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .page { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; }
+  .page.cur { border: 3px solid var(--live); background: var(--live-bg); padding: 6px; }
+  .thumb { aspect-ratio: 4 / 3; display: grid; place-items: center; background: var(--chip); border-radius: 6px; overflow: hidden; }
+  .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
   .big .card { font-size: 1.1rem; padding: 12px 14px; }
 </style>

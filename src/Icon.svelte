@@ -5,6 +5,7 @@
     Plus, Ellipsis, FolderPlus, Music, Book, Pencil, Keyboard, MonitorOff, Image, Monitor, X, Settings, Type, History,
     RotateCcw, ArrowLeft, ArrowUp, ArrowDown, Copy, Trash2, Scissors, Clipboard, RefreshCw, Check, Play, Palette,
     Download, Folder, Eye, List, CloudSync, CloudCheck, CloudOff, Columns3,
+    File, ZoomIn, ZoomOut, Maximize, Crop,
   } from '@lucide/svelte';
 
   let { name } = $props();
@@ -15,6 +16,7 @@
     undo: RotateCcw, 'arrow-left': ArrowLeft, 'arrow-up': ArrowUp, 'arrow-down': ArrowDown, copy: Copy, trash: Trash2,
     scissors: Scissors, clipboard: Clipboard, refresh: RefreshCw, check: Check, play: Play, palette: Palette,
     download: Download, folder: Folder, eye: Eye, list: List, 'cloud-sync': CloudSync, 'cloud-check': CloudCheck, 'cloud-off': CloudOff, columns: Columns3,
+    file: File, 'zoom-in': ZoomIn, 'zoom-out': ZoomOut, maximize: Maximize, crop: Crop,
   };
   const Cmp = $derived(I[name]);
 </script>
