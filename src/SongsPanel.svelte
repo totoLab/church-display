@@ -32,7 +32,8 @@
       if (v === seen) return;
       seen = v;
       loadBooks();
-      cache = {};
+      // Closed songbooks are dropped; open ones keep their list until the new one arrives (no «Caricamento…» blink).
+      cache = Object.fromEntries(Object.keys(open).filter((name) => open[name] && cache[name]).map((name) => [name, cache[name]]));
       for (const name of Object.keys(open)) if (open[name]) api('/api/songs', { book: name, limit: 2000 }).then((r) => (cache[name] = r));
       if (showDeleted) api('/api/songs/deleted').then((r) => (deleted = r));
       else deleted = null;
