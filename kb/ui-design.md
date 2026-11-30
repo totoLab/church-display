@@ -79,7 +79,7 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo. Ignored with
   Ctrl/Alt/Cmd held (Ctrl L must not show the logo) and while typing in a field, except PgUp/PgDn in a search box.
 - **Settings:** Ctrl , opens them (not while the help sheet is open); Esc or Ctrl , again closes.
-  Inside, Ctrl 1…6 picks a tab (5 = Importa, 6 = Generale) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
+  Inside, Ctrl 1…6 picks a tab in nav order (1 = Generale, 2 = Temi … 6 = Importa) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
 - **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
   Ctrl ← / Ctrl → (also Ctrl 1 / 2) switch Canti / Bibbia and focus that search; not in the editor's fields (word jump).
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);
@@ -137,7 +137,7 @@ alignment, size. The text box keeps the strip clear. Logo shows the theme's logo
 - Song numbers from the files' song `ID`; songbooks ordered by number.
 - Dark mode added (canvas is light only).
 - Columns resizable.
-- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs down the left: Temi, Tema per contenuto, Schermo, Sincronizzazione, Importa, Generale). Schermo has an **Aggiorna schermi** button next to Proiettore (re-reads the monitor list, icon spins for at least 0.6 s so the click visibly did something; the core re-places the projector on its own). It also picks what the projector shows at startup (Schermo vuoto by default, Logo, or Sfondo del tema).
+- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs down the left: Generale, Temi, Tema per contenuto, Schermo, Sincronizza, Importa; opens on Temi). Schermo has an **Aggiorna schermi** button next to Proiettore (re-reads the monitor list, icon spins for at least 0.6 s so the click visibly did something; the core re-places the projector on its own). It also picks what the projector shows at startup (Schermo vuoto by default, Logo, or Sfondo del tema).
   See [themes-settings.md](themes-settings.md).
 - Right column: the on-air preview is drawn with the real theme (`Screen.svelte`); a **Tema** picker under it
   switches the theme live.

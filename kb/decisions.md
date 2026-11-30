@@ -120,3 +120,4 @@ Newest first. One line of decision, one line of why.
 - 2026-11-30: The core keeps answering in Italian; the UI translates its errors (exact strings plus a few regexes). Why: a handful of messages, and the core needs no idea of who is asking.
 - 2026-11-30: Settings tabs in a left column, theme previews in their own fixed column, one row per control. Why: the old layout scrolled the preview away while editing and the header tabs needed three breakpoints to fit.
 - 2026-11-30: Theme editor split into sub-tabs with a fixed preview column; Settings nav keeps labels and visible key hints at every width, and there is no settings search. Why: user spec, minus the icon rail and hover-only hints that CLAUDE.md rules forbid (user confirmed); search not worth it for ~40 controls.
+- 2026-11-30: Generale is the first Settings tab (Ctrl 1); Settings still opens on Temi. Why: user's call.

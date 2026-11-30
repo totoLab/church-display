@@ -219,7 +219,7 @@
   }
 
   // Ctrl 1…6 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
-  const TABS = ['themes', 'defaults', 'output', 'sync', 'import', 'general'];
+  const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape' && (big || menuOpen)) return e.preventDefault(), (big = menuOpen = false);
@@ -277,7 +277,7 @@
 
   <div class="body">
   <nav>
-    {#each [['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['general', 'gear', t('Generale')]] as [id, icon, label], i (id)}
+    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')]] as [id, icon, label], i (id)}
       <button class:cur={tab === id} class:dot={failed && tab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
   </nav>
