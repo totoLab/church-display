@@ -1,8 +1,8 @@
 <script>
   import Icon from './Icon.svelte';
   import { t, tError, locale, plural, choice, setLang } from './i18n.js';
-  import { api, post, live, syncText } from './live.svelte.js';
-  import Screen from './Screen.svelte';
+  import { api, post, live, syncText, assetUrl } from './live.svelte.js';
+  import Screen, { DEFAULT } from './Screen.svelte';
   import Import from './Import.svelte';
   import { untrack } from 'svelte';
 
@@ -90,10 +90,42 @@
   }
 
   let theme = $derived(s?.themes.find((t) => t.id === cur));
+  // A message that isn't the saving indicator or a success is an error: it turns red and marks the tab.
+  let failed = $derived(!!status && !['saving', 'saved', t('Versione ripristinata')].includes(status));
   // Themes saved before the text effects existed lack those fields until the core fills them in; read with a fallback.
-  const FALLBACK = { weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000', shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4, align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50, ref_show: true, ref_position: 'bottom', ref_align: 'center', ref_size: 100, transition: 'fade', transition_ms: 400 };
-  const v = (k) => theme[k] ?? FALLBACK[k];
+  const v = (k) => theme[k] ?? DEFAULT[k];
   const set = (k, val) => ((theme[k] = val), save());
+  // The theme editor's sub-tabs, and what each one's "Ripristina predefiniti" puts back. Images stay: a reset
+  // shouldn't throw away a picture someone chose.
+  let sub = $state('text');
+  const GROUPS = {
+    text: ['font', 'weight', 'size', 'color', 'italic', 'uppercase'],
+    shadow: ['outline', 'outline_color', 'shadow', 'shadow_color', 'shadow_opacity', 'shadow_blur', 'shadow_distance'],
+    layout: ['align', 'valign', 'line_height', 'letter_spacing', 'band', 'band_color', 'band_opacity'],
+    bg: ['bg_color', 'blur', 'brightness', 'tint', 'tint_strength'],
+    ref: ['ref_show', 'ref_position', 'ref_align', 'ref_size'],
+    transition: ['transition', 'transition_ms'],
+  };
+  function resetGroup() {
+    for (const k of GROUPS[sub]) theme[k] = DEFAULT[k];
+    save();
+  }
+  // Colours already used by any theme: offered in the colour picker (Chromium shows them as swatches).
+  const COLORS = ['color', 'outline_color', 'shadow_color', 'band_color', 'bg_color', 'tint'];
+  let recent = $derived(s ? [...new Set(s.themes.flatMap((th) => COLORS.map((k) => th[k]).filter(Boolean)))].slice(0, 16) : []);
+  function setHex(e, k) {
+    const x = '#' + e.currentTarget.value.trim().replace(/^#/, '');
+    if (/^#[0-9a-f]{6}$/i.test(x)) set(k, x.toLowerCase());
+    e.currentTarget.value = v(k);
+  }
+  function setNum(e, k, min, max, scale) {
+    const n = Math.round(Math.min(max, Math.max(min, +e.currentTarget.value * scale)));
+    if (e.currentTarget.value !== '' && Number.isFinite(n)) set(k, n);
+    e.currentTarget.value = v(k) / scale;
+  }
+  let menuOpen = $state(false); // the theme's Azioni menu
+  let pv = $state('text'); // preview sample: text | logo | ref
+  let big = $state(false); // preview filling the window
   const SAMPLES = [t('Testo di prova sullo schermo\nseconda riga, per vedere il tema'), t("Un'altra diapositiva\nper provare la transizione")];
   let demo = $state(0); // "Prova" flips the preview between two slides, so the transition can be seen
   // The preview animates only while "Prova" plays. Its transitions are global (the projector needs that), so an always-
@@ -115,11 +147,25 @@
     cur = th.id;
     save();
   }
+  // Deleting shows a toast with Ripristina for a few seconds; the theme also stays in Temi eliminati.
+  let toast = $state(null);
+  let toastTimer;
   function removeTheme() {
+    toast = { theme: $state.snapshot(theme), at: s.themes.indexOf(theme) };
     s.themes = s.themes.filter((t) => t.id !== cur);
     cur = s.themes[0].id;
     confirmDelete = false;
     save();
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = null), 8000);
+  }
+  async function undoDelete() {
+    const { theme: th, at } = toast;
+    toast = null;
+    // Not saved yet: just put it back. Otherwise bring it back from the history like Temi eliminati does.
+    if (status === 'saving') return s.themes.splice(at, 0, th), (cur = th.id), save();
+    const d = (await api('/api/themes/deleted')).find((x) => x.theme.id === th.id);
+    if (d) restore(d.theme.id, d.hlc);
   }
 
   let uploadError = $state('');
@@ -176,6 +222,7 @@
   const TABS = ['themes', 'defaults', 'output', 'sync', 'import', 'general'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape' && (big || menuOpen)) return e.preventDefault(), (big = menuOpen = false);
     if (e.key === 'Escape' || (ctrl && e.key === ',')) return e.preventDefault(), onclose();
     if (!ctrl) return;
     const n = TABS[+e.key - 1];
@@ -186,26 +233,43 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onpointerdown={(e) => menuOpen && !e.target.closest('.menu') && (menuOpen = false)} />
 
-{#snippet slider(label, k, min, max, step, shown)}
-  <label class="f"><span>{label}</span><input type="range" {min} {max} {step} value={v(k)} oninput={(e) => set(k, +e.currentTarget.value)} /><output>{shown}</output></label>
+{#snippet slider(label, k, min, max, step, unit = '', scale = 1)}
+  <div class="f">
+    <label for="f-{k}">{label}</label>
+    <input type="range" aria-label={label} {min} {max} {step} value={v(k)} oninput={(e) => set(k, +e.currentTarget.value)} />
+    <span class="num"><input id="f-{k}" type="number" min={min / scale} max={max / scale} step={step / scale} value={v(k) / scale} onchange={(e) => setNum(e, k, min, max, scale)} />{unit}</span>
+  </div>
 {/snippet}
 {#snippet color(label, k)}
-  <label class="f"><span>{label}</span><input type="color" value={v(k)} oninput={(e) => set(k, e.currentTarget.value)} /></label>
+  <div class="f">
+    <label for="f-{k}">{label}</label>
+    <span class="clr">
+      <input id="f-{k}" type="color" list="recent-colors" value={v(k)} oninput={(e) => set(k, e.currentTarget.value)} />
+      <input class="hex" aria-label={label} maxlength="7" spellcheck="false" value={v(k)} onchange={(e) => setHex(e, k)} />
+    </span>
+  </div>
 {/snippet}
 {#snippet pick(label, k, opts)}
-  <label class="f"><span>{label}</span><select value={v(k)} onchange={(e) => set(k, e.currentTarget.value)}>{#each opts as [val, text] (val)}<option value={val}>{text}</option>{/each}</select></label>
+  <div class="f"><label for="f-{k}">{label}</label><select id="f-{k}" value={v(k)} onchange={(e) => set(k, e.currentTarget.value)}>{#each opts as [val, text] (val)}<option value={val}>{text}</option>{/each}</select></div>
 {/snippet}
 {#snippet check(label, k)}
   <label class="chk"><input type="checkbox" checked={v(k)} onchange={(e) => set(k, e.currentTarget.checked)} />{label}</label>
+{/snippet}
+{#snippet image(k, choose, change, remove)}
+  <div class="img">
+    {#if theme[k]}<img src={assetUrl(theme[k])} alt="" />{:else}<span class="noimg"><Icon name="image" /></span>{/if}
+    <label class="file"><Icon name="image" />{theme[k] ? change : choose}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, k)} /></label>
+    {#if theme[k]}<button onclick={() => set(k, '')}><Icon name="x" />{remove}</button>{/if}
+  </div>
 {/snippet}
 
 <div class="overlay" role="dialog" aria-modal="true" aria-label={t('Impostazioni')}>
   <header>
     <b>{t('Impostazioni')}</b>
     <span class="grow"></span>
-    <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
+    <span class="status" class:err={failed}>
       {status === 'saving' ? t('Salvataggio…') : status === 'saved' ? t('Salvato') : status}
     </span>
     <button class="close" onclick={onclose}><Icon name="x" />{t('Chiudi')}</button>
@@ -213,8 +277,8 @@
 
   <div class="body">
   <nav>
-    {#each [['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizzazione')], ['import', 'download', t('Importa')], ['general', 'gear', t('Generale')]] as [id, icon, label], i (id)}
-      <button class:cur={tab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
+    {#each [['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['general', 'gear', t('Generale')]] as [id, icon, label], i (id)}
+      <button class:cur={tab === id} class:dot={failed && tab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
   </nav>
 
@@ -222,43 +286,47 @@
   {#if !s}
     <p class="empty">{t('Caricamento…')}</p>
   {:else if tab === 'themes'}
+    <datalist id="recent-colors">{#each recent as c (c)}<option value={c}></option>{/each}</datalist>
     <div class="themes">
-      <aside>
-        {#each s.themes as th (th.id)}
-          <button class="item" class:cur={th.id === cur} onclick={() => ((cur = th.id), (confirmDelete = false), (versions = null))}>
-            <span class="mini"><Screen theme={th} /></span>
-            <span class="meta"><b>{th.name}</b><small>{usage(th.id)}</small></span>
-          </button>
-        {/each}
-        <button onclick={() => addTheme()}><Icon name="plus" />{t('Nuovo tema')}</button>
-        <button class="plain" aria-expanded={!!deleted} onclick={showDeleted}><Icon name="trash" />{t('Temi eliminati')}</button>
-        {#if deleted}
-          {#each deleted as d (d.theme.id)}
-            <div class="item gone">
-              <span class="mini"><Screen theme={d.theme} text={t('Testo')} /></span>
-              <span class="meta"><b>{d.theme.name}</b><small>{when(d.hlc)}</small></span>
-              <button onclick={() => restore(d.theme.id, d.hlc)}><Icon name="undo" />{t('Ripristina')}</button>
-            </div>
-          {:else}
-            <p class="hint">{t('Nessun tema eliminato.')}</p>
+      <div class="main">
+        <div class="strip">
+          {#each s.themes as th (th.id)}
+            <button class="card" class:cur={th.id === cur} aria-pressed={th.id === cur} onclick={() => ((cur = th.id), (confirmDelete = false), (versions = null))}>
+              <span class="mini"><Screen theme={th} /></span>
+              <b>{th.name}</b><small>{usage(th.id) || '\u00a0'}</small>
+            </button>
           {/each}
-        {/if}
-      </aside>
-
-      {#if theme}
-        <!-- The previews get their own column (on top when narrow) so they stay in view while the form scrolls. -->
-        <section class="side">
-          <div class="previews">
-            <div class="pv"><div class="preview"><Screen {theme} text={SAMPLES[demo]} reference={t('12. Canto di prova (Raccolta)')} animate={trying} /></div><span class="cap">{t('Testo')}</span></div>
-            <div class="pv small"><div class="preview"><Screen {theme} logo /></div><span class="cap">{t('Logo')}</span></div>
+          <button class="card add" onclick={() => addTheme()}><Icon name="plus" />{t('Nuovo tema')}</button>
+          <button class="plain" aria-expanded={!!deleted} onclick={showDeleted}><Icon name="trash" />{t('Temi eliminati')}</button>
+        </div>
+        {#if deleted}
+          <div class="strip">
+            {#each deleted as d (d.theme.id)}
+              <div class="card gone">
+                <span class="mini"><Screen theme={d.theme} text={t('Testo')} /></span>
+                <b>{d.theme.name}</b><small>{when(d.hlc)}</small>
+                <button onclick={() => restore(d.theme.id, d.hlc)}><Icon name="undo" />{t('Ripristina')}</button>
+              </div>
+            {:else}
+              <p class="hint">{t('Nessun tema eliminato.')}</p>
+            {/each}
           </div>
-          <div class="row">
-            <button onclick={tryTransition}><Icon name="play" />{t("Prova nell'anteprima")}</button>
-            <button onclick={() => addTheme(theme)}><Icon name="copy" />{t('Duplica')}</button>
-            <button aria-expanded={!!versions} onclick={showVersions}><Icon name="history" />{t('Cronologia')}</button>
-            {#if s.themes.length > 1 && !confirmDelete}
-              <button onclick={() => (confirmDelete = true)}><Icon name="trash" />{t('Elimina')}</button>
-            {/if}
+        {/if}
+
+        {#if theme}
+          <div class="namebar">
+            <label class="f name"><span>{t('Nome')}</span><input bind:value={theme.name} oninput={save} /></label>
+            <details class="menu" bind:open={menuOpen}>
+              <summary><Icon name="more" />{t('Azioni')}</summary>
+              <div class="pop">
+                <button onclick={() => ((menuOpen = false), addTheme(theme))}><Icon name="copy" />{t('Duplica')}</button>
+                <button onclick={() => ((menuOpen = false), showVersions())}><Icon name="history" />{t('Cronologia')}</button>
+                {#if s.themes.length > 1}
+                  <hr />
+                  <button class="danger" onclick={() => ((menuOpen = false), (confirmDelete = true))}><Icon name="trash" />{t('Elimina')}</button>
+                {/if}
+              </div>
+            </details>
           </div>
           {#if confirmDelete}
             <div class="row confirm">
@@ -269,6 +337,7 @@
           {/if}
           {#if versions}
             <div class="versions">
+              <div class="row"><b>{t('Cronologia')}</b><span class="grow"></span><button class="plain" onclick={() => (versions = null)}><Icon name="x" />{t('Chiudi')}</button></div>
               <p class="hint">{t('Ogni modifica salvata, la più recente in alto. Ripristinare crea una nuova versione: la cronologia non si perde.')}</p>
               {#each versions as ver, i (ver.hlc)}
                 <div class="item">
@@ -281,91 +350,93 @@
               {/each}
             </div>
           {/if}
+
+          <div class="tabbar">
+          <div class="subtabs" role="tablist">
+            {#each [['text', t('Testo')], ['shadow', t('Ombra')], ['layout', t('Disposizione')], ['bg', t('Sfondo')], ['ref', t('Riferimento')], ['transition', t('Transizione')]] as [id, label] (id)}
+              <button role="tab" aria-selected={sub === id} class:cur={sub === id} onclick={() => (sub = id)}>{label}</button>
+            {/each}
+          </div>
+          <button class="reset plain" onclick={resetGroup}><Icon name="undo" />{t('Ripristina predefiniti')}</button>
+          </div>
+
+          <div class="pane" role="tabpanel">
+            {#if sub === 'text'}
+              {@render pick(t('Carattere'), 'font', [['sans', t('Senza grazie')], ['serif', t('Con grazie')], ['condensed', t('Stretto')]])}
+              {@render pick(t('Spessore'), 'weight', [['light', t('Sottile')], ['normal', t('Normale')], ['bold', t('Grassetto')]])}
+              {@render slider(t('Grandezza'), 'size', 50, 200, 5, '%')}
+              {@render color(t('Colore'), 'color')}
+              <div class="checks">{@render check(t('Corsivo'), 'italic')}{@render check(t('TUTTO MAIUSCOLO'), 'uppercase')}</div>
+            {:else if sub === 'shadow'}
+              {@render slider(t('Contorno'), 'outline', 0, 15, 1)}
+              <fieldset class="dep" disabled={!v('outline')}>{@render color(t('Colore contorno'), 'outline_color')}</fieldset>
+              {@render check(t('Ombra dietro il testo'), 'shadow')}
+              <fieldset class="dep" disabled={!v('shadow')}>
+                {@render color(t('Colore ombra'), 'shadow_color')}
+                {@render slider(t('Intensità ombra'), 'shadow_opacity', 0, 100, 5, '%')}
+                {@render slider(t('Sfumatura ombra'), 'shadow_blur', 0, 50, 1)}
+                {@render slider(t('Distanza ombra'), 'shadow_distance', 0, 30, 1)}
+              </fieldset>
+            {:else if sub === 'layout'}
+              {@render pick(t('Allineamento'), 'align', [['center', t('Al centro')], ['left', t('A sinistra')], ['right', t('A destra')]])}
+              {@render pick(t('Posizione verticale'), 'valign', [['middle', t('Al centro')], ['top', t('In alto')], ['bottom', t('In basso')]])}
+              {@render slider(t('Interlinea'), 'line_height', 70, 200, 5, '%')}
+              {@render slider(t('Spaziatura lettere'), 'letter_spacing', -5, 30, 1)}
+              {@render check(t('Fascia dietro il testo'), 'band')}
+              <fieldset class="dep" disabled={!v('band')}>
+                {@render color(t('Colore fascia'), 'band_color')}
+                {@render slider(t('Opacità fascia'), 'band_opacity', 0, 100, 5, '%')}
+              </fieldset>
+            {:else if sub === 'bg'}
+              {@render color(t('Colore'), 'bg_color')}
+              {@render image('bg_image', t('Scegli immagine'), t('Cambia immagine'), t('Togli immagine'))}
+              <fieldset class="dep" disabled={!theme.bg_image}>
+                {@render slider(t('Sfocatura'), 'blur', 0, 40, 1)}
+                {@render slider(t('Luminosità'), 'brightness', 20, 200, 5, '%')}
+              </fieldset>
+              {@render color(t('Velatura'), 'tint')}
+              {@render slider(t('Intensità velatura'), 'tint_strength', 0, 100, 5, '%')}
+              <h4>{t('Logo (pulsante Logo)')}</h4>
+              {@render image('logo', t('Scegli logo'), t('Cambia logo'), t('Togli logo'))}
+              {#if uploadError}<p class="error">{uploadError}</p>{/if}
+            {:else if sub === 'ref'}
+              {@render check(t('Mostra il riferimento'), 'ref_show')}
+              <p class="hint sub">{t('Il versetto, oppure numero, titolo e raccolta del canto.')}</p>
+              <fieldset class="dep" disabled={!v('ref_show')}>
+                {@render pick(t('Posizione'), 'ref_position', [['bottom', t('In basso')], ['top', t('In alto')]])}
+                {@render pick(t('Allineamento'), 'ref_align', [['center', t('Al centro')], ['left', t('A sinistra')], ['right', t('A destra')]])}
+                {@render slider(t('Grandezza'), 'ref_size', 50, 200, 5, '%')}
+              </fieldset>
+            {:else}
+              {@render pick(t('Cambio diapositiva'), 'transition', [['fade', t('Dissolvenza')], ['rise', t('Dissolvenza dal basso')], ['none', t('Nessuna (stacco netto)')]])}
+              <fieldset class="dep" disabled={v('transition') === 'none'}>{@render slider(t('Durata'), 'transition_ms', 100, 2000, 50, 's', 1000)}</fieldset>
+            {/if}
+          </div>
+        {/if}
+      </div>
+
+      {#if theme}
+        <!-- Its own column (a strip on top when narrow), so it stays in view while the controls change. -->
+        <section class="side" class:big>
+          <div class="seg" role="group" aria-label={t('Anteprima')}>
+            {#each [['text', t('Testo')], ['logo', t('Logo')], ['ref', t('Riferimento')]] as [id, label] (id)}
+              <button aria-pressed={pv === id} class:cur={pv === id} onclick={() => (pv = id)}>{label}</button>
+            {/each}
+          </div>
+          <div class="preview"><Screen {theme} logo={pv === 'logo'} text={SAMPLES[demo]} reference={pv === 'ref' ? t('Giovanni 3:16 (Traduzione)') : t('12. Canto di prova (Raccolta)')} animate={trying} /></div>
+          <div class="row btns">
+            <button class="primary" onclick={tryTransition}><Icon name="play" />{t("Prova nell'anteprima")}</button>
+            <button aria-pressed={big} onclick={() => (big = !big)}><Icon name="monitor" />{t(big ? 'Anteprima ridotta' : 'Schermo intero')}</button>
+          </div>
         </section>
-
-        <div class="form"><div class="cols">
-          <label class="f name"><span>{t('Nome')}</span><input bind:value={theme.name} oninput={save} /></label>
-
-          <fieldset>
-            <legend>{t('Testo')}</legend>
-            {@render pick(t('Carattere'), 'font', [['sans', t('Senza grazie')], ['serif', t('Con grazie')], ['condensed', t('Stretto')]])}
-            {@render pick(t('Spessore'), 'weight', [['light', t('Sottile')], ['normal', t('Normale')], ['bold', t('Grassetto')]])}
-            {@render slider(t('Grandezza'), 'size', 50, 200, 5, v('size') + '%')}
-            {@render color(t('Colore'), 'color')}
-            <div class="checks">{@render check(t('Corsivo'), 'italic')}{@render check(t('TUTTO MAIUSCOLO'), 'uppercase')}</div>
-          </fieldset>
-
-          <fieldset>
-            <legend>{t('Contorno e ombra')}</legend>
-            {@render slider(t('Contorno'), 'outline', 0, 15, 1, v('outline') || t('nessuno'))}
-            {#if v('outline')}{@render color(t('Colore contorno'), 'outline_color')}{/if}
-            {@render check(t('Ombra dietro il testo'), 'shadow')}
-            {#if v('shadow')}
-              {@render color(t('Colore ombra'), 'shadow_color')}
-              {@render slider(t('Intensità ombra'), 'shadow_opacity', 0, 100, 5, v('shadow_opacity') + '%')}
-              {@render slider(t('Sfumatura ombra'), 'shadow_blur', 0, 50, 1, v('shadow_blur'))}
-              {@render slider(t('Distanza ombra'), 'shadow_distance', 0, 30, 1, v('shadow_distance'))}
-            {/if}
-          </fieldset>
-
-          <fieldset>
-            <legend>{t('Disposizione')}</legend>
-            {@render pick(t('Allineamento'), 'align', [['center', t('Al centro')], ['left', t('A sinistra')], ['right', t('A destra')]])}
-            {@render pick(t('Posizione verticale'), 'valign', [['middle', t('Al centro')], ['top', t('In alto')], ['bottom', t('In basso')]])}
-            {@render slider(t('Interlinea'), 'line_height', 70, 200, 5, v('line_height') + '%')}
-            {@render slider(t('Spaziatura lettere'), 'letter_spacing', -5, 30, 1, v('letter_spacing'))}
-            {@render check(t('Fascia dietro il testo'), 'band')}
-            {#if v('band')}
-              {@render color(t('Colore fascia'), 'band_color')}
-              {@render slider(t('Opacità fascia'), 'band_opacity', 0, 100, 5, v('band_opacity') + '%')}
-            {/if}
-          </fieldset>
-
-          <fieldset>
-            <legend>{t('Sfondo')}</legend>
-            {@render color(t('Colore'), 'bg_color')}
-            <div class="row">
-              <label class="file"><Icon name="image" />{t(theme.bg_image ? 'Cambia immagine' : 'Scegli immagine')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'bg_image')} /></label>
-              {#if theme.bg_image}<button onclick={() => set('bg_image', '')}><Icon name="x" />{t('Togli immagine')}</button>{/if}
-            </div>
-            {#if theme.bg_image}
-              {@render slider(t('Sfocatura'), 'blur', 0, 40, 1, v('blur'))}
-              {@render slider(t('Luminosità'), 'brightness', 20, 200, 5, v('brightness') + '%')}
-            {/if}
-            {@render color(t('Velatura'), 'tint')}
-            {@render slider(t('Intensità velatura'), 'tint_strength', 0, 100, 5, v('tint_strength') + '%')}
-          </fieldset>
-
-          <fieldset>
-            <legend>{t('Riferimento')}</legend>
-            {@render check(t('Mostra il riferimento'), 'ref_show')}
-            <p class="hint sub">{t('Il versetto, oppure numero, titolo e raccolta del canto.')}</p>
-            {#if v('ref_show')}
-              {@render pick(t('Posizione'), 'ref_position', [['bottom', t('In basso')], ['top', t('In alto')]])}
-              {@render pick(t('Allineamento'), 'ref_align', [['center', t('Al centro')], ['left', t('A sinistra')], ['right', t('A destra')]])}
-              {@render slider(t('Grandezza'), 'ref_size', 50, 200, 5, v('ref_size') + '%')}
-            {/if}
-          </fieldset>
-
-          <fieldset>
-            <legend>{t('Transizione')}</legend>
-            {@render pick(t('Cambio diapositiva'), 'transition', [['fade', t('Dissolvenza')], ['rise', t('Dissolvenza dal basso')], ['none', t('Nessuna (stacco netto)')]])}
-            {#if v('transition') !== 'none'}
-              {@render slider(t('Durata'), 'transition_ms', 100, 2000, 50, (v('transition_ms') / 1000).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' s')}
-            {/if}
-          </fieldset>
-
-          <fieldset>
-            <legend>{t('Logo (pulsante Logo)')}</legend>
-            <div class="row">
-              <label class="file"><Icon name="image" />{t(theme.logo ? 'Cambia logo' : 'Scegli logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'logo')} /></label>
-              {#if theme.logo}<button onclick={() => set('logo', '')}><Icon name="x" />{t('Togli logo')}</button>{/if}
-            </div>
-          </fieldset>
-          {#if uploadError}<p class="error">{uploadError}</p>{/if}
-        </div></div>
       {/if}
     </div>
+    {#if toast}
+      <div class="toast" role="status">
+        <span>{t('«{name}» eliminato', { name: toast.theme.name })}</span>
+        <button onclick={undoDelete}><Icon name="undo" />{t('Ripristina')}</button>
+      </div>
+    {/if}
   {:else if tab === 'defaults'}
     <div class="page">
       <p class="hint">{t('Quando un canto o un versetto va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
@@ -493,14 +564,13 @@
   header b { font-size: 1.1rem; }
   .body { flex: 1; min-height: 0; display: flex; }
   /* Tabs down the side: six Italian labels never fit across a 960px header, and a column costs only ~200px. */
-  nav { flex: none; width: 210px; overflow-y: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--panel); border-right: 1px solid var(--border); }
-  nav button { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 0; background: transparent; font-weight: 600; text-align: left; }
-  nav button span { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
-  nav button small { opacity: .6; font-weight: 400; font-size: 0.8rem; white-space: nowrap; }
+  nav { flex: none; width: 268px; overflow-y: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--panel); border-right: 1px solid var(--border); }
+  nav button { position: relative; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 0; background: transparent; font-weight: 600; text-align: left; white-space: nowrap; }
+  nav button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  nav button small { opacity: .5; font-weight: 400; font-size: 0.75rem; }
   nav button:hover { background: var(--hover); }
   nav button.cur { background: var(--accent); color: #fff; }
-  /* Under 1250px the key hints go (still in the ? sheet), the labels stay. */
-  @media (max-width: 1250px) { nav { width: 176px; } nav button small { display: none; } }
+  nav button.dot::after { content: ''; position: absolute; top: 8px; left: 28px; width: 9px; height: 9px; border-radius: 50%; background: var(--live); border: 2px solid var(--panel); }
   .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .grow { flex: 1; }
   .status { color: var(--muted); font-size: 0.9rem; }
@@ -510,57 +580,91 @@
   .empty { margin: auto; color: var(--muted); }
   button { min-height: 40px; padding: 0 14px; }
 
-  /* Themes: list | form | previews. The previews never scroll away while a slider moves. */
-  .themes { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr) minmax(300px, 38%); grid-template-areas: 'list form side'; }
-  aside { grid-area: list; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); border-right: 1px solid var(--border); }
-  .item { display: flex; gap: 10px; align-items: center; padding: 6px; text-align: left; }
-  .item.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 5px; }
-  .mini { width: 64px; aspect-ratio: 16 / 9; flex: none; border-radius: 5px; overflow: hidden; outline: 1px solid var(--border); }
-  .meta { display: flex; flex-direction: column; min-width: 0; }
-  .meta b { overflow-wrap: anywhere; }
-  .meta small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .item .meta { flex: 1; }
-  .item.gone, .versions .item { border: 1px solid var(--border); border-radius: 10px; }
+  /* Themes: editor | preview. The preview never scrolls away while a control changes. */
+  .themes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 460px); }
+  .main { min-height: 0; overflow-y: auto; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; flex: none; }
+  .card { flex: none; width: 132px; display: flex; flex-direction: column; gap: 2px; padding: 6px; text-align: left; }
+  .card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card small { color: var(--muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 5px; }
+  .card.add { justify-content: center; align-items: center; gap: 6px; border-style: dashed; font-weight: 600; }
+  .card.gone { border: 1px solid var(--border); border-radius: 10px; }
+  .card.gone button { margin-top: 4px; }
+  .strip .plain { flex: none; align-self: center; }
+  .mini { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 5px; overflow: hidden; outline: 1px solid var(--border); margin-bottom: 4px; }
+  .item .mini { width: 64px; flex: none; margin: 0; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 6px; border: 1px solid var(--border); border-radius: 10px; }
+  .meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .meta small { color: var(--muted); }
   .plain { border-color: transparent; background: transparent; color: var(--muted); }
-  .item.gone { flex-wrap: wrap; }
-  .item.gone button { flex: 1 0 100%; }
 
-  .side { grid-area: side; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; border-left: 1px solid var(--border); }
-  /* Not a grid: Screen uses size containment, and a grid row sized from its content collapses to 0 under it. */
-  .previews { display: flex; flex-direction: column; gap: 12px; flex: none; }
-  .pv { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-  .pv.small { width: 50%; }
-  .preview { aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
-  .cap { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  .confirm { padding: 8px 10px; border-radius: 10px; background: var(--live-bg); }
-  .versions { display: flex; flex-direction: column; gap: 6px; }
-  /* Narrow window: previews and buttons in a strip above the form, and only the form scrolls. */
+  .namebar { display: flex; gap: 12px; align-items: center; max-width: 720px; }
+  .namebar .f { flex: 1; grid-template-columns: max-content minmax(0, 1fr); }
+  .menu { position: relative; }
+  .menu summary { list-style: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--panel); cursor: pointer; font-weight: 600; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 200px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+  .pop button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; border: 0; background: transparent; text-align: left; }
+  .pop button:hover { background: var(--hover); }
+  .pop hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+  .pop .danger { color: var(--live-ink); }
+  .confirm { padding: 8px 10px; border-radius: 10px; background: var(--live-bg); max-width: 720px; }
+  .versions { display: flex; flex-direction: column; gap: 6px; max-width: 720px; max-height: 340px; overflow-y: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  .versions .hint { margin: 0; }
+
+  .subtabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; align-self: flex-start; max-width: 100%; }
+  .subtabs button { min-height: 36px; border: 0; background: transparent; font-weight: 600; padding: 0 12px; }
+  .tabbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 780px; }
+  .subtabs button:hover { background: var(--hover); }
+  .subtabs button.cur { background: var(--panel); color: var(--accent-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+  .pane { position: relative; max-width: 780px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  .reset { margin-left: auto; font-size: 0.9rem; padding: 0 8px; }
+  .pane h4 { margin: 14px 0 2px; }
+  .dep { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .dep:disabled { opacity: .45; }
+
+  .side { min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; border-left: 1px solid var(--border); background: var(--panel); }
+  .seg { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; align-self: flex-start; }
+  .seg button { min-height: 34px; border: 0; background: transparent; font-weight: 600; padding: 0 12px; }
+  .seg button.cur { background: var(--panel); color: var(--accent-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+  /* Screen uses size containment: give the box a width and an aspect ratio, never a content-sized grid row. */
+  .preview { width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); flex: none; }
+  .btns button { flex: 1 1 auto; }
+  /* Full-window preview: the bar stays on top so the way back is in sight (Esc also works). */
+  .side.big { position: fixed; inset: 0; z-index: 30; background: #000; display: flex; justify-content: center; align-items: center; padding: 16px; }
+  .side.big .preview { width: min(100%, calc((100vh - 130px) * 16 / 9)); outline: 0; }
+  .side.big .btns { flex: none; }
+  .side.big .seg { align-self: center; }
+  .side.big .btns button { flex: none; }
+  /* Narrow window: the preview is a strip at the top of the editor, and only the editor scrolls. */
   @media (max-width: 1250px) {
-    .themes { grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'list side' 'list form'; }
-    aside { grid-row: 1 / -1; }
-    .side { display: grid; grid-template-columns: minmax(0, 480px) max-content; align-items: start; gap: 10px 14px; max-height: 50vh; padding: 12px 16px; border-left: 0; border-bottom: 1px solid var(--border); }
-    .side > .row { flex-direction: column; align-items: stretch; }
-    .confirm, .versions { grid-column: 1 / -1; }
-    .previews { flex-direction: row; align-items: flex-start; }
-    .pv { flex: 2 1 0; }
-    .pv.small { flex: 1 1 0; width: auto; }
+    .themes { display: flex; flex-direction: column; }
+    .side:not(.big) { order: -1; flex: none; display: grid; grid-template-columns: 300px max-content; grid-template-areas: 'pv seg' 'pv btns'; align-content: start; gap: 10px 16px; padding: 10px 20px; border-left: 0; border-bottom: 1px solid var(--border); }
+    .side:not(.big) .preview { grid-area: pv; }
+    .side:not(.big) .seg { grid-area: seg; }
+    .side:not(.big) .btns { grid-area: btns; flex-direction: column; align-items: stretch; align-self: start; }
   }
 
-  /* Columns on an inner box: on the height-limited scroller itself they would overflow sideways instead of down. */
-  .form { grid-area: form; min-height: 0; overflow-y: auto; padding: 16px; }
-  .cols { columns: 330px; column-gap: 14px; }
-  .cols > * { break-inside: avoid; margin: 0 0 14px; }
-  .f.name { column-span: all; max-width: 520px; }
-  fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 6px 12px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); }
-  legend { font-weight: 700; padding: 0 6px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--text); color: var(--bg); box-shadow: 0 8px 24px rgb(0 0 0 / .25); }
+  .toast button { color: var(--text); }
+
   label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
-  /* One control per line: label | control | value. Half the height of label-above-control. */
-  .f { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr) 3.6rem; align-items: center; gap: 10px; min-height: 36px; }
-  .f > span { line-height: 1.15; }
-  .f select, .f input:not([type]) { grid-column: 2 / -1; height: 38px; }
-  .f output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
-  .chk { flex-direction: row; align-items: center; gap: 10px; min-height: 36px; }
-  .checks { display: flex; flex-wrap: wrap; gap: 0 20px; }
+  /* One control per line: label | control | value. */
+  .f { display: grid; grid-template-columns: 10rem minmax(0, 1fr) 6.5rem; align-items: center; gap: 12px; min-height: 40px; }
+  .f > label, .f > span { font-weight: 500; line-height: 1.15; }
+  .f select { grid-column: 2 / -1; height: 38px; }
+  .f input:not([type]) { height: 40px; }
+  .num { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 0.9rem; }
+  .num input { width: 4.8rem; height: 36px; padding: 0 6px; border-width: 1px; text-align: right; font-variant-numeric: tabular-nums; }
+  .clr { grid-column: 2 / -1; display: flex; gap: 8px; align-items: center; }
+  .hex { width: 7rem; height: 36px; padding: 0 8px; border-width: 1px; font-family: ui-monospace, monospace; text-transform: lowercase; }
+  .chk { flex-direction: row; align-items: center; gap: 10px; min-height: 40px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 0 24px; }
+  .img { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0; }
+  .img img, .noimg { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; outline: 1px solid var(--border); }
+  .noimg { display: grid; place-items: center; color: var(--muted); background: var(--chip); }
   .hint.sub { margin: -4px 0 0; font-size: 0.85rem; }
   .row { display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
   input[type='range'] { -webkit-appearance: none; appearance: none; height: 28px; padding: 0; border: 0; background: transparent; }
@@ -568,7 +672,7 @@
   input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
   input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: var(--border); }
   input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
-  input[type='color'] { width: 56px; height: 36px; padding: 2px; }
+  input[type='color'] { width: 56px; height: 36px; padding: 2px; flex: none; }
   input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; accent-color: var(--accent); }
   .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; gap: 8px; }
   .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

@@ -1,3 +1,14 @@
+<script module>
+  // Same defaults as the core's Theme::default(); older saved themes lack the newer fields, so missing ones fall back here.
+  export const DEFAULT = {
+    font: 'sans', size: 100, color: '#ffffff', weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000',
+    shadow: true, shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4,
+    align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50,
+    bg_color: '#000000', bg_image: '', blur: 0, brightness: 100, tint: '#000000', tint_strength: 0, logo: '',
+    ref_show: true, ref_position: 'bottom', ref_align: 'center', ref_size: 100, transition: 'fade', transition_ms: 400,
+  };
+</script>
+
 <script>
   import { assetUrl } from './live.svelte.js';
   import { cubicOut } from 'svelte/easing';
@@ -13,14 +24,6 @@
     sans: '"Inter Variable", Inter, system-ui, "Segoe UI", Arial, sans-serif',
     serif: 'Georgia, Cambria, "Times New Roman", serif',
     condensed: '"Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", "Nimbus Sans Narrow", sans-serif',
-  };
-  // Same defaults as the core's Theme::default(); older saved themes lack the newer fields, so missing ones fall back here.
-  const DEFAULT = {
-    font: 'sans', size: 100, color: '#ffffff', weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000',
-    shadow: true, shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4,
-    align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50,
-    bg_color: '#000000', bg_image: '', blur: 0, brightness: 100, tint: '#000000', tint_strength: 0, logo: '',
-    ref_show: true, ref_position: 'bottom', ref_align: 'center', ref_size: 100, transition: 'fade', transition_ms: 400,
   };
   const t = $derived({ ...DEFAULT, ...(theme ?? {}) });
 

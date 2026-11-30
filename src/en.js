@@ -179,7 +179,7 @@ export const EN = {
   'Temi': 'Themes',
   'Tema per contenuto': 'Theme per content',
   'Schermo': 'Screen',
-  'Sincronizzazione': 'Sync',
+  'Sincronizza': 'Sync',
   'Importa': 'Import',
   'Generale': 'General',
   'Salvataggio…': 'Saving…',
@@ -206,7 +206,6 @@ export const EN = {
   'Colore': 'Colour',
   'Corsivo': 'Italic',
   'TUTTO MAIUSCOLO': 'ALL CAPS',
-  'Contorno e ombra': 'Outline and shadow',
   'Contorno': 'Outline',
   'nessuno': 'none',
   'Colore contorno': 'Outline colour',
@@ -376,6 +375,15 @@ export const EN = {
   'Non sincronizzato: {why}': 'Not synced: {why}',
   'Sincronizzazione in corso…': 'Syncing…',
   'Sincronizzato alle {time}': 'Synced at {time}',
+  // Settings: theme editor
+  'Azioni': 'Actions',
+  'Ombra': 'Shadow',
+  'Ripristina predefiniti': 'Reset to defaults',
+  'Anteprima': 'Preview',
+  'Schermo intero': 'Full screen',
+  'Anteprima ridotta': 'Small preview',
+  'Giovanni 3:16 (Traduzione)': 'John 3:16 (Translation)',
+  '«{name}» eliminato': '“{name}” deleted',
 };
 
 // Messages the core (Rust) sends, always in Italian. Exact ones first, then the ones with values in them.
