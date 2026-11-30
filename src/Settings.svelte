@@ -43,8 +43,10 @@
 
   // Debounced save.
   let timer;
+  let failedTab = $state(''); // the tab whose save failed: its nav entry gets the red dot
   function save() {
     status = 'saving';
+    const fromTab = tab;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const [snap, from] = [$state.snapshot(s), base];
@@ -52,9 +54,11 @@
       const r = await post('/api/settings', { settings: snap, base: from });
       if (r.error) {
         status = r.error;
+        failedTab = fromTab;
         return adopt((await api('/api/settings')).settings); // show what is really saved
       }
       status = 'saved';
+      failedTab = '';
     }, 300);
   }
 
@@ -188,6 +192,8 @@
     const { theme: th, at } = toast;
     toast = null;
     // Not saved yet: just put it back. Otherwise bring it back from the history like Temi eliminati does.
+    // ponytail: 'saving' also covers a POST already in flight; putting it back still works (the next save diffs it
+    // in as an addition), it just leaves a delete + re-add in the history. Track the in-flight request if that matters.
     if (status === 'saving') return s.themes.splice(at, 0, th), (cur = th.id), save();
     const d = (await api('/api/themes/deleted')).find((x) => x.theme.id === th.id);
     if (d) restore(d.theme.id, d.hlc);
@@ -247,7 +253,7 @@
   const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
-    if (e.key === 'Escape' && (big || menuOpen)) return e.preventDefault(), (big = menuOpen = false);
+    if (e.key === 'Escape' && (big || menuOpen || confirmDelete)) return e.preventDefault(), (big = menuOpen = confirmDelete = false);
     if (e.key === 'Escape' || (ctrl && e.key === ',')) return e.preventDefault(), onclose();
     if (!ctrl) return;
     const n = TABS[+e.key - 1];
@@ -303,7 +309,7 @@
   <div class="body">
   <nav>
     {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')]] as [id, icon, label], i (id)}
-      <button class:cur={tab === id} class:dot={failed && tab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
+      <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
   </nav>
 
