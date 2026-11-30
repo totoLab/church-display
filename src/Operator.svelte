@@ -88,7 +88,7 @@
 
   // Search box of the tab showing: focused, text selected so typing replaces it, and a short flash to spot it.
   function focusSearch() {
-    const el = document.querySelector('[data-search]');
+    const el = [...document.querySelectorAll('[data-search]')].find((x) => x.offsetParent); // the hidden tab has one too
     if (!el) return;
     el.focus();
     el.select();
@@ -190,7 +190,9 @@
 
   <div class="cols" style="grid-template-columns: minmax(200px, {widths[tab]}px) 6px minmax(340px, 1fr) 6px minmax(200px, {widths.right}px)">
     <section class="left">
-      {#if tab === 'songs'}<SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} current={editing?.id ?? ''} />{:else}<BiblePanel />{/if}
+      <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
+      <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} current={editing?.id ?? ''} /></div>
+      <div class="pane" hidden={tab !== 'bible'}><BiblePanel /></div>
     </section>
 
     <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->

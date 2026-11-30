@@ -42,11 +42,10 @@
         </div>
       </div>
     </main>
-  {:else if tab === 'songs'}
-    <main class="pad"><SongsPanel big onshown={() => (tab = 'live')} /></main>
-  {:else}
-    <main class="pad"><BiblePanel compact onshown={() => (tab = 'live')} /></main>
   {/if}
+  <!-- Canti and Bibbia stay mounted, so going back to them finds the search where it was. -->
+  <main class="pad" hidden={tab !== 'songs'}><SongsPanel big onshown={() => (tab = 'live')} /></main>
+  <main class="pad" hidden={tab !== 'bible'}><BiblePanel compact onshown={() => (tab = 'live')} /></main>
 
   <nav>
     {#each tabs as [id, name, icon]}

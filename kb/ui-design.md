@@ -42,6 +42,7 @@ To add one: a path in the `P` table (24×24 viewBox, stroke 2).
 ## PC operator (`src/Operator.svelte`)
 
 Header: name, **Canti | Bibbia** tabs, connection + "N telefoni connessi".
+Tabs never lose what was typed: panes with inputs stay mounted and are hidden with `hidden` (see decisions, 2026-11-30). New tabbed UI should do the same.
 Three resizable columns (drag the dividers or ←/→ on a focused divider; widths in `localStorage`):
 Size limits (layout review 2026-11-28): the window can't go below 960×600 (`tauri.conf.json`). Side columns are
 `minmax(200px, saved width)` and the middle `minmax(340px, 1fr)`, so a narrow window shrinks the sides instead of

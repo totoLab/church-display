@@ -505,7 +505,7 @@
       </select>
     </div>
   {:else if tab === 'import'}
-    <Import />
+    <!-- Import is below, always mounted: picked files and a running download survive a tab change. -->
   {:else if tab === 'sync'}
     <div class="page">
       <p class="hint">
@@ -588,6 +588,7 @@
       </div>
     </div>
   {/if}
+  <div class="pane" hidden={!s || tab !== 'import'}><Import /></div>
   </div>
   </div>
 </div>
