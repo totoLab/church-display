@@ -22,7 +22,7 @@ export const post = (path, body) =>
 export const assetUrl = (hash) => (hash ? `${base}/api/assets/${hash}` : '');
 
 export const live = $state({
-  kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, connected: false,
+  kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, ip: '', connected: false,
   theme: null, song_id: '', library: 0, sync: { folder: '', state: 'off', message: '', last: 0, progress: null },
 });
 

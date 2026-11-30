@@ -75,14 +75,14 @@
       save();
     };
   }
-  let remoteUrl = $state('');
-  let qr = $state('');
-  api('/api/info').then((i) => {
-    remoteUrl = `http://${i.ip}:${location.port || i.port}/#/remote`;
+  // The core pushes its LAN IP (and any change of it) with the live state.
+  const remoteUrl = $derived(live.ip ? `http://${live.ip}:${location.port || 7777}/#/remote` : '');
+  const qr = $derived.by(() => {
+    if (!remoteUrl) return '';
     const code = qrcode(0, 'M');
     code.addData(remoteUrl);
     code.make();
-    qr = code.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    return code.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   });
 
   // Search box of the tab showing: focused, text selected so typing replaces it, and a short flash to spot it.
