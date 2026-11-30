@@ -393,6 +393,8 @@ export const SERVER = {
   'non è un canzoniere VideoPsalm leggibile': 'not a readable VideoPsalm songbook',
   'versione non trovata': 'version not found',
   "usa un'immagine PNG, JPEG, WebP o GIF": 'use a PNG, JPEG, WebP or GIF image',
+  'nessuna Bibbia importata': 'no Bible imported',
+  'la Bibbia non ha un nome': 'the Bible has no name',
 };
 export const EN_ERRORS = [
   [/^libro «(.+)» non trovato$/, 'book “$1” not found'],
