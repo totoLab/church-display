@@ -13,7 +13,11 @@
   import SongEditor from './SongEditor.svelte';
 
   let tab = $state('songs'); // songs | bible
-  let settingsOpen = $state(false);
+  // Reopened after a reload started from Settings (language change); Settings reads and clears the tab.
+  let settingsOpen = $state(hasReopen());
+  function hasReopen() {
+    try { return !!sessionStorage.getItem('churchdisplay-reopen'); } catch { return false; }
+  }
   let newMenu = $state();
   // Song editor in the middle column: { id, book, newBook } while open ('' id = new song).
   let editing = $state(null);
