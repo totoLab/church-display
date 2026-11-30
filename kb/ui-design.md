@@ -43,6 +43,7 @@ To add one: a path in the `P` table (24×24 viewBox, stroke 2).
 
 Header: name, **Canti | Bibbia** tabs, connection + "N telefoni connessi".
 Tabs never lose what was typed: panes with inputs stay mounted and are hidden with `hidden` (see decisions, 2026-11-30). New tabbed UI should do the same.
+No layout shift on Canti ↔ Bibbia: one left-column width for both tabs, one shared `.search` box style in `theme.css` (same height, font, caption above it), and the Bible's result/hint line keeps a fixed height while typing. The Settings header is 64px like the operator one. Keep new tabbed UI to the same rule: same frame, only the content changes.
 Three resizable columns (drag the dividers or ←/→ on a focused divider; widths in `localStorage`):
 Size limits (layout review 2026-11-28): the window can't go below 960×600 (`tauri.conf.json`). Side columns are
 `minmax(200px, saved width)` and the middle `minmax(340px, 1fr)`, so a narrow window shrinks the sides instead of
