@@ -299,13 +299,13 @@
 
 <div class="overlay" role="dialog" aria-modal="true" aria-label={t('Impostazioni')}>
   <header>
+    <button class="back" aria-label={t('Indietro')} title={t('Indietro') + ' (Esc)'} onclick={onclose}><Icon name="arrow-left" /></button>
     <b>{t('Impostazioni')}</b>
     <span class="grow"></span>
     <span class="status" class:err={failed}>
       {status === 'saving' ? t('Salvataggio…') : status === 'saved' ? t('Salvato') : status}
     </span>
     <LiveStatus />
-    <button class="close" onclick={onclose}><Icon name="x" />{t('Chiudi')}</button>
   </header>
 
   <div class="body">
@@ -612,7 +612,7 @@
   .grow { flex: 1; }
   .status { color: var(--muted); font-size: 0.9rem; }
   .status.err, .error { color: var(--live-ink); font-weight: 600; }
-  .close { height: 40px; padding: 0 18px; font-weight: 700; }
+  .back { width: 40px; height: 40px; padding: 0; justify-content: center; margin-left: -8px; }
   .lang { width: auto; min-width: 240px; }
   .empty { margin: auto; color: var(--muted); }
   button { min-height: 40px; padding: 0 14px; }

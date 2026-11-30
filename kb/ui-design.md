@@ -21,7 +21,7 @@ Visual review (2026-11-28):
 - Column splitters use `--border` at rest (they were the heaviest lines on screen), darker on hover, blue while focused/dragged.
 - One small-label style: 0.75rem, bold, uppercase, letter-spaced, muted (IN ONDA, TEMA, Bible picker labels, Settings preview captions).
 - Help sheet: one `<kbd>` per key (keys in `KEYS` are split on two spaces; "oppure", "/", "…" go between chips), fixed key column in every group.
-- Settings: Chiudi is a plain button (not primary); sliders are styled (the native dark track was the brightest thing on the page).
+- Settings: a back arrow left of the title closes it (Esc too); sliders are styled (the native dark track was the brightest thing on the page).
 - Bible book names over 14 characters take a full row (1/2 Tessalonicesi didn't fit), with ellipsis + title as a fallback.
 
 ## Principles
