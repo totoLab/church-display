@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
+  import LiveStatus from './LiveStatus.svelte';
   import { t, tError, locale, plural, choice, setLang } from './i18n.js';
   import { api, post, live, syncText, assetUrl } from './live.svelte.js';
   import Screen, { DEFAULT } from './Screen.svelte';
@@ -303,6 +304,7 @@
     <span class="status" class:err={failed}>
       {status === 'saving' ? t('Salvataggio…') : status === 'saved' ? t('Salvato') : status}
     </span>
+    <LiveStatus />
     <button class="close" onclick={onclose}><Icon name="x" />{t('Chiudi')}</button>
   </header>
 

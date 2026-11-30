@@ -1,9 +1,10 @@
 <script>
   import Icon from './Icon.svelte';
-  import { t, plural } from './i18n.js';
+  import LiveStatus from './LiveStatus.svelte';
+  import { t } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, liveKey, syncText } from './live.svelte.js';
+  import { live, send, api, liveKey } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -182,10 +183,7 @@
     {/if}
     <span class="grow"></span>
     <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />{t('Impostazioni')}<small>Ctrl ,</small></button>
-    {#if live.sync.folder}
-      <span class="status" title={syncText(live.sync)}><i class="dot" class:ok={live.sync.state === 'ok'}></i>{live.sync.progress != null ? t('Sincronizzo… {n}%', { n: live.sync.progress }) : live.sync.state === 'error' ? t('Non sincronizzato') : live.sync.last ? t('Sincronizzato') : t('Sincronizzo…')}</span>
-    {/if}
-    <span class="status" title={live.connected ? plural(live.phones, '{n} telefono connesso come telecomando', '{n} telefoni connessi come telecomando') : t('Il core non risponde')}><i class="dot" class:ok={live.connected}></i>{live.connected ? plural(live.phones, '{n} telefono', '{n} telefoni') : t('non connesso')}</span>
+    <LiveStatus />
   </header>
 
   <div class="cols" style="grid-template-columns: minmax(200px, {widths[tab]}px) 6px minmax(340px, 1fr) 6px minmax(200px, {widths.right}px)">
@@ -290,12 +288,8 @@
   .tabs button { height: 40px; padding: 0 20px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
   .grow { flex: 1; }
-  .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; min-width: 0; white-space: nowrap; }
-  .status .dot { flex: none; }
   /* Narrow window: the header must not push the page sideways (the hint is also in the ? sheet). */
   @media (max-width: 1100px) { header { gap: 12px; } .gear small { display: none; } }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
-  .dot.ok { background: var(--ok); }
   .cols { flex: 1; min-height: 0; display: grid; }
   .split { cursor: col-resize; touch-action: none; background: var(--border); background-clip: content-box; padding: 0 2px; }
   .split:hover { background-color: var(--control-border); }
