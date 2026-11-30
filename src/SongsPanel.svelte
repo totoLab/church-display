@@ -32,7 +32,8 @@
       if (v === seen) return;
       seen = v;
       loadBooks();
-      cache = {};
+      // Closed songbooks are dropped; open ones keep their list until the new one arrives (no «Caricamento…» blink).
+      cache = Object.fromEntries(Object.keys(open).filter((name) => open[name] && cache[name]).map((name) => [name, cache[name]]));
       for (const name of Object.keys(open)) if (open[name]) api('/api/songs', { book: name, limit: 2000 }).then((r) => (cache[name] = r));
       if (showDeleted) api('/api/songs/deleted').then((r) => (deleted = r));
       else deleted = null;
@@ -114,6 +115,7 @@
 </script>
 
 <div class="panel" class:big bind:this={panel}>
+  <label for="song-q">{t('Cerca canto')}</label>
   <div class="search">
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
     <input id="song-q" data-search aria-label={t('Cerca canto per titolo, testo o numero')} placeholder={t('Cerca per titolo, testo o numero…')} bind:value={q} onkeydown={onkey} autocomplete="off" />
@@ -177,15 +179,13 @@
   .song.hi { box-shadow: inset 0 0 0 2px var(--accent); }
   .keyhint { margin: -4px 0 0; font-size: 0.8rem; color: var(--muted); }
   kbd { font: inherit; font-weight: 700; font-size: 0.75rem; padding: 0 5px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); }
-  input { font-size: 1.1rem; font-weight: 500; }
-  .search { position: relative; flex: none; }
-  .search input { padding-left: 46px; }
-  .search > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; color: var(--muted); pointer-events: none; }
+  /* Same caption as the Bible panel's, so both search boxes sit at the same height. */
+  label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
   .books { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; flex: 1; }
   .head { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; text-align: left; font-weight: 600; font-size: 1.05rem; }
   .name { flex: 1; }
   .count { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
-  svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
+  .head svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
   svg.turned { transform: rotate(90deg); }
   ul { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--border); margin-left: 8px; }
   .song { flex: 1; min-width: 0; width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 10px 8px 10px 12px; border: 0; background: transparent; text-align: left; border-radius: 8px; font-size: 1.02rem; overflow-wrap: anywhere; }

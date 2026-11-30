@@ -14,7 +14,12 @@
   let monitors = $state([]);
   let machine = $state(''); // this PC's id in the sync folder (the log shows other PCs by its first 4 characters)
   let books = $state([]);
-  let tab = $state('themes'); // themes | defaults | output | sync | import | general
+  // A language change reloads the app: it leaves the open tab in sessionStorage so we come back to it (see Operator).
+  const REOPEN = 'churchdisplay-reopen';
+  let tab = $state(take(REOPEN) || 'themes'); // themes | defaults | output | sync | import | general
+  function take(key) {
+    try { const v = sessionStorage.getItem(key); sessionStorage.removeItem(key); return v; } catch { return null; }
+  }
   let cur = $state(''); // theme being edited
   let status = $state(''); // '', 'saving', 'saved', or an error
   let confirmDelete = $state(false);
@@ -500,7 +505,7 @@
       <!-- Named in both languages: whoever can't read the current one still finds it. -->
       <h3 class="first"><label for="ui-lang">Lingua · Language</label></h3>
       <p class="hint">{t('La lingua dei menu su questo PC. Canti e Bibbia restano nella loro lingua.')}</p>
-      <select id="ui-lang" class="lang" value={choice} onchange={(e) => setLang(e.currentTarget.value)}>
+      <select id="ui-lang" class="lang" value={choice} onchange={(e) => { try { sessionStorage.setItem(REOPEN, tab); } catch {} setLang(e.currentTarget.value); }}>
         <option value="">{t('Lingua del sistema')}</option>
         <option value="it">Italiano</option>
         <option value="en">English</option>
@@ -597,7 +602,7 @@
 
 <style>
   .overlay { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; }
-  header { height: 56px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header { height: 64px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
   header b { font-size: 1.1rem; }
   .body { flex: 1; min-height: 0; display: flex; }
   /* Tabs down the side: six Italian labels never fit across a 960px header, and a column costs only ~200px. */

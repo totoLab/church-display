@@ -13,7 +13,11 @@
   import SongEditor from './SongEditor.svelte';
 
   let tab = $state('songs'); // songs | bible
-  let settingsOpen = $state(false);
+  // Reopened after a reload started from Settings (language change); Settings reads and clears the tab.
+  let settingsOpen = $state(hasReopen());
+  function hasReopen() {
+    try { return !!sessionStorage.getItem('churchdisplay-reopen'); } catch { return false; }
+  }
   let newMenu = $state();
   // Song editor in the middle column: { id, book, newBook } while open ('' id = new song).
   let editing = $state(null);
@@ -35,11 +39,14 @@
     loadThemes();
   });
 
-  // Column widths, draggable and remembered. The left column has its own width per tab (the Bible pickers need more room).
-  const defaults = { songs: 400, bible: 520, right: 380 };
-  let widths = $state({ ...defaults, ...stored() });
+  // Column widths, draggable and remembered. One left width for both tabs, so switching tab moves nothing
+  // (wide enough for the Bible pickers; older installs kept one per tab: take the Bible one).
+  const defaults = { left: 520, right: 380 };
+  let widths = $state(stored());
   function stored() {
-    try { return JSON.parse(localStorage.getItem('churchdisplay-widths') ?? '{}'); } catch { return {}; }
+    let w = {};
+    try { w = JSON.parse(localStorage.getItem('churchdisplay-widths') ?? '{}'); } catch {}
+    return { left: w.left ?? w.bible ?? defaults.left, right: w.right ?? defaults.right };
   }
   function save() {
     try { localStorage.setItem('churchdisplay-widths', JSON.stringify(widths)); } catch {}
@@ -47,7 +54,7 @@
   const MIN = 260;
   /** Resize `key` by `dir` × the pointer/keyboard delta, always leaving the middle column ≥ 340px. */
   function resize(key, dir, from, delta) {
-    const other = key === 'right' ? widths[tab] : widths.right;
+    const other = key === 'right' ? widths.left : widths.right;
     const max = Math.max(MIN, Math.min(760, window.innerWidth - other - 12 - 340));
     widths[key] = Math.min(max, Math.max(MIN, from + dir * delta));
   }
@@ -186,7 +193,7 @@
     <LiveStatus />
   </header>
 
-  <div class="cols" style="grid-template-columns: minmax(200px, {widths[tab]}px) 6px minmax(340px, 1fr) 6px minmax(200px, {widths.right}px)">
+  <div class="cols" style="grid-template-columns: minmax(200px, {widths.left}px) 6px minmax(340px, 1fr) 6px minmax(200px, {widths.right}px)">
     <section class="left">
       <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
       <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} current={editing?.id ?? ''} /></div>
@@ -195,7 +202,7 @@
 
     <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="split" role="separator" aria-orientation="vertical" aria-label={t('Ridimensiona la colonna sinistra')} tabindex="0" onpointerdown={drag(tab, 1)} onkeydown={nudge(tab, 1)}></div>
+    <div class="split" role="separator" aria-orientation="vertical" aria-label={t('Ridimensiona la colonna sinistra')} tabindex="0" onpointerdown={drag('left', 1)} onkeydown={nudge('left', 1)}></div>
 
     <section class="mid">
       {#if editing}

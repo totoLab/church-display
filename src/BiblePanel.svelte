@@ -27,16 +27,22 @@
   // The verse on air follows to the new translation.
   const switchTo = (translation) => post('/api/bibles/use', { translation });
 
-  // Typed reference → resolved name, live as you type.
+  // Typed reference → resolved name, live as you type. The last answer stays on screen until the next one arrives
+  // (clearing it on every key made the line blink); `asked` says which text it answers, so Enter never shows a stale one.
+  let asked = '';
   $effect(() => {
     const q = ref.trim();
-    found = null;
-    error = '';
-    if (!q) return;
+    if (!q) {
+      found = null;
+      error = asked = '';
+      return;
+    }
     const timer = setTimeout(async () => {
       const r = await api('/api/bible/lookup', { q });
-      if (r.error) error = r.error;
-      else found = r;
+      if (ref.trim() !== q) return;
+      asked = q;
+      found = r.error ? null : r;
+      error = r.error ?? '';
     }, 150);
     return () => clearTimeout(timer);
   });
@@ -70,14 +76,19 @@
     ot = b <= 39; // the book grid follows what went on air (e.g. a typed reference)
     onshown();
   }
-  function submit() {
-    if (found) show(found.book, found.chapter, found.verse);
+  /** Shows what is typed (looked up now if the live answer is behind the typing); true if a verse went on air. */
+  async function submit() {
+    const q = ref.trim();
+    const r = q === asked ? found : q && (await api('/api/bible/lookup', { q }));
+    if (!r || r.error) return false;
+    show(r.book, r.chapter, r.verse);
+    return true;
   }
   // Enter shows the verse and leaves the box, so the arrows go verse by verse; Esc clears and leaves.
-  function onkey(e) {
-    if (e.key === 'Enter' && found) {
-      submit();
-      e.currentTarget.blur();
+  async function onkey(e) {
+    if (e.key === 'Enter') {
+      const box = e.currentTarget;
+      if (await submit()) box.blur();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       ref = '';
@@ -95,7 +106,7 @@
   const label = $derived(found ? `${found.name} ${found.chapter}:${found.verse}${found.to > found.verse ? '-' + found.to : ''}` : '');
 </script>
 
-<div class="panel scrolls" class:compact>
+<div class="panel scrolls" class:flush={!compact} class:compact>
   {#if saved.length > 1}
     <div class="which">
       <label for="bible-which">{t('Bibbia')}</label>
@@ -113,13 +124,15 @@
     </div>
     {#if compact}<button class="on go" disabled={!found} onclick={submit}><Icon name="play" />{t('Mostra')}</button>{/if}
   </div>
-  {#if found}
-    <div class="resolved">→ {label}</div>
-  {:else if error}
-    <div class="err">{error}</div>
-  {:else}
-    <div class="hint">{t('Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16')}<br />{t('Invio per mostrare · Esc per uscire')}</div>
-  {/if}
+  <div class="say">
+    {#if found}
+      <div class="resolved">→ {label}</div>
+    {:else if error}
+      <div class="err">{error}</div>
+    {:else}
+      <div class="hint">{t('Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16')}<br />{t('Invio per mostrare · Esc per uscire')}</div>
+    {/if}
+  </div>
   {#if !translation && books.length === 0}<div class="err">{t('Nessuna Bibbia importata')}</div>{/if}
 
   <div class="or"><span>{t('oppure scegli')}</span></div>
@@ -196,12 +209,11 @@
   .row { display: flex; gap: 8px; }
   .which { display: flex; align-items: center; gap: 10px; }
   .which select { flex: 1; min-width: 0; height: 36px; font-weight: 600; }
-  input { font-size: 1.25rem; font-weight: 600; height: 52px; }
-  .search { position: relative; flex: 1; min-width: 0; }
-  .search input { padding-left: 48px; }
-  .search > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+  .search { flex: 1; min-width: 0; }
   .go { height: 52px; padding: 0 18px; font-weight: 700; }
   .go:disabled { opacity: 0.5; cursor: default; }
+  /* Result, error or the two-line hint: same height, so the pickers below don't jump while typing. */
+  .say { min-height: 2.5em; flex: none; }
   .resolved { font-weight: 600; color: var(--accent-ink); }
   .err { font-weight: 600; color: var(--live-ink); }
   .hint { font-size: 0.85rem; color: var(--muted); text-wrap: pretty; }
