@@ -75,24 +75,14 @@
       save();
     };
   }
-  let remoteUrl = $state('');
-  let qr = $state('');
-  // The LAN IP changes when the PC switches adapter (Wi-Fi ↔ cable, hotspot): re-ask the core every few seconds.
-  function refreshRemote() {
-    api('/api/info').then((i) => {
-      const url = `http://${i.ip}:${location.port || i.port}/#/remote`;
-      if (url === remoteUrl) return;
-      remoteUrl = url;
-      const code = qrcode(0, 'M');
-      code.addData(url);
-      code.make();
-      qr = code.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-    }, () => {});
-  }
-  $effect(() => {
-    refreshRemote();
-    const id = setInterval(refreshRemote, 5000);
-    return () => clearInterval(id);
+  // The core pushes its LAN IP (and any change of it) with the live state.
+  const remoteUrl = $derived(live.ip ? `http://${live.ip}:${location.port || 7777}/#/remote` : '');
+  const qr = $derived.by(() => {
+    if (!remoteUrl) return '';
+    const code = qrcode(0, 'M');
+    code.addData(remoteUrl);
+    code.make();
+    return code.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   });
 
   // Search box of the tab showing: focused, text selected so typing replaces it, and a short flash to spot it.

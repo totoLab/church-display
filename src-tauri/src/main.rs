@@ -59,6 +59,8 @@ struct Live {
     logo: bool,
     /// Phones currently connected to the remote.
     phones: usize,
+    /// This PC's LAN IP, for the remote's QR. Changes when the PC switches adapter (Wi-Fi ↔ cable, hotspot).
+    ip: String,
     /// Song on air (id), so the operator can open it in the editor.
     song_id: String,
     /// Bumped on every song edit, delete or restore, and when sync brings in songs, themes or a Bible:
@@ -595,13 +597,28 @@ async fn bible_lookup(State(core): State<Shared>, Query(q): Query<LookupQuery>) 
     }
 }
 
-async fn info() -> Json<serde_json::Value> {
+fn lan_ip() -> String {
     // UDP "connect" sends nothing; it just makes the OS pick the LAN interface.
-    let ip = std::net::UdpSocket::bind("0.0.0.0:0")
+    std::net::UdpSocket::bind("0.0.0.0:0")
         .and_then(|s| s.connect("8.8.8.8:80").and_then(|_| s.local_addr()))
         .map(|a| a.ip().to_string())
-        .unwrap_or_else(|_| "127.0.0.1".into());
-    Json(serde_json::json!({ "ip": ip, "port": port() }))
+        .unwrap_or_else(|_| "127.0.0.1".into())
+}
+
+/// Keeps `Live::ip` current; clients hear about it only when it changes.
+/// ponytail: a cheap route lookup every 5 s; OS change notifications (if-watch) if that ever matters.
+fn ip_loop(core: Shared) {
+    loop {
+        let ip = lan_ip();
+        let changed = {
+            let mut l = core.live.lock().unwrap();
+            if l.ip == ip { false } else { l.ip = ip; true }
+        };
+        if changed {
+            core.broadcast();
+        }
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
 }
 
 /// Dev tool, compiled out of release builds (it would expose window info to the whole LAN).
@@ -978,6 +995,8 @@ fn main() {
             }
             let c = core.clone();
             std::thread::spawn(move || sync_loop(c, kicked));
+            let c = core.clone();
+            std::thread::spawn(move || ip_loop(c));
             let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs).post(save_song))
                 .route("/api/songs/deleted", get(deleted_songs))
                 .route("/api/songs/{id}", get(song_detail))
@@ -993,7 +1012,6 @@ fn main() {
                 .route("/api/bibles/use", post(use_bible))
                 .route("/api/bibles/delete", post(delete_bible))
                 .route("/api/import/songs", post(import_songs).layer(DefaultBodyLimit::max(MAX_IMPORT)))
-                .route("/api/info", get(info))
                 .route("/api/settings", get(get_settings).post(save_settings))
                 .route("/api/assets", post(upload_asset).layer(DefaultBodyLimit::max(MAX_ASSET)))
                 .route("/api/assets/{hash}", get(get_asset))
