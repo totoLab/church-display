@@ -22,7 +22,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 ### Users & scope
 - Open source.
 - Run by a rotating crew with little or no training, so ease of use beats features (Videopsalm-like).
-- UI languages: Italian + English.
+- UI languages: Italian + English, picked per device (follows the system by default; Settings → Generale). Projected content (lyrics, verses) is never translated.
 - Platforms: Windows (church), Linux (home). macOS not targeted but shouldn't be broken on purpose.
 
 ### Workflow

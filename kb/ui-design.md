@@ -47,7 +47,7 @@ Size limits (layout review 2026-11-28): the window can't go below 960×600 (`tau
 `minmax(200px, saved width)` and the middle `minmax(340px, 1fr)`, so a narrow window shrinks the sides instead of
 crushing the slides (dragging alone used to guarantee this, resizing the window didn't). Titles in the song list
 wrap anywhere (an unbreakable name made the list scroll sideways); the on-air title stops at 2 lines (full on hover).
-Settings drops the Ctrl 1…5 hints on its tabs under 1200px, or Chiudi slid off screen. The operator header drops the
+Settings tabs sit in a left column, 268px so the labels never wrap and the muted Ctrl 1…6 hints stay visible (user's call: no icon rail, no hover-only hints, both would break CLAUDE.md rules). Temi is editor | preview: the preview column is resizable like the operator's (drag the divider or ←/→ on it; `localStorage` `churchdisplay-settings-preview`, default `clamp(340px, 28vw, 460px)`, at least 300px, and the editor keeps 420px, so a narrower window shrinks the preview first): theme cards wrap across the top, then Nome + an Azioni menu (Duplica, Cronologia, Elimina set apart in red), then sub-tabs Testo/Ombra/Disposizione/Sfondo/Riferimento/Transizione with Ripristina predefiniti (images are kept). Under 1250px the preview becomes a strip on top. Sliders carry an editable number; colours carry a hex field and offer the colours other themes use (`<datalist>`, swatches in Chromium only); controls that depend on a toggle are greyed (disabled `<fieldset>`), not hidden. Delete shows a toast with Ripristina for 8 s. A failed save puts a red dot on the tab. The operator header drops the
 "Ctrl ," hint under 1100px (with sync on, the two status chips pushed the page 13px sideways at 960). Settings tabs
 other than Temi use the full window width (no 760px cap); label/value rows keep the value next to its label
 (`max-content` + ≤ 420px) instead of flinging it to the far edge. Every list scrolls on its
@@ -79,7 +79,7 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo. Ignored with
   Ctrl/Alt/Cmd held (Ctrl L must not show the logo) and while typing in a field, except PgUp/PgDn in a search box.
 - **Settings:** Ctrl , opens them (not while the help sheet is open); Esc or Ctrl , again closes.
-  Inside, Ctrl 1…5 picks a tab (5 = Importa) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
+  Inside, Ctrl 1…6 picks a tab in nav order (1 = Generale, 2 = Temi … 6 = Importa) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
 - **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
   Ctrl ← / Ctrl → (also Ctrl 1 / 2) switch Canti / Bibbia and focus that search; not in the editor's fields (word jump).
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);
@@ -137,7 +137,7 @@ alignment, size. The text box keeps the strip clear. Logo shows the theme's logo
 - Song numbers from the files' song `ID`; songbooks ordered by number.
 - Dark mode added (canvas is light only).
 - Columns resizable.
-- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs: Temi, Tema per contenuto, Schermo). Schermo has an **Aggiorna schermi** button next to Proiettore (re-reads the monitor list, icon spins for at least 0.6 s so the click visibly did something; the core re-places the projector on its own). It also picks what the projector shows at startup (Schermo vuoto by default, Logo, or Sfondo del tema).
+- Header has an **Impostazioni** button opening a full-screen Settings overlay (tabs down the left: Generale, Temi, Tema per contenuto, Schermo, Sincronizza, Importa; opens on Temi). Schermo has an **Aggiorna schermi** button next to Proiettore (re-reads the monitor list, icon spins for at least 0.6 s so the click visibly did something; the core re-places the projector on its own). It also picks what the projector shows at startup (Schermo vuoto by default, Logo, or Sfondo del tema).
   See [themes-settings.md](themes-settings.md).
 - Right column: the on-air preview is drawn with the real theme (`Screen.svelte`); a **Tema** picker under it
   switches the theme live.

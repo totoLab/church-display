@@ -1,8 +1,9 @@
 <script>
   import Icon from './Icon.svelte';
+  import { t } from './i18n.js';
   // Songbook picker: the existing songbooks, or "+ Nuova raccolta…" to type a new name.
   // A songbook exists as soon as one song is saved in it.
-  let { value = $bindable(''), books = [], startNew = false, label = 'Raccolta' } = $props();
+  let { value = $bindable(''), books = [], startNew = false, label = t('Raccolta') } = $props();
   const NEW = '\u0001new';
   // Only the initial value matters: after that the user toggles it.
   // svelte-ignore state_referenced_locally
@@ -22,15 +23,15 @@
 
 {#if typing}
   <div class="row">
-    <input bind:this={input} bind:value aria-label="Nome della nuova raccolta" placeholder="Nome della nuova raccolta" />
-    {#if books.length}<button onclick={() => ((typing = false), (value = books[0].name))}><Icon name="list" />Elenco</button>{/if}
+    <input bind:this={input} bind:value aria-label={t('Nome della nuova raccolta')} placeholder={t('Nome della nuova raccolta')} />
+    {#if books.length}<button onclick={() => ((typing = false), (value = books[0].name))}><Icon name="list" />{t('Elenco')}</button>{/if}
   </div>
 {:else}
   <select {value} onchange={pick} aria-label={label}>
-    {#if !value}<option value="" disabled>Scegli una raccolta</option>{/if}
+    {#if !value}<option value="" disabled>{t('Scegli una raccolta')}</option>{/if}
     {#each books as b (b.name)}<option value={b.name}>{b.name}</option>{/each}
     {#if value && !books.some((b) => b.name === value)}<option {value}>{value}</option>{/if}
-    <option value={NEW}>+ Nuova raccolta…</option>
+    <option value={NEW}>{t('+ Nuova raccolta…')}</option>
   </select>
 {/if}
 

@@ -111,7 +111,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 **M0. Spike (de-risk)** ✔ done
 - [x] Parse your VideoPsalm song + Bible files (`cargo test -- --ignored` runs against `samples/`).
 - [x] Tauri app opens a fullscreen window on the second monitor: verified on Linux/Wayland (GNOME, 2 monitors) via `GET /api/debug` (debug builds only).
-- [x] Same on Windows: verified with two monitors on a Windows 10 PC (see kb/windows.md); the church PC itself not yet tried.
+- [x] Same on Windows: verified with two monitors on a Windows 10 PC (see kb/windows.md) and on the church PC (installed MSI).
 - [x] Remote moves a slide (verified over LAN with a WS client).
 - [x] Try on a real phone (verified 2026-11-25).
 
@@ -123,9 +123,10 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - Global themes ✔ (font, size, colours, text effects: weight, italic, caps, outline, shadow controls, alignment, vertical position, spacing, band; solid/image background with blur, brightness and tint, logo image), with a default theme per songbook and for the Bible, plus a global default ✔; live theme switch ✔. See kb/themes-settings.md.
 - Settings ✔: output monitor (listed by name, remembered; automatic = first monitor the operator window isn't on; moving between two real monitors verified on Windows; on GNOME Wayland the compositor ignores the chosen monitor, see kb/linux-wayland-output.md; plugging or unplugging a monitor re-places the projector within 2 s, verified on Windows), themes and their defaults. Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
-- Shared-folder sync ✔ (songs, Bible, themes and defaults; see kb/sync.md), with a progress percentage ✔, theme history and restore ✔, and Settings that never overwrite what sync brought in meanwhile ✔. Verified on an rclone Google Drive mount (Linux). Still to verify: Google Drive for desktop on Windows (in progress), the folder dialog on Windows, a round trip to a second PC.
-- IT/EN UI.
-- Windows installer (MSI via Tauri) + Linux AppImage/.deb, built by GitHub Actions.
+- Shared-folder sync ✔ (songs, Bible, themes and defaults; see kb/sync.md), with a progress percentage ✔, theme history and restore ✔, and Settings that never overwrite what sync brought in meanwhile ✔. Verified on an rclone Google Drive mount (Linux). Verified 2026-11-29 on Windows too: Google Drive for desktop, the folder dialog, a round trip to a second PC.
+- IT/EN UI ✔ (2026-11-30; see kb/i18n.md).
+- Installers ✔: MSI (Windows) and AppImage (Linux), built by GitHub Actions; the MSI runs on the church PC.
+- Production test in church: 2026-12-01.
 
 **M2**
 - Confidence monitor (current + next slide, clock).
@@ -149,7 +150,7 @@ Small issues raised during use, not yet scheduled.
 - **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
 
 ## Open decisions
-- **What else goes in Settings** beyond the output monitor and themes (e.g. language, sync folder, remote address).
+- **What else goes in Settings** beyond the output monitor, themes, sync folder and language (e.g. remote address).
 - **innari.it integration**: what exactly to integrate (library sync, master/follower live sync, or import), and how we get access
   (no public API documented; needs an agreement, credentials or an export format from the people who run it).
 - Meaning of VideoPsalm verse `Tag` values 2, 3, 4, 6, 7, 9.

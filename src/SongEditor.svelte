@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
+  import { t, locale } from './i18n.js';
   import { untrack } from 'svelte';
   import { api, post, send, live } from './live.svelte.js';
   import BookPicker from './BookPicker.svelte';
@@ -110,13 +111,14 @@
     onsaved(r.id);
   }
 
+  const COPIED = 'Copia creata in «{book}»: ora stai modificando la copia'; // i18n-keys
   async function copyTo() {
     const b = copyBook.trim();
     if (!b) return;
     const list = await api('/api/songs', { book: b, limit: 2000 });
     const r = await post('/api/songs', { ...clean(), id: '', book: b, number: nextFree(list, '') });
     if (r.error) return (status = r.error);
-    notice = `Copia creata in «${b}»: ora stai modificando la copia`;
+    notice = t(COPIED, { book: b });
     onsaved(r.id);
   }
 
@@ -199,7 +201,7 @@
   }
 
   // ---- history ----
-  const when = (hlc) => new Date(Number(hlc.slice(0, 13))).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (hlc) => new Date(Number(hlc.slice(0, 13))).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
   let shown = $derived(history[pick]);
 
   function onkey(e) {
@@ -214,91 +216,91 @@
       save();
     }
   }
-  const messages = { saving: 'Salvataggio…', saved: 'Salvato', restored: 'Versione ripristinata' };
-  let isError = $derived(status && !messages[status] && !status.startsWith('Copia creata'));
+  const messages = { saving: t('Salvataggio…'), saved: t('Salvato'), restored: t('Versione ripristinata') };
+  let isError = $derived(status && !messages[status] && !status.startsWith(t(COPIED).split('{book}')[0]));
 </script>
 
 <svelte:window onkeydown={onkey} />
 
-<div class="ed" aria-label="Modifica canto">
+<div class="ed" aria-label={t('Modifica canto')}>
   <div class="top">
-    <h1>{song?.id ? 'Modifica canto' : 'Nuovo canto'}</h1>
+    <h1>{t(song?.id ? 'Modifica canto' : 'Nuovo canto')}</h1>
     {#if song?.id}
       <div class="tabs">
-        <button class:primary={tab === 'edit'} onclick={() => (tab = 'edit')}><Icon name="text" />Testo</button>
-        <button class:primary={tab === 'history'} onclick={() => (tab = 'history')}><Icon name="history" />Cronologia{#if history.length}<span class="badge">{history.length}</span>{/if}</button>
+        <button class:primary={tab === 'edit'} onclick={() => (tab = 'edit')}><Icon name="text" />{t('Testo')}</button>
+        <button class:primary={tab === 'history'} onclick={() => (tab = 'history')}><Icon name="history" />{t('Cronologia')}{#if history.length}<span class="badge">{history.length}</span>{/if}</button>
       </div>
     {/if}
   </div>
 
   {#if !song}
-    <p class="empty">{status || 'Caricamento…'}</p>
+    <p class="empty">{status || t('Caricamento…')}</p>
   {:else if tab === 'edit'}
     <div class="page scrolls flush">
       {#if deleted}
         <div class="banner">
-          <span>Questo canto è stato eliminato. Qui sotto c'è l'ultima versione.</span>
-          <button class="primary" onclick={() => restore(history.find((h) => h.song).hlc)}><Icon name="undo" />Ripristina il canto</button>
+          <span>{t("Questo canto è stato eliminato. Qui sotto c'è l'ultima versione.")}</span>
+          <button class="primary" onclick={() => restore(history.find((h) => h.song).hlc)}><Icon name="undo" />{t('Ripristina il canto')}</button>
         </div>
       {/if}
       <fieldset class="meta" disabled={deleted}>
-        <label class="title">Titolo<input bind:value={song.title} placeholder="Titolo del canto" /></label>
+        <label class="title">{t('Titolo')}<input bind:value={song.title} placeholder={t('Titolo del canto')} /></label>
         <div class="field">
-          <span>Raccolta{song.id ? ' (cambiala per spostare il canto)' : ''}</span>
+          <span>{t(song.id ? 'Raccolta (cambiala per spostare il canto)' : 'Raccolta')}</span>
           {#key song.id + startNew}<BookPicker bind:value={song.book} {books} {startNew} />{/key}
         </div>
-        <label class="num">Numero
-          <input type="number" min="0" bind:value={song.number} oninput={() => (autoNum = false)} placeholder="nessuno" />
+        <label class="num">{t('Numero')}
+          <input type="number" min="0" bind:value={song.number} oninput={() => (autoNum = false)} placeholder={t('nessuno')} />
         </label>
       </fieldset>
       {#if song.book?.trim()}
         {#if clash}
-          <p class="warn">Il numero {song.number} in «{song.book}» è già di «{clash.title}». <button onclick={() => (song.number = next)}>Usa {next}</button></p>
+          <p class="warn">{t('Il numero {n} in «{book}» è già di «{title}».', { n: song.number, book: song.book, title: clash.title })} <button onclick={() => (song.number = next)}>{t('Usa {n}', { n: next })}</button></p>
         {:else if song.id ? !song.number : Number(song.number) !== next}
-          <p class="hint">Primo numero libero in «{song.book}»: {next} <button class="link" onclick={() => (song.number = next)}>usa {next}</button></p>
+          <p class="hint">{t('Primo numero libero in «{book}»: {n}', { book: song.book, n: next })} <button class="link" onclick={() => (song.number = next)}>{t('usa {n}', { n: next })}</button></p>
         {/if}
       {/if}
-      <p class="hint">Ogni riquadro è una diapositiva. Il ritornello va ripetuto dove si canta (usa «Copia»).</p>
+      <p class="hint">{t('Ogni riquadro è una diapositiva. Il ritornello va ripetuto dove si canta (usa «Copia»).')}</p>
 
       <fieldset class="sections" disabled={deleted}>
         {#each song.sections as s, i (s)}
           <div class="sec">
             <div class="bar">
-              <input class="label" bind:value={s.label} aria-label="Etichetta della diapositiva {i + 1}" placeholder="S{i + 1}" />
-              <button aria-label="Sposta su" disabled={i === 0} onclick={() => move(i, -1)}><Icon name="arrow-up" /></button>
-              <button aria-label="Sposta giù" disabled={i === song.sections.length - 1} onclick={() => move(i, 1)}><Icon name="arrow-down" /></button>
+              <input class="label" bind:value={s.label} aria-label={t('Etichetta della diapositiva {n}', { n: i + 1 })} placeholder="S{i + 1}" />
+              <button aria-label={t('Sposta su')} disabled={i === 0} onclick={() => move(i, -1)}><Icon name="arrow-up" /></button>
+              <button aria-label={t('Sposta giù')} disabled={i === song.sections.length - 1} onclick={() => move(i, 1)}><Icon name="arrow-down" /></button>
               <span class="grow"></span>
-              <button class="quiet" onclick={() => add(s.label, i + 1, s.text)}><Icon name="copy" />Copia</button>
-              <button class="quiet" aria-label="Togli la diapositiva {i + 1}" disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}><Icon name="trash" />Togli</button>
+              <button class="quiet" onclick={() => add(s.label, i + 1, s.text)}><Icon name="copy" />{t('Copia')}</button>
+              <button class="quiet" aria-label={t('Togli la diapositiva {n}', { n: i + 1 })} disabled={song.sections.length === 1} onclick={() => song.sections.splice(i, 1)}><Icon name="trash" />{t('Togli')}</button>
             </div>
-            <textarea bind:this={areas[i]} bind:value={s.text} rows={rows(s.text)} aria-label="Testo della diapositiva {i + 1}"></textarea>
+            <textarea bind:this={areas[i]} bind:value={s.text} rows={rows(s.text)} aria-label={t('Testo della diapositiva {n}', { n: i + 1 })}></textarea>
             {#if s.text.trim() && tooSmall(fits[i] ?? 99)}
               <p class="warn long">
-                {fits[i] ? 'Troppo lungo: sullo schermo il testo diventa piccolo.' : 'Troppo lungo: non entra nello schermo.'}
-                {#if s.text.trim().includes('\n')}<button onclick={() => halve(i)}><Icon name="scissors" />Dividi in due</button>{/if}
+                {t(fits[i] ? 'Troppo lungo: sullo schermo il testo diventa piccolo.' : 'Troppo lungo: non entra nello schermo.')}
+                {#if s.text.trim().includes('\n')}<button onclick={() => halve(i)}><Icon name="scissors" />{t('Dividi in due')}</button>{/if}
               </p>
             {/if}
             <div class="measure" aria-hidden="true"><Screen theme={live.theme} text={s.text} reference="—" bind:fit={fits[i]} /></div>
           </div>
         {/each}
         <div class="adds">
-          <button onclick={() => add(nextVerse())}><Icon name="plus" />Strofa</button>
-          <button onclick={() => add('Rit.')}><Icon name="plus" />Ritornello</button>
-          {#if !pasting}<button onclick={() => (pasting = true)}><Icon name="clipboard" />Incolla tutto il testo</button>{/if}
+          <button onclick={() => add(nextVerse())}><Icon name="plus" />{t('Strofa')}</button>
+          <button onclick={() => add('Rit.')}><Icon name="plus" />{t('Ritornello')}</button>
+          {#if !pasting}<button onclick={() => (pasting = true)}><Icon name="clipboard" />{t('Incolla tutto il testo')}</button>{/if}
         </div>
         {#if pasting}
           <div class="paste">
-            <b>Incolla qui tutto il testo del canto</b>
-            <span class="hint">Una riga vuota separa una diapositiva dall'altra. Una riga con solo «Rit.» (o «Coro») segna il ritornello.</span>
-            <textarea bind:value={pasted} rows="10" aria-label="Testo intero del canto" placeholder="Prima strofa…&#10;&#10;Rit.&#10;Ritornello…&#10;&#10;Seconda strofa…"></textarea>
+            <b>{t('Incolla qui tutto il testo del canto')}</b>
+            <span class="hint">{t("Una riga vuota separa una diapositiva dall'altra. Una riga con solo «Rit.» (o «Coro») segna il ritornello.")}</span>
+            <textarea bind:value={pasted} rows="10" aria-label={t('Testo intero del canto')} placeholder={t('Prima strofa…\n\nRit.\nRitornello…\n\nSeconda strofa…')}></textarea>
             <div class="row">
               {#if empty}
-                <button class="primary" disabled={!parts.length} onclick={() => usePasted(false)}>Crea {parts.length || ''} diapositive</button>
+                <button class="primary" disabled={!parts.length} onclick={() => usePasted(false)}>{t('Crea {n} diapositive', { n: parts.length || '' })}</button>
               {:else}
-                <button class="primary" disabled={!parts.length} onclick={() => usePasted(false)}>Sostituisci il testo ({parts.length})</button>
-                <button disabled={!parts.length} onclick={() => usePasted(true)}>Aggiungi in fondo ({parts.length})</button>
+                <button class="primary" disabled={!parts.length} onclick={() => usePasted(false)}>{t('Sostituisci il testo ({n})', { n: parts.length })}</button>
+                <button disabled={!parts.length} onclick={() => usePasted(true)}>{t('Aggiungi in fondo ({n})', { n: parts.length })}</button>
               {/if}
-              <button onclick={() => ((pasting = false), (pasted = ''))}>Annulla</button>
+              <button onclick={() => ((pasting = false), (pasted = ''))}>{t('Annulla')}</button>
             </div>
           </div>
         {/if}
@@ -307,20 +309,20 @@
       {#if song.id && !deleted}
         <div class="more">
           <div class="field">
-            <span>Copia in un'altra raccolta</span>
+            <span>{t("Copia in un'altra raccolta")}</span>
             <div class="row">
-              <div class="grow">{#key song.id}<BookPicker bind:value={copyBook} books={books.filter((b) => b.name !== song.book)} label="Raccolta della copia" />{/key}</div>
-              <button disabled={!copyBook.trim() || isDirty} onclick={copyTo}><Icon name="copy" />Crea copia</button>
+              <div class="grow">{#key song.id}<BookPicker bind:value={copyBook} books={books.filter((b) => b.name !== song.book)} label={t('Raccolta della copia')} />{/key}</div>
+              <button disabled={!copyBook.trim() || isDirty} onclick={copyTo}><Icon name="copy" />{t('Crea copia')}</button>
             </div>
-            {#if isDirty}<small class="hint">Salva prima le modifiche.</small>{/if}
+            {#if isDirty}<small class="hint">{t('Salva prima le modifiche.')}</small>{/if}
           </div>
           <div class="row">
             {#if ask === 'delete'}
-              <span>Eliminare «{song.title}»? Si può ripristinare da «Canti eliminati».</span>
-              <button class="on" onclick={remove}><Icon name="trash" />Sì, elimina</button>
-              <button onclick={() => (ask = '')}>No</button>
+              <span>{t('Eliminare «{title}»? Si può ripristinare da «Canti eliminati».', { title: song.title })}</span>
+              <button class="on" onclick={remove}><Icon name="trash" />{t('Sì, elimina')}</button>
+              <button onclick={() => (ask = '')}>{t('No')}</button>
             {:else}
-              <button onclick={() => (ask = 'delete')}><Icon name="trash" />Elimina canto</button>
+              <button onclick={() => (ask = 'delete')}><Icon name="trash" />{t('Elimina canto')}</button>
             {/if}
           </div>
         </div>
@@ -332,20 +334,20 @@
         {#each history as h, i (h.hlc)}
           <button class="item" class:cur={i === pick} onclick={() => (pick = i)}>
             <b>{when(h.hlc)}</b>
-            <small>{i === 0 ? 'Attuale · ' : ''}{h.song ? h.song.title : 'Eliminato'} · {h.mine ? 'questo PC' : 'altro PC'}</small>
+            <small>{i === 0 ? t('Attuale') + ' · ' : ''}{h.song ? h.song.title : t('Eliminato')} · {t(h.mine ? 'questo PC' : 'altro PC')}</small>
           </button>
         {/each}
       </aside>
       <div class="version scrolls">
         {#if shown}
           <div class="vhead">
-            <b>{shown.song ? shown.song.title : 'Canto eliminato'}</b>
+            <b>{shown.song ? shown.song.title : t('Canto eliminato')}</b>
             {#if shown.song}<small>{shown.song.book}{shown.song.number ? ` · ${shown.song.number}` : ''}</small>{/if}
           </div>
           {#if pick > 0 && shown.song}
-            <button class="primary" onclick={() => restore(shown.hlc)}><Icon name="undo" />Ripristina questa versione</button>
-            <p class="hint">Ripristinare crea una nuova versione: la cronologia non si perde.</p>
-          {:else if pick === 0}<p class="hint">Questa è la versione attuale.</p>{/if}
+            <button class="primary" onclick={() => restore(shown.hlc)}><Icon name="undo" />{t('Ripristina questa versione')}</button>
+            <p class="hint">{t('Ripristinare crea una nuova versione: la cronologia non si perde.')}</p>
+          {:else if pick === 0}<p class="hint">{t('Questa è la versione attuale.')}</p>{/if}
           {#each shown.song?.sections ?? [] as s, i (i)}
             <div class="ro"><span class="tag">{s.label}</span><span class="text">{s.text}</span></div>
           {/each}
@@ -356,19 +358,19 @@
 
   <div class="foot">
     {#if pending || ask === 'close'}
-      <span class="warn">Modifiche non salvate.</span>
+      <span class="warn">{t('Modifiche non salvate.')}</span>
       <span class="grow"></span>
-      <button class="on" onclick={pending ? ondiscard : onclose}>Esci senza salvare</button>
-      <button onclick={pending ? onkeep : () => (ask = '')}>Resta</button>
+      <button class="on" onclick={pending ? ondiscard : onclose}>{t('Esci senza salvare')}</button>
+      <button onclick={pending ? onkeep : () => (ask = '')}>{t('Resta')}</button>
     {:else}
       <span class="status" class:err={isError}>{messages[status] ?? status}</span>
       <!-- Only for the song on air: puts the saved version on screen, staying on the slide already showing (a typo fix
            mid-service). Showing a song is the song list's job, not the editor's. -->
       {#if song?.id && live.kind === 'song' && live.song_id === song.id && !isDirty && !deleted}
-        <button title="Mette sullo schermo la versione salvata" onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}><Icon name="refresh" />Aggiorna</button>
+        <button title={t('Mette sullo schermo la versione salvata')} onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}><Icon name="refresh" />{t('Aggiorna')}</button>
       {/if}
-      <button onclick={close}><Icon name="x" />Chiudi</button>
-      {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}><Icon name="check" />Salva<small>Ctrl S</small></button>{/if}
+      <button onclick={close}><Icon name="x" />{t('Chiudi')}</button>
+      {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}><Icon name="check" />{t('Salva')}<small>Ctrl S</small></button>{/if}
     {/if}
   </div>
 </div>

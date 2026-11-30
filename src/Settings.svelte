@@ -1,7 +1,8 @@
 <script>
   import Icon from './Icon.svelte';
-  import { api, post, live, syncText } from './live.svelte.js';
-  import Screen from './Screen.svelte';
+  import { t, tError, locale, plural, choice, setLang } from './i18n.js';
+  import { api, post, live, syncText, assetUrl } from './live.svelte.js';
+  import Screen, { DEFAULT } from './Screen.svelte';
   import Import from './Import.svelte';
   import { untrack } from 'svelte';
 
@@ -12,7 +13,7 @@
   let monitors = $state([]);
   let machine = $state(''); // this PC's id in the sync folder (the log shows other PCs by its first 4 characters)
   let books = $state([]);
-  let tab = $state('themes'); // themes | defaults | output | sync | import
+  let tab = $state('themes'); // themes | defaults | output | sync | import | general
   let cur = $state(''); // theme being edited
   let status = $state(''); // '', 'saving', 'saved', or an error
   let confirmDelete = $state(false);
@@ -42,8 +43,10 @@
 
   // Debounced save.
   let timer;
+  let failedTab = $state(''); // the tab whose save failed: its nav entry gets the red dot
   function save() {
     status = 'saving';
+    const fromTab = tab;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const [snap, from] = [$state.snapshot(s), base];
@@ -51,9 +54,11 @@
       const r = await post('/api/settings', { settings: snap, base: from });
       if (r.error) {
         status = r.error;
+        failedTab = fromTab;
         return adopt((await api('/api/settings')).settings); // show what is really saved
       }
       status = 'saved';
+      failedTab = '';
     }, 300);
   }
 
@@ -71,7 +76,7 @@
   // ---- history: every saved version of a theme, and deleted themes, can be brought back (as a new version) ----
   let versions = $state(null); // versions of the current theme while "Cronologia" is open
   let deleted = $state(null); // deleted themes while that list is open
-  const when = (hlc) => new Date(Number(hlc.slice(0, 13))).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (hlc) => new Date(Number(hlc.slice(0, 13))).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' });
   async function showVersions() {
     versions = versions ? null : (await api(`/api/themes/${encodeURIComponent(cur)}/history`)).filter((v) => v.theme);
   }
@@ -85,15 +90,72 @@
     adopt(r);
     cur = id;
     versions = deleted = null;
-    status = 'Versione ripristinata';
+    status = t('Versione ripristinata');
   }
 
   let theme = $derived(s?.themes.find((t) => t.id === cur));
+  // A message that isn't the saving indicator or a success is an error: it turns red and marks the tab.
+  let failed = $derived(!!status && !['saving', 'saved', t('Versione ripristinata')].includes(status));
   // Themes saved before the text effects existed lack those fields until the core fills them in; read with a fallback.
-  const FALLBACK = { weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000', shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4, align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50 };
-  const v = (k) => theme[k] ?? FALLBACK[k];
+  const v = (k) => theme[k] ?? DEFAULT[k];
   const set = (k, val) => ((theme[k] = val), save());
-  const SAMPLES = ['Testo di prova sullo schermo\nseconda riga, per vedere il tema', 'Un\'altra diapositiva\nper provare la transizione'];
+  // The theme editor's sub-tabs, and what each one's "Ripristina predefiniti" puts back. Images stay: a reset
+  // shouldn't throw away a picture someone chose.
+  let sub = $state('text');
+  const GROUPS = {
+    text: ['font', 'weight', 'size', 'color', 'italic', 'uppercase'],
+    shadow: ['outline', 'outline_color', 'shadow', 'shadow_color', 'shadow_opacity', 'shadow_blur', 'shadow_distance'],
+    layout: ['align', 'valign', 'line_height', 'letter_spacing', 'band', 'band_color', 'band_opacity'],
+    bg: ['bg_color', 'blur', 'brightness', 'tint', 'tint_strength'],
+    ref: ['ref_show', 'ref_position', 'ref_align', 'ref_size'],
+    transition: ['transition', 'transition_ms'],
+  };
+  function resetGroup() {
+    for (const k of GROUPS[sub]) theme[k] = DEFAULT[k];
+    save();
+  }
+  // Colours already used by any theme: offered in the colour picker (Chromium shows them as swatches).
+  const COLORS = ['color', 'outline_color', 'shadow_color', 'band_color', 'bg_color', 'tint'];
+  let recent = $derived(s ? [...new Set(s.themes.flatMap((th) => COLORS.map((k) => th[k]).filter(Boolean)))].slice(0, 16) : []);
+  function setHex(e, k) {
+    const x = '#' + e.currentTarget.value.trim().replace(/^#/, '');
+    if (/^#[0-9a-f]{6}$/i.test(x)) set(k, x.toLowerCase());
+    e.currentTarget.value = v(k);
+  }
+  function setNum(e, k, min, max, scale) {
+    const n = Math.round(Math.min(max, Math.max(min, +e.currentTarget.value * scale)));
+    if (e.currentTarget.value !== '' && Number.isFinite(n)) set(k, n);
+    e.currentTarget.value = v(k) / scale;
+  }
+  // Preview column width, draggable like the operator's columns and remembered on this PC. null = the default.
+  const PV_KEY = 'churchdisplay-settings-preview';
+  let pvw = $state((() => { try { return +localStorage.getItem(PV_KEY) || null; } catch { return null; } })());
+  const keepPvw = () => { try { localStorage.setItem(PV_KEY, pvw); } catch {} };
+  // Between 300px and whatever leaves the editor 420px.
+  function resizePv(split, w) {
+    pvw = Math.round(Math.max(300, Math.min(w, split.parentElement.clientWidth - 6 - 420)));
+  }
+  function dragPv(e) {
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = el.nextElementSibling.offsetWidth;
+    const move = (ev) => resizePv(el, w0 - (ev.clientX - x0));
+    const up = () => (el.removeEventListener('pointermove', move), el.removeEventListener('pointerup', up), keepPvw());
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  }
+  function nudgePv(e) {
+    const d = { ArrowLeft: 16, ArrowRight: -16 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resizePv(e.currentTarget, e.currentTarget.nextElementSibling.offsetWidth + d);
+    keepPvw();
+  }
+  let menuOpen = $state(false); // the theme's Azioni menu
+  let pv = $state('text'); // preview sample: text | logo | ref
+  let big = $state(false); // preview filling the window
+  const SAMPLES = [t('Testo di prova sullo schermo\nseconda riga, per vedere il tema'), t("Un'altra diapositiva\nper provare la transizione")];
   let demo = $state(0); // "Prova" flips the preview between two slides, so the transition can be seen
   // The preview animates only while "Prova" plays. Its transitions are global (the projector needs that), so an always-
   // animated preview would fade out first whenever the tab or Settings closes, holding the old tab on screen.
@@ -103,22 +165,38 @@
     trying = true;
     demo = 1 - demo;
     clearTimeout(tryTimer);
-    tryTimer = setTimeout(() => (trying = false), (theme.transition_ms ?? 400) + 100);
+    tryTimer = setTimeout(() => (trying = false), v('transition_ms') + 100);
   }
 
   const newId = () => 't' + Date.now().toString(36);
   function addTheme(from) {
-    const t = { ...(from ?? s.themes.find((x) => x.id === s.default_theme)), id: newId(), name: from ? `${from.name} (copia)` : 'Nuovo tema' };
-    if (!from) Object.assign(t, { bg_image: '', blur: 0, brightness: 100, tint_strength: 0 });
-    s.themes.push(t);
-    cur = t.id;
+    const th = { ...(from ?? s.themes.find((x) => x.id === s.default_theme)), id: newId(), name: from ? t('{name} (copia)', { name: from.name }) : t('Nuovo tema') };
+    if (!from) Object.assign(th, { bg_image: '', blur: 0, brightness: 100, tint_strength: 0 });
+    s.themes.push(th);
+    cur = th.id;
     save();
   }
+  // Deleting shows a toast with Ripristina for a few seconds; the theme also stays in Temi eliminati.
+  let toast = $state(null);
+  let toastTimer;
   function removeTheme() {
+    toast = { theme: $state.snapshot(theme), at: s.themes.indexOf(theme) };
     s.themes = s.themes.filter((t) => t.id !== cur);
     cur = s.themes[0].id;
     confirmDelete = false;
     save();
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = null), 8000);
+  }
+  async function undoDelete() {
+    const { theme: th, at } = toast;
+    toast = null;
+    // Not saved yet: just put it back. Otherwise bring it back from the history like Temi eliminati does.
+    // ponytail: 'saving' also covers a POST already in flight; putting it back still works (the next save diffs it
+    // in as an addition), it just leaves a delete + re-add in the history. Track the in-flight request if that matters.
+    if (status === 'saving') return s.themes.splice(at, 0, th), (cur = th.id), save();
+    const d = (await api('/api/themes/deleted')).find((x) => x.theme.id === th.id);
+    if (d) restore(d.theme.id, d.hlc);
   }
 
   let uploadError = $state('');
@@ -134,7 +212,7 @@
   }
 
   const usage = (id) =>
-    [id === s.default_theme && 'predefinito', id === s.bible_theme && 'Bibbia', ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
+    [id === s.default_theme && t('predefinito'), id === s.bible_theme && t('Bibbia'), ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
       .filter(Boolean)
       .join(', ');
 
@@ -153,11 +231,15 @@
     live.sync.last, live.sync.message;
     api('/api/sync/log').then((l) => (log = l));
   });
-  const KIND = { song: 'Canto', theme: 'Tema' };
-  const ACTION = { new: 'nuovo', edit: 'modificato', deleted: 'eliminato' };
-  const tag = (a) => (a.kind === 'bibles' ? `Bibbia ${a.action === 'deleted' ? 'eliminata' : 'salvata'}` : a.kind === 'bible' ? 'Bibbia in uso' : a.kind === 'defaults' ? 'Modificato' : `${KIND[a.kind]} ${ACTION[a.action]}`);
+  // Whole phrases, not "Canto" + "nuovo": the word order and agreement differ between languages.
+  const TAGS = {
+    'song new': 'Canto nuovo', 'song edit': 'Canto modificato', 'song deleted': 'Canto eliminato', // i18n-keys
+    'theme new': 'Tema nuovo', 'theme edit': 'Tema modificato', 'theme deleted': 'Tema eliminato', // i18n-keys
+    'bibles deleted': 'Bibbia eliminata', bibles: 'Bibbia salvata', bible: 'Bibbia in uso', defaults: 'Modificato', // i18n-keys
+  };
+  const tag = (a) => t(TAGS[`${a.kind} ${a.action}`] ?? TAGS[a.kind] ?? `${a.kind} ${a.action}`);
   const summary = (r) =>
-    [r.applied.length + r.more && `${r.applied.length + r.more} ${r.applied.length + r.more === 1 ? 'modifica ricevuta' : 'modifiche ricevute'}`, r.pushed && `${r.pushed} ${r.pushed === 1 ? 'inviata' : 'inviate'}`]
+    [r.applied.length + r.more && plural(r.applied.length + r.more, '{n} modifica ricevuta', '{n} modifiche ricevute'), r.pushed && plural(r.pushed, '{n} inviata', '{n} inviate')]
       .filter(Boolean)
       .join(' · ');
 
@@ -167,10 +249,11 @@
     save();
   }
 
-  // Ctrl 1…5 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
-  const TABS = ['themes', 'defaults', 'output', 'sync', 'import'];
+  // Ctrl 1…6 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
+  const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape' && (big || menuOpen || confirmDelete)) return e.preventDefault(), (big = menuOpen = confirmDelete = false);
     if (e.key === 'Escape' || (ctrl && e.key === ',')) return e.preventDefault(), onclose();
     if (!ctrl) return;
     const n = TABS[+e.key - 1];
@@ -181,313 +264,322 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onpointerdown={(e) => menuOpen && !e.target.closest('.menu') && (menuOpen = false)} />
 
-<div class="overlay" role="dialog" aria-modal="true" aria-label="Impostazioni">
-  <header>
-    <b>Impostazioni</b>
-    <div class="tabs">
-      <button class:primary={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="palette" />Temi<small>Ctrl 1</small></button>
-      <button class:primary={tab === 'defaults'} onclick={() => (tab = 'defaults')}><Icon name="list" />Tema per contenuto<small>Ctrl 2</small></button>
-      <button class:primary={tab === 'output'} onclick={() => (tab = 'output')}><Icon name="monitor" />Schermo<small>Ctrl 3</small></button>
-      <button class:primary={tab === 'sync'} onclick={() => (tab = 'sync')}><Icon name="refresh" />Sincronizzazione<small>Ctrl 4</small></button>
-      <button class:primary={tab === 'import'} onclick={() => (tab = 'import')}><Icon name="download" />Importa<small>Ctrl 5</small></button>
-    </div>
-    <span class="grow"></span>
-    <span class="status" class:err={status && status !== 'saving' && status !== 'saved'}>
-      {status === 'saving' ? 'Salvataggio…' : status === 'saved' ? 'Salvato' : status}
+{#snippet slider(label, k, min, max, step, unit = '', scale = 1)}
+  <div class="f">
+    <label for="f-{k}">{label}</label>
+    <input type="range" aria-label={label} {min} {max} {step} value={v(k)} oninput={(e) => set(k, +e.currentTarget.value)} />
+    <span class="num"><input id="f-{k}" type="number" min={min / scale} max={max / scale} step={step / scale} value={v(k) / scale} onchange={(e) => setNum(e, k, min, max, scale)} />{unit}</span>
+  </div>
+{/snippet}
+{#snippet color(label, k)}
+  <div class="f">
+    <label for="f-{k}">{label}</label>
+    <span class="clr">
+      <input id="f-{k}" type="color" list="recent-colors" value={v(k)} oninput={(e) => set(k, e.currentTarget.value)} />
+      <input class="hex" aria-label={label} maxlength="7" spellcheck="false" value={v(k)} onchange={(e) => setHex(e, k)} />
     </span>
-    <button class="close" onclick={onclose}><Icon name="x" />Chiudi</button>
+  </div>
+{/snippet}
+{#snippet pick(label, k, opts)}
+  <div class="f"><label for="f-{k}">{label}</label><select id="f-{k}" value={v(k)} onchange={(e) => set(k, e.currentTarget.value)}>{#each opts as [val, text] (val)}<option value={val}>{text}</option>{/each}</select></div>
+{/snippet}
+{#snippet check(label, k)}
+  <label class="chk"><input type="checkbox" checked={v(k)} onchange={(e) => set(k, e.currentTarget.checked)} />{label}</label>
+{/snippet}
+{#snippet image(k, choose, change, remove)}
+  <div class="img">
+    {#if theme[k]}<img src={assetUrl(theme[k])} alt="" />{:else}<span class="noimg"><Icon name="image" /></span>{/if}
+    <label class="file"><Icon name="image" />{theme[k] ? change : choose}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, k)} /></label>
+    {#if theme[k]}<button onclick={() => set(k, '')}><Icon name="x" />{remove}</button>{/if}
+  </div>
+{/snippet}
+
+<div class="overlay" role="dialog" aria-modal="true" aria-label={t('Impostazioni')}>
+  <header>
+    <b>{t('Impostazioni')}</b>
+    <span class="grow"></span>
+    <span class="status" class:err={failed}>
+      {status === 'saving' ? t('Salvataggio…') : status === 'saved' ? t('Salvato') : status}
+    </span>
+    <button class="close" onclick={onclose}><Icon name="x" />{t('Chiudi')}</button>
   </header>
 
-  {#if !s}
-    <p class="empty">Caricamento…</p>
-  {:else if tab === 'themes'}
-    <div class="themes">
-      <aside>
-        {#each s.themes as t (t.id)}
-          <button class="item" class:cur={t.id === cur} onclick={() => ((cur = t.id), (confirmDelete = false), (versions = null))}>
-            <span class="mini"><Screen theme={t} /></span>
-            <span class="meta"><b>{t.name}</b><small>{usage(t.id)}</small></span>
-          </button>
-        {/each}
-        <button onclick={() => addTheme()}><Icon name="plus" />Nuovo tema</button>
-        <button class="plain" aria-expanded={!!deleted} onclick={showDeleted}><Icon name="trash" />Temi eliminati</button>
-        {#if deleted}
-          {#each deleted as d (d.theme.id)}
-            <div class="item gone">
-              <span class="mini"><Screen theme={d.theme} text="Testo" /></span>
-              <span class="meta"><b>{d.theme.name}</b><small>{when(d.hlc)}</small></span>
-              <button onclick={() => restore(d.theme.id, d.hlc)}><Icon name="undo" />Ripristina</button>
-            </div>
-          {:else}
-            <p class="hint">Nessun tema eliminato.</p>
-          {/each}
-        {/if}
-      </aside>
+  <div class="body">
+  <nav>
+    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')]] as [id, icon, label], i (id)}
+      <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
+    {/each}
+  </nav>
 
-      {#if theme}
-        <div class="editor">
-          <div class="previews">
-            <div class="pv"><div class="preview"><Screen {theme} text={SAMPLES[demo]} reference="12. Canto di prova (Raccolta)" animate={trying} /></div><span class="cap">Testo</span></div>
-            <div class="pv small"><div class="preview"><Screen {theme} logo /></div><span class="cap">Logo</span></div>
+  <div class="content">
+  {#if !s}
+    <p class="empty">{t('Caricamento…')}</p>
+  {:else if tab === 'themes'}
+    <datalist id="recent-colors">{#each recent as c (c)}<option value={c}></option>{/each}</datalist>
+    <div class="themes" style:grid-template-columns="minmax(420px, 1fr) 6px {pvw ? `minmax(300px, ${pvw}px)` : 'clamp(340px, 28vw, 460px)'}">
+      <div class="main">
+        <div class="strip">
+          {#each s.themes as th (th.id)}
+            <button class="card" class:cur={th.id === cur} aria-pressed={th.id === cur} onclick={() => ((cur = th.id), (confirmDelete = false), (versions = null))}>
+              <span class="mini"><Screen theme={th} /></span>
+              <b>{th.name}</b><small>{usage(th.id) || '\u00a0'}</small>
+            </button>
+          {/each}
+          <button class="card add" onclick={() => addTheme()}><Icon name="plus" />{t('Nuovo tema')}</button>
+          <button class="plain" aria-expanded={!!deleted} onclick={showDeleted}><Icon name="trash" />{t('Temi eliminati')}</button>
+        </div>
+        {#if deleted}
+          <div class="strip">
+            {#each deleted as d (d.theme.id)}
+              <div class="card gone">
+                <span class="mini"><Screen theme={d.theme} text={t('Testo')} /></span>
+                <b>{d.theme.name}</b><small>{when(d.hlc)}</small>
+                <button onclick={() => restore(d.theme.id, d.hlc)}><Icon name="undo" />{t('Ripristina')}</button>
+              </div>
+            {:else}
+              <p class="hint">{t('Nessun tema eliminato.')}</p>
+            {/each}
+          </div>
+        {/if}
+
+        {#if theme}
+          <div class="namebar">
+            <label class="f name"><span>{t('Nome')}</span><input bind:value={theme.name} oninput={save} /></label>
+            <details class="menu" bind:open={menuOpen}>
+              <summary><Icon name="more" />{t('Azioni')}</summary>
+              <div class="pop">
+                <button onclick={() => ((menuOpen = false), addTheme(theme))}><Icon name="copy" />{t('Duplica')}</button>
+                <button onclick={() => ((menuOpen = false), showVersions())}><Icon name="history" />{t('Cronologia')}</button>
+                {#if s.themes.length > 1}
+                  <hr />
+                  <button class="danger" onclick={() => ((menuOpen = false), (confirmDelete = true))}><Icon name="trash" />{t('Elimina')}</button>
+                {/if}
+              </div>
+            </details>
+          </div>
+          {#if confirmDelete}
+            <div class="row confirm">
+              <span>{t('Eliminare «{name}»?', { name: theme.name })}</span>
+              <button class="on" onclick={removeTheme}><Icon name="trash" />{t('Sì, elimina')}</button>
+              <button onclick={() => (confirmDelete = false)}>{t('No')}</button>
+            </div>
+          {/if}
+          {#if versions}
+            <div class="versions">
+              <div class="row"><b>{t('Cronologia')}</b><span class="grow"></span><button class="plain" onclick={() => (versions = null)}><Icon name="x" />{t('Chiudi')}</button></div>
+              <p class="hint">{t('Ogni modifica salvata, la più recente in alto. Ripristinare crea una nuova versione: la cronologia non si perde.')}</p>
+              {#each versions as ver, i (ver.hlc)}
+                <div class="item">
+                  <span class="mini"><Screen theme={ver.theme} text={t('Testo')} /></span>
+                  <span class="meta"><b>{when(ver.hlc)}</b><small>{t(ver.mine ? 'questo PC' : 'altro PC')}{i === 0 ? ' · ' + t('attuale') : ''}</small></span>
+                  {#if i > 0}<button onclick={() => restore(cur, ver.hlc)}><Icon name="undo" />{t('Ripristina')}</button>{/if}
+                </div>
+              {:else}
+                <p class="hint">{t('Questo tema non è ancora stato modificato.')}</p>
+              {/each}
+            </div>
+          {/if}
+
+          <div class="tabbar">
+          <div class="subtabs" role="tablist">
+            {#each [['text', t('Testo')], ['shadow', t('Ombra')], ['layout', t('Disposizione')], ['bg', t('Sfondo')], ['ref', t('Riferimento')], ['transition', t('Transizione')]] as [id, label] (id)}
+              <button role="tab" aria-selected={sub === id} class:cur={sub === id} onclick={() => (sub = id)}>{label}</button>
+            {/each}
+          </div>
+          <button class="reset plain" onclick={resetGroup}><Icon name="undo" />{t('Ripristina predefiniti')}</button>
           </div>
 
-          <div class="form">
-            <label class="wide">Nome<input bind:value={theme.name} oninput={save} /></label>
-
-            <fieldset>
-              <legend>Testo</legend>
-              <label>Carattere
-                <select bind:value={theme.font} onchange={save}>
-                  <option value="sans">Senza grazie</option>
-                  <option value="serif">Con grazie</option>
-                  <option value="condensed">Stretto</option>
-                </select>
-              </label>
-              <label>Spessore
-                <select value={v('weight')} onchange={(e) => set('weight', e.currentTarget.value)}>
-                  <option value="light">Sottile</option>
-                  <option value="normal">Normale</option>
-                  <option value="bold">Grassetto</option>
-                </select>
-              </label>
-              <label>Grandezza {theme.size}%<input type="range" min="50" max="200" step="5" bind:value={theme.size} oninput={save} /></label>
-              <label class="row">Colore<input type="color" bind:value={theme.color} oninput={save} /></label>
-              <label class="row"><input type="checkbox" checked={v('italic')} onchange={(e) => set('italic', e.currentTarget.checked)} />Corsivo</label>
-              <label class="row"><input type="checkbox" checked={v('uppercase')} onchange={(e) => set('uppercase', e.currentTarget.checked)} />TUTTO MAIUSCOLO</label>
-            </fieldset>
-
-            <fieldset>
-              <legend>Contorno e ombra</legend>
-              <label>Contorno {v('outline') ? v('outline') : 'nessuno'}<input type="range" min="0" max="15" value={v('outline')} oninput={(e) => set('outline', +e.currentTarget.value)} /></label>
-              {#if v('outline')}<label class="row">Colore contorno<input type="color" value={v('outline_color')} oninput={(e) => set('outline_color', e.currentTarget.value)} /></label>{/if}
-              <label class="row"><input type="checkbox" bind:checked={theme.shadow} onchange={save} />Ombra dietro il testo</label>
-              {#if theme.shadow}
-                <label class="row">Colore ombra<input type="color" value={v('shadow_color')} oninput={(e) => set('shadow_color', e.currentTarget.value)} /></label>
-                <label>Intensità ombra {v('shadow_opacity')}%<input type="range" min="0" max="100" step="5" value={v('shadow_opacity')} oninput={(e) => set('shadow_opacity', +e.currentTarget.value)} /></label>
-                <label>Sfumatura ombra {v('shadow_blur')}<input type="range" min="0" max="50" value={v('shadow_blur')} oninput={(e) => set('shadow_blur', +e.currentTarget.value)} /></label>
-                <label>Distanza ombra {v('shadow_distance')}<input type="range" min="0" max="30" value={v('shadow_distance')} oninput={(e) => set('shadow_distance', +e.currentTarget.value)} /></label>
-              {/if}
-            </fieldset>
-
-            <fieldset>
-              <legend>Disposizione</legend>
-              <label>Allineamento
-                <select value={v('align')} onchange={(e) => set('align', e.currentTarget.value)}>
-                  <option value="center">Al centro</option>
-                  <option value="left">A sinistra</option>
-                  <option value="right">A destra</option>
-                </select>
-              </label>
-              <label>Posizione verticale
-                <select value={v('valign')} onchange={(e) => set('valign', e.currentTarget.value)}>
-                  <option value="middle">Al centro</option>
-                  <option value="top">In alto</option>
-                  <option value="bottom">In basso</option>
-                </select>
-              </label>
-              <label>Interlinea {v('line_height')}%<input type="range" min="70" max="200" step="5" value={v('line_height')} oninput={(e) => set('line_height', +e.currentTarget.value)} /></label>
-              <label>Spaziatura lettere {v('letter_spacing')}<input type="range" min="-5" max="30" value={v('letter_spacing')} oninput={(e) => set('letter_spacing', +e.currentTarget.value)} /></label>
-              <label class="row"><input type="checkbox" checked={v('band')} onchange={(e) => set('band', e.currentTarget.checked)} />Fascia dietro il testo</label>
-              {#if v('band')}
-                <label class="row">Colore fascia<input type="color" value={v('band_color')} oninput={(e) => set('band_color', e.currentTarget.value)} /></label>
-                <label>Opacità fascia {v('band_opacity')}%<input type="range" min="0" max="100" step="5" value={v('band_opacity')} oninput={(e) => set('band_opacity', +e.currentTarget.value)} /></label>
-              {/if}
-            </fieldset>
-
-            <fieldset>
-              <legend>Riferimento</legend>
-              <label class="row"><input type="checkbox" checked={theme.ref_show ?? true} onchange={(e) => ((theme.ref_show = e.currentTarget.checked), save())} />Mostra il riferimento</label>
-              <p class="hint sub">Il versetto, oppure numero, titolo e raccolta del canto.</p>
-              {#if theme.ref_show ?? true}
-                <label>Posizione
-                  <select value={theme.ref_position ?? 'bottom'} onchange={(e) => ((theme.ref_position = e.currentTarget.value), save())}>
-                    <option value="bottom">In basso</option>
-                    <option value="top">In alto</option>
-                  </select>
-                </label>
-                <label>Allineamento
-                  <select value={theme.ref_align ?? 'center'} onchange={(e) => ((theme.ref_align = e.currentTarget.value), save())}>
-                    <option value="center">Al centro</option>
-                    <option value="left">A sinistra</option>
-                    <option value="right">A destra</option>
-                  </select>
-                </label>
-                <label>Grandezza {theme.ref_size ?? 100}%<input type="range" min="50" max="200" step="5" value={theme.ref_size ?? 100} oninput={(e) => ((theme.ref_size = +e.currentTarget.value), save())} /></label>
-              {/if}
-            </fieldset>
-
-            <fieldset>
-              <legend>Transizione</legend>
-              <label>Cambio diapositiva
-                <select value={theme.transition ?? 'fade'} onchange={(e) => ((theme.transition = e.currentTarget.value), save())}>
-                  <option value="fade">Dissolvenza</option>
-                  <option value="rise">Dissolvenza dal basso</option>
-                  <option value="none">Nessuna (stacco netto)</option>
-                </select>
-              </label>
-              {#if (theme.transition ?? 'fade') !== 'none'}
-                <label>Durata {((theme.transition_ms ?? 400) / 1000).toFixed(2).replace('.', ',')} s<input type="range" min="100" max="2000" step="50" value={theme.transition_ms ?? 400} oninput={(e) => ((theme.transition_ms = +e.currentTarget.value), save())} /></label>
-              {/if}
-              <button onclick={tryTransition}><Icon name="play" />Prova nell'anteprima</button>
-            </fieldset>
-
-            <fieldset>
-              <legend>Sfondo</legend>
-              <label class="row">Colore<input type="color" bind:value={theme.bg_color} oninput={save} /></label>
-              <div class="row">
-                <label class="file"><Icon name="image" />{theme.bg_image ? 'Cambia immagine' : 'Scegli immagine'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'bg_image')} /></label>
-                {#if theme.bg_image}<button onclick={() => ((theme.bg_image = ''), save())}><Icon name="x" />Togli immagine</button>{/if}
-              </div>
-              {#if theme.bg_image}
-                <label>Sfocatura {theme.blur}<input type="range" min="0" max="40" bind:value={theme.blur} oninput={save} /></label>
-                <label>Luminosità {theme.brightness}%<input type="range" min="20" max="200" step="5" bind:value={theme.brightness} oninput={save} /></label>
-              {/if}
-              <label class="row">Velatura<input type="color" bind:value={theme.tint} oninput={save} /></label>
-              <label>Intensità velatura {theme.tint_strength}%<input type="range" min="0" max="100" step="5" bind:value={theme.tint_strength} oninput={save} /></label>
-            </fieldset>
-
-            <fieldset>
-              <legend>Logo (pulsante Logo)</legend>
-              <div class="row">
-                <label class="file"><Icon name="image" />{theme.logo ? 'Cambia logo' : 'Scegli logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={(e) => upload(e, 'logo')} /></label>
-                {#if theme.logo}<button onclick={() => ((theme.logo = ''), save())}><Icon name="x" />Togli logo</button>{/if}
-              </div>
-            </fieldset>
-            {#if uploadError}<p class="error">{uploadError}</p>{/if}
-
-            <div class="row wide">
-              <button onclick={() => addTheme(theme)}><Icon name="copy" />Duplica</button>
-              {#if s.themes.length > 1}
-                {#if confirmDelete}
-                  <span>Eliminare «{theme.name}»?</span>
-                  <button class="on" onclick={removeTheme}><Icon name="trash" />Sì, elimina</button>
-                  <button onclick={() => (confirmDelete = false)}>No</button>
-                {:else}
-                  <button onclick={() => (confirmDelete = true)}><Icon name="trash" />Elimina</button>
-                {/if}
-              {/if}
-              <button aria-expanded={!!versions} onclick={showVersions}><Icon name="history" />Cronologia</button>
-            </div>
-            {#if versions}
-              <div class="versions wide">
-                <p class="hint">Ogni modifica salvata, la più recente in alto. Ripristinare crea una nuova versione: la cronologia non si perde.</p>
-                {#each versions as ver, i (ver.hlc)}
-                  <div class="item">
-                    <span class="mini"><Screen theme={ver.theme} text="Testo" /></span>
-                    <span class="meta"><b>{when(ver.hlc)}</b><small>{ver.mine ? 'questo PC' : 'altro PC'}{i === 0 ? ' · attuale' : ''}</small></span>
-                    {#if i > 0}<button onclick={() => restore(cur, ver.hlc)}><Icon name="undo" />Ripristina</button>{/if}
-                  </div>
-                {:else}
-                  <p class="hint">Questo tema non è ancora stato modificato.</p>
-                {/each}
-              </div>
+          <div class="pane" role="tabpanel">
+            {#if sub === 'text'}
+              {@render pick(t('Carattere'), 'font', [['sans', t('Senza grazie')], ['serif', t('Con grazie')], ['condensed', t('Stretto')]])}
+              {@render pick(t('Spessore'), 'weight', [['light', t('Sottile')], ['normal', t('Normale')], ['bold', t('Grassetto')]])}
+              {@render slider(t('Grandezza'), 'size', 50, 200, 5, '%')}
+              {@render color(t('Colore'), 'color')}
+              <div class="checks">{@render check(t('Corsivo'), 'italic')}{@render check(t('TUTTO MAIUSCOLO'), 'uppercase')}</div>
+            {:else if sub === 'shadow'}
+              {@render slider(t('Contorno'), 'outline', 0, 15, 1)}
+              <fieldset class="dep" disabled={!v('outline')}>{@render color(t('Colore contorno'), 'outline_color')}</fieldset>
+              {@render check(t('Ombra dietro il testo'), 'shadow')}
+              <fieldset class="dep" disabled={!v('shadow')}>
+                {@render color(t('Colore ombra'), 'shadow_color')}
+                {@render slider(t('Intensità ombra'), 'shadow_opacity', 0, 100, 5, '%')}
+                {@render slider(t('Sfumatura ombra'), 'shadow_blur', 0, 50, 1)}
+                {@render slider(t('Distanza ombra'), 'shadow_distance', 0, 30, 1)}
+              </fieldset>
+            {:else if sub === 'layout'}
+              {@render pick(t('Allineamento'), 'align', [['center', t('Al centro')], ['left', t('A sinistra')], ['right', t('A destra')]])}
+              {@render pick(t('Posizione verticale'), 'valign', [['middle', t('Al centro')], ['top', t('In alto')], ['bottom', t('In basso')]])}
+              {@render slider(t('Interlinea'), 'line_height', 70, 200, 5, '%')}
+              {@render slider(t('Spaziatura lettere'), 'letter_spacing', -5, 30, 1)}
+              {@render check(t('Fascia dietro il testo'), 'band')}
+              <fieldset class="dep" disabled={!v('band')}>
+                {@render color(t('Colore fascia'), 'band_color')}
+                {@render slider(t('Opacità fascia'), 'band_opacity', 0, 100, 5, '%')}
+              </fieldset>
+            {:else if sub === 'bg'}
+              {@render color(t('Colore'), 'bg_color')}
+              {@render image('bg_image', t('Scegli immagine'), t('Cambia immagine'), t('Togli immagine'))}
+              <fieldset class="dep" disabled={!theme.bg_image}>
+                {@render slider(t('Sfocatura'), 'blur', 0, 40, 1)}
+                {@render slider(t('Luminosità'), 'brightness', 20, 200, 5, '%')}
+              </fieldset>
+              {@render color(t('Velatura'), 'tint')}
+              {@render slider(t('Intensità velatura'), 'tint_strength', 0, 100, 5, '%')}
+              <h4>{t('Logo (pulsante Logo)')}</h4>
+              {@render image('logo', t('Scegli logo'), t('Cambia logo'), t('Togli logo'))}
+              {#if uploadError}<p class="error">{uploadError}</p>{/if}
+            {:else if sub === 'ref'}
+              {@render check(t('Mostra il riferimento'), 'ref_show')}
+              <p class="hint sub">{t('Il versetto, oppure numero, titolo e raccolta del canto.')}</p>
+              <fieldset class="dep" disabled={!v('ref_show')}>
+                {@render pick(t('Posizione'), 'ref_position', [['bottom', t('In basso')], ['top', t('In alto')]])}
+                {@render pick(t('Allineamento'), 'ref_align', [['center', t('Al centro')], ['left', t('A sinistra')], ['right', t('A destra')]])}
+                {@render slider(t('Grandezza'), 'ref_size', 50, 200, 5, '%')}
+              </fieldset>
+            {:else}
+              {@render pick(t('Cambio diapositiva'), 'transition', [['fade', t('Dissolvenza')], ['rise', t('Dissolvenza dal basso')], ['none', t('Nessuna (stacco netto)')]])}
+              <fieldset class="dep" disabled={v('transition') === 'none'}>{@render slider(t('Durata'), 'transition_ms', 100, 2000, 50, 's', 1000)}</fieldset>
             {/if}
           </div>
-        </div>
+        {/if}
+      </div>
+
+      <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div class="split" role="separator" aria-orientation="vertical" aria-label={t("Ridimensiona l'anteprima")} tabindex="0" onpointerdown={dragPv} onkeydown={nudgePv}></div>
+      {#if theme}
+        <!-- Its own column (a strip on top when narrow), so it stays in view while the controls change. -->
+        <section class="side" class:big>
+          <div class="seg" role="group" aria-label={t('Anteprima')}>
+            {#each [['text', t('Testo')], ['logo', t('Logo')], ['ref', t('Riferimento')]] as [id, label] (id)}
+              <button aria-pressed={pv === id} class:cur={pv === id} onclick={() => (pv = id)}>{label}</button>
+            {/each}
+          </div>
+          <div class="preview"><Screen {theme} logo={pv === 'logo'} text={SAMPLES[demo]} reference={pv === 'ref' ? t('Giovanni 3:16 (Traduzione)') : t('12. Canto di prova (Raccolta)')} animate={trying} /></div>
+          <div class="row btns">
+            <button class="primary" onclick={tryTransition}><Icon name="play" />{t("Prova nell'anteprima")}</button>
+            <button aria-pressed={big} onclick={() => (big = !big)}><Icon name="monitor" />{t(big ? 'Anteprima ridotta' : 'Schermo intero')}</button>
+          </div>
+        </section>
       {/if}
     </div>
+    {#if toast}
+      <div class="toast" role="status">
+        <span>{t('«{name}» eliminato', { name: toast.theme.name })}</span>
+        <button onclick={undoDelete}><Icon name="undo" />{t('Ripristina')}</button>
+      </div>
+    {/if}
   {:else if tab === 'defaults'}
     <div class="page">
-      <p class="hint">Quando un canto o un versetto va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.</p>
+      <p class="hint">{t('Quando un canto o un versetto va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
       <div class="grid">
-        <span>Tutto il resto (predefinito)</span>
+        <span>{t('Tutto il resto (predefinito)')}</span>
         <select bind:value={s.default_theme} onchange={save}>
-          {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+          {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
         </select>
-        <span>Bibbia</span>
+        <span>{t('Bibbia')}</span>
         <select bind:value={s.bible_theme} onchange={save}>
-          <option value="">Come il predefinito</option>
-          {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+          <option value="">{t('Come il predefinito')}</option>
+          {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
         </select>
         {#each books as b (b.name)}
           <span>{b.name}</span>
           <select value={s.book_themes[b.name] ?? ''} onchange={(e) => setBook(b.name, e.currentTarget.value)}>
-            <option value="">Come il predefinito</option>
-            {#each s.themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+            <option value="">{t('Come il predefinito')}</option>
+            {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
           </select>
         {/each}
       </div>
+    </div>
+  {:else if tab === 'general'}
+    <div class="page">
+      <!-- Named in both languages: whoever can't read the current one still finds it. -->
+      <h3 class="first"><label for="ui-lang">Lingua · Language</label></h3>
+      <p class="hint">{t('La lingua dei menu su questo PC. Canti e Bibbia restano nella loro lingua.')}</p>
+      <select id="ui-lang" class="lang" value={choice} onchange={(e) => setLang(e.currentTarget.value)}>
+        <option value="">{t('Lingua del sistema')}</option>
+        <option value="it">Italiano</option>
+        <option value="en">English</option>
+      </select>
     </div>
   {:else if tab === 'import'}
     <Import />
   {:else if tab === 'sync'}
     <div class="page">
       <p class="hint">
-        Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC
-        (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC.
-        Lo schermo del proiettore resta una scelta di ogni PC.
+        {t('Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC. Lo schermo del proiettore resta una scelta di ogni PC.')}
       </p>
       <div class="grid">
-        <span>Cartella</span>
-        <b class="path">{live.sync.folder || 'Nessuna'}</b>
-        <span>Questo PC</span>
+        <span>{t('Cartella')}</span>
+        <b class="path">{live.sync.folder || t('Nessuna')}</b>
+        <span>{t('Questo PC')}</span>
         <span><b>PC {machine.slice(0, 4)}</b> <small class="id">{machine}</small></span>
-        <span>Stato</span>
+        <span>{t('Stato')}</span>
         <span class:error={live.sync.state === 'error'}>{syncText(live.sync)}</span>
       </div>
       <div class="actions">
-        <button class="primary" onclick={pickFolder}><Icon name="folder" />{live.sync.folder ? 'Cambia cartella…' : 'Scegli cartella…'}</button>
+        <button class="primary" onclick={pickFolder}><Icon name="folder" />{t(live.sync.folder ? 'Cambia cartella…' : 'Scegli cartella…')}</button>
         {#if live.sync.folder}
-          <button onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />Sincronizza ora</button>
-          <button onclick={() => post('/api/sync/stop', {})}><Icon name="x" />Smetti di sincronizzare</button>
+          <button onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />{t('Sincronizza ora')}</button>
+          <button onclick={() => post('/api/sync/stop', {})}><Icon name="x" />{t('Smetti di sincronizzare')}</button>
         {/if}
       </div>
       {#if syncError}<p class="error">{syncError}</p>{/if}
 
-      <h3>Registro</h3>
-      <p class="hint">Cosa ha fatto ogni sincronizzazione da quando il programma è aperto, la più recente in alto.</p>
+      <h3>{t('Registro')}</h3>
+      <p class="hint">{t('Cosa ha fatto ogni sincronizzazione da quando il programma è aperto, la più recente in alto.')}</p>
       {#each log as r (r.at)}
         <div class="round">
-          <div class="round-head"><b>{new Date(r.at).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'medium' })}</b><span>{r.error ? 'Errore' : summary(r)}</span></div>
-          {#if r.error}<p class="error">{r.error}</p>{/if}
+          <div class="round-head"><b>{new Date(r.at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' })}</b><span>{r.error ? t('Errore') : summary(r)}</span></div>
+          {#if r.error}<p class="error">{tError(r.error)}</p>{/if}
           {#if r.applied.length}
             <ul>
               {#each r.applied as a (a.hlc)}
                 <li class:old={!a.current}>
                   <span class="tag">{tag(a)}</span>
-                  <span>{a.label}{#if !a.current}<small> · più vecchia della versione già qui: resta solo nella cronologia</small>{/if}</span>
-                  <small class="from" title="PC che ha fatto la modifica">PC {a.machine.slice(0, 4)}</small>
+                  <span>{a.label}{#if !a.current}<small> · {t('più vecchia della versione già qui: resta solo nella cronologia')}</small>{/if}</span>
+                  <small class="from" title={t('PC che ha fatto la modifica')}>PC {a.machine.slice(0, 4)}</small>
                 </li>
               {/each}
             </ul>
           {/if}
-          {#if r.more}<p class="hint">… e altre {r.more}</p>{/if}
+          {#if r.more}<p class="hint">{t('… e altre {n}', { n: r.more })}</p>{/if}
         </div>
       {:else}
-        <p class="hint">Ancora niente da registrare.</p>
+        <p class="hint">{t('Ancora niente da registrare.')}</p>
       {/each}
     </div>
   {:else}
     <div class="page">
       <div class="row h3row">
-        <h3 class="first">Proiettore</h3>
-        <button class="plain" class:spin={refreshing} disabled={refreshing} onclick={refreshMonitors}><Icon name="refresh" />Aggiorna schermi</button>
+        <h3 class="first">{t('Proiettore')}</h3>
+        <button class="plain" class:spin={refreshing} disabled={refreshing} onclick={refreshMonitors}><Icon name="refresh" />{t('Aggiorna schermi')}</button>
       </div>
-      <p class="hint">Su quale schermo va il proiettore. Il cambio è immediato.</p>
+      <p class="hint">{t('Su quale schermo va il proiettore. Il cambio è immediato.')}</p>
       <div class="monitors">
         <label class="mon" class:cur={!s.output_monitor}>
           <input type="radio" name="mon" value="" bind:group={s.output_monitor} onchange={save} />
-          <span><b>Automatico</b><small>Il primo schermo diverso da quello di questa finestra</small></span>
+          <span><b>{t('Automatico')}</b><small>{t('Il primo schermo diverso da quello di questa finestra')}</small></span>
         </label>
         {#each monitors as m, i (m.name)}
           <label class="mon" class:cur={s.output_monitor === m.name}>
             <input type="radio" name="mon" value={m.name} bind:group={s.output_monitor} onchange={save} />
             <span>
-              <b>Schermo {i + 1}</b>
-              <small>{m.name} · {m.width}×{m.height}{m.operator ? ' · questa finestra è qui: il proiettore la coprirebbe' : ''}</small>
+              <b>{t('Schermo {n}', { n: i + 1 })}</b>
+              <small>{m.name} · {m.width}×{m.height}{m.operator ? ' · ' + t('questa finestra è qui: il proiettore la coprirebbe') : ''}</small>
             </span>
           </label>
         {/each}
         {#if s.output_monitor && !monitors.some((m) => m.name === s.output_monitor)}
-          <p class="hint">«{s.output_monitor}» non è collegato: finché non torna si usa la scelta automatica.</p>
+          <p class="hint">{t('«{name}» non è collegato: finché non torna si usa la scelta automatica.', { name: s.output_monitor })}</p>
         {/if}
       </div>
-      <h3>All'avvio</h3>
-      <p class="hint">Cosa mostra il proiettore all'avvio del programma.</p>
+      <h3>{t("All'avvio")}</h3>
+      <p class="hint">{t("Cosa mostra il proiettore all'avvio del programma.")}</p>
       <div class="monitors">
-        {#each [['blank', 'Schermo vuoto', 'Niente sul proiettore finché non mandi qualcosa'], ['logo', 'Logo', 'Il logo del tema predefinito'], ['theme', 'Sfondo del tema', 'Lo sfondo del tema predefinito, senza testo']] as [v, label, info] (v)}
+        {#each [['blank', t('Schermo vuoto'), t('Niente sul proiettore finché non mandi qualcosa')], ['logo', t('Logo'), t('Il logo del tema predefinito')], ['theme', t('Sfondo del tema'), t('Lo sfondo del tema predefinito, senza testo')]] as [v, label, info] (v)}
           <label class="mon" class:cur={s.startup_screen === v}>
             <input type="radio" name="start" value={v} bind:group={s.startup_screen} onchange={save} />
             <span><b>{label}</b><small>{info}</small></span>
@@ -496,61 +588,129 @@
       </div>
     </div>
   {/if}
+  </div>
+  </div>
 </div>
 
 <style>
   .overlay { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; }
-  header { height: 64px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header { height: 56px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
   header b { font-size: 1.1rem; }
-  .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
-  .tabs button { height: 40px; padding: 0 18px; border: 0; background: transparent; font-weight: 600; white-space: nowrap; }
-  .tabs button small { margin-left: 6px; opacity: .6; font-weight: 400; }
-  /* Below ~1200px the four tabs and Chiudi no longer fit: drop the key hints (still in the ? sheet) and tighten. */
-  @media (max-width: 1200px) { .tabs button small { display: none; } .tabs button { padding: 0 12px; } header { gap: 12px; } }
-  /* Five tabs: below 1100px the icons go too, or Chiudi is pushed off screen at the 960px minimum. */
-  @media (max-width: 1100px) { .tabs button :global(.icon) { display: none; } }
-  .tabs button.primary { background: var(--accent); color: #fff; }
+  .body { flex: 1; min-height: 0; display: flex; }
+  /* Tabs down the side: six Italian labels never fit across a 960px header, and a column costs only ~200px. */
+  nav { flex: none; width: 268px; overflow-y: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--panel); border-right: 1px solid var(--border); }
+  nav button { position: relative; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 0; background: transparent; font-weight: 600; text-align: left; white-space: nowrap; }
+  nav button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  nav button small { opacity: .5; font-weight: 400; font-size: 0.75rem; }
+  nav button:hover { background: var(--hover); }
+  nav button.cur { background: var(--accent); color: #fff; }
+  nav button.dot::after { content: ''; position: absolute; top: 8px; left: 28px; width: 9px; height: 9px; border-radius: 50%; background: var(--live); border: 2px solid var(--panel); }
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .grow { flex: 1; }
   .status { color: var(--muted); font-size: 0.9rem; }
   .status.err, .error { color: var(--live-ink); font-weight: 600; }
-  .close { height: 44px; padding: 0 20px; font-weight: 700; }
+  .close { height: 40px; padding: 0 18px; font-weight: 700; }
+  .lang { width: auto; min-width: 240px; }
   .empty { margin: auto; color: var(--muted); }
   button { min-height: 40px; padding: 0 14px; }
 
-  .themes { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); }
-  aside { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); border-right: 1px solid var(--border); }
-  .item { display: flex; gap: 12px; align-items: center; padding: 8px; text-align: left; }
-  .item.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 7px; }
-  .mini { width: 72px; aspect-ratio: 16 / 9; flex: none; border-radius: 6px; overflow: hidden; outline: 1px solid var(--border); }
-  .meta { display: flex; flex-direction: column; min-width: 0; }
-  .meta small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .item .meta { flex: 1; }
-  .item.gone, .versions .item { border: 1px solid var(--border); border-radius: 10px; }
-  .versions { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+  /* Themes: editor | preview. The preview never scrolls away while a control changes. */
+  .themes { flex: 1; min-height: 0; display: grid; }
+  .split { cursor: col-resize; touch-action: none; background: var(--border); background-clip: content-box; padding: 0 2px; }
+  .split:hover { background-color: var(--control-border); }
+  .split:focus-visible, .split:active { background-color: var(--accent); outline: none; }
+  .main { min-height: 0; overflow-y: auto; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; flex: none; }
+  .card { flex: none; width: 132px; display: flex; flex-direction: column; gap: 2px; padding: 6px; text-align: left; }
+  .card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card small { color: var(--muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 5px; }
+  .card.add { justify-content: center; align-items: center; gap: 6px; border-style: dashed; font-weight: 600; }
+  .card.gone { border: 1px solid var(--border); border-radius: 10px; }
+  .card.gone button { margin-top: 4px; }
+  .strip .plain { flex: none; align-self: center; }
+  .mini { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 5px; overflow: hidden; outline: 1px solid var(--border); margin-bottom: 4px; }
+  .item .mini { width: 64px; flex: none; margin: 0; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 6px; border: 1px solid var(--border); border-radius: 10px; }
+  .meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .meta small { color: var(--muted); }
   .plain { border-color: transparent; background: transparent; color: var(--muted); }
-  .item.gone { flex-wrap: wrap; }
-  .item.gone button { flex: 1 0 100%; }
 
-  .editor { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-  /* Not a grid: Screen uses size containment, and a grid row sized from its content collapses to 0 under it. */
-  .previews { display: flex; gap: 20px; align-items: flex-start; flex: none; }
-  .pv { flex: 2 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .pv.small { flex: 1 1 0; }
-  .preview { aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
-  .cap { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  .hint.sub { margin: -6px 0 0; font-size: 0.85rem; }
-  .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
-  .wide { grid-column: 1 / -1; }
-  fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 12px; background: var(--panel); }
-  legend { font-weight: 700; padding: 0 6px; }
+  .namebar { display: flex; gap: 12px; align-items: center; max-width: 720px; }
+  .namebar .f { flex: 1; grid-template-columns: max-content minmax(0, 1fr); }
+  .menu { position: relative; }
+  .menu summary { list-style: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--panel); cursor: pointer; font-weight: 600; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 200px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+  .pop button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; border: 0; background: transparent; text-align: left; }
+  .pop button:hover { background: var(--hover); }
+  .pop hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+  .pop .danger { color: var(--live-ink); }
+  .confirm { padding: 8px 10px; border-radius: 10px; background: var(--live-bg); max-width: 720px; }
+  .versions { display: flex; flex-direction: column; gap: 6px; max-width: 720px; max-height: 340px; overflow-y: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  .versions .hint { margin: 0; }
+
+  .subtabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; align-self: flex-start; max-width: 100%; }
+  .subtabs button { min-height: 36px; border: 0; background: transparent; font-weight: 600; padding: 0 12px; }
+  .tabbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 780px; }
+  .subtabs button:hover { background: var(--hover); }
+  .subtabs button.cur { background: var(--panel); color: var(--accent-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+  .pane { position: relative; max-width: 780px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  .reset { margin-left: auto; font-size: 0.9rem; padding: 0 8px; }
+  .pane h4 { margin: 14px 0 2px; }
+  .dep { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .dep:disabled { opacity: .45; }
+
+  .side { min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: var(--panel); }
+  .seg { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; align-self: flex-start; }
+  .seg button { min-height: 34px; border: 0; background: transparent; font-weight: 600; padding: 0 12px; }
+  .seg button.cur { background: var(--panel); color: var(--accent-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+  /* Screen uses size containment: give the box a width and an aspect ratio, never a content-sized grid row. */
+  .preview { width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); flex: none; }
+  .btns button { flex: 1 1 auto; }
+  /* Full-window preview: the bar stays on top so the way back is in sight (Esc also works). */
+  .side.big { position: fixed; inset: 0; z-index: 30; background: #000; display: flex; justify-content: center; align-items: center; padding: 16px; }
+  .side.big .preview { width: min(100%, calc((100vh - 130px) * 16 / 9)); outline: 0; }
+  .side.big .btns { flex: none; }
+  .side.big .seg { align-self: center; }
+  .side.big .btns button { flex: none; }
+  /* Narrow window: the preview is a strip at the top of the editor, and only the editor scrolls. */
+  @media (max-width: 1250px) {
+    .themes { display: flex; flex-direction: column; }
+    .split { display: none; }
+    .side:not(.big) { order: -1; flex: none; display: grid; grid-template-columns: 300px max-content; grid-template-areas: 'pv seg' 'pv btns'; align-content: start; gap: 10px 16px; padding: 10px 20px; border-left: 0; border-bottom: 1px solid var(--border); }
+    .side:not(.big) .preview { grid-area: pv; }
+    .side:not(.big) .seg { grid-area: seg; }
+    .side:not(.big) .btns { grid-area: btns; flex-direction: column; align-items: stretch; align-self: start; }
+  }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--text); color: var(--bg); box-shadow: 0 8px 24px rgb(0 0 0 / .25); }
+  .toast button { color: var(--text); }
+
   label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
-  .row { display: flex; flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
+  /* One control per line: label | control | value. */
+  .f { display: grid; grid-template-columns: 10rem minmax(0, 1fr) 6.5rem; align-items: center; gap: 12px; min-height: 40px; }
+  .f > label, .f > span { font-weight: 500; line-height: 1.15; }
+  .f select { grid-column: 2 / -1; height: 38px; }
+  .f input:not([type]) { height: 40px; }
+  .num { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 0.9rem; }
+  .num input { width: 4.8rem; height: 36px; padding: 0 6px; border-width: 1px; text-align: right; font-variant-numeric: tabular-nums; }
+  .clr { grid-column: 2 / -1; display: flex; gap: 8px; align-items: center; }
+  .hex { width: 7rem; height: 36px; padding: 0 8px; border-width: 1px; font-family: ui-monospace, monospace; text-transform: lowercase; }
+  .chk { flex-direction: row; align-items: center; gap: 10px; min-height: 40px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 0 24px; }
+  .img { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0; }
+  .img img, .noimg { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; outline: 1px solid var(--border); }
+  .noimg { display: grid; place-items: center; color: var(--muted); background: var(--chip); }
+  .hint.sub { margin: -4px 0 0; font-size: 0.85rem; }
+  .row { display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
   input[type='range'] { -webkit-appearance: none; appearance: none; height: 28px; padding: 0; border: 0; background: transparent; }
   input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--border); }
   input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
   input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: var(--border); }
   input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
-  input[type='color'] { width: 56px; height: 40px; padding: 2px; }
+  input[type='color'] { width: 56px; height: 36px; padding: 2px; flex: none; }
   input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; accent-color: var(--accent); }
   .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; gap: 8px; }
   .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

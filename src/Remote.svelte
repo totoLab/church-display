@@ -1,42 +1,43 @@
 <script>
   import Icon from './Icon.svelte';
+  import { t } from './i18n.js';
   import { live, send } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
 
   let tab = $state('live'); // live | songs | bible
-  const tabs = [['live', 'In onda', 'monitor'], ['songs', 'Canti', 'music'], ['bible', 'Bibbia', 'book']];
+  const tabs = [['live', t('In onda'), 'monitor'], ['songs', t('Canti'), 'music'], ['bible', t('Bibbia'), 'book']];
 </script>
 
 <div class="app">
   {#if tab === 'live'}
     <header>
       <div class="titles">
-        <b>{live.title || 'Niente in onda'}</b>
+        <b>{live.title || t('Niente in onda')}</b>
         <small>{live.subtitle}</small>
       </div>
-      <span class="status"><i class="dot" class:ok={live.connected}></i>{live.connected ? 'Connesso' : 'Non connesso'}</span>
+      <span class="status"><i class="dot" class:ok={live.connected}></i>{t(live.connected ? 'Connesso' : 'Non connesso')}</span>
     </header>
     <main class="live">
       <div class="scroll scrolls">
         {#if live.slides.length}
           <SlideList big />
         {:else}
-          <p class="empty">Scegli un canto o un versetto dalle schede qui sotto.</p>
+          <p class="empty">{t('Scegli un canto o un versetto dalle schede qui sotto.')}</p>
         {/if}
       </div>
       <div class="controls">
         <div class="pair">
-          <button aria-label="Diapositiva precedente" onclick={() => send({ cmd: 'prev' })}>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>Indietro
+          <button aria-label={t('Diapositiva precedente')} onclick={() => send({ cmd: 'prev' })}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>{t('Indietro')}
           </button>
-          <button class="primary" aria-label="Diapositiva successiva" onclick={() => send({ cmd: 'next' })}>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" /></svg>Avanti
+          <button class="primary" aria-label={t('Diapositiva successiva')} onclick={() => send({ cmd: 'next' })}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" /></svg>{t('Avanti')}
           </button>
         </div>
         <div class="pair small">
-          <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />Schermo vuoto</button>
+          <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />{t('Schermo vuoto')}</button>
           <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo</button>
         </div>
       </div>
