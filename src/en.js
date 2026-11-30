@@ -377,6 +377,7 @@ export const EN = {
   'Sincronizzato alle {time}': 'Synced at {time}',
   // Settings: theme editor
   'Azioni': 'Actions',
+  "Ridimensiona l'anteprima": 'Resize the preview',
   'Ombra': 'Shadow',
   'Ripristina predefiniti': 'Reset to defaults',
   'Anteprima': 'Preview',

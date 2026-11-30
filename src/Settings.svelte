@@ -123,6 +123,31 @@
     if (e.currentTarget.value !== '' && Number.isFinite(n)) set(k, n);
     e.currentTarget.value = v(k) / scale;
   }
+  // Preview column width, draggable like the operator's columns and remembered on this PC. null = the default.
+  const PV_KEY = 'churchdisplay-settings-preview';
+  let pvw = $state((() => { try { return +localStorage.getItem(PV_KEY) || null; } catch { return null; } })());
+  const keepPvw = () => { try { localStorage.setItem(PV_KEY, pvw); } catch {} };
+  // Between 300px and whatever leaves the editor 420px.
+  function resizePv(split, w) {
+    pvw = Math.round(Math.max(300, Math.min(w, split.parentElement.clientWidth - 6 - 420)));
+  }
+  function dragPv(e) {
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = el.nextElementSibling.offsetWidth;
+    const move = (ev) => resizePv(el, w0 - (ev.clientX - x0));
+    const up = () => (el.removeEventListener('pointermove', move), el.removeEventListener('pointerup', up), keepPvw());
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  }
+  function nudgePv(e) {
+    const d = { ArrowLeft: 16, ArrowRight: -16 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resizePv(e.currentTarget, e.currentTarget.nextElementSibling.offsetWidth + d);
+    keepPvw();
+  }
   let menuOpen = $state(false); // the theme's Azioni menu
   let pv = $state('text'); // preview sample: text | logo | ref
   let big = $state(false); // preview filling the window
@@ -287,7 +312,7 @@
     <p class="empty">{t('Caricamento…')}</p>
   {:else if tab === 'themes'}
     <datalist id="recent-colors">{#each recent as c (c)}<option value={c}></option>{/each}</datalist>
-    <div class="themes">
+    <div class="themes" style:grid-template-columns="minmax(420px, 1fr) 6px {pvw ? `minmax(300px, ${pvw}px)` : 'clamp(340px, 28vw, 460px)'}">
       <div class="main">
         <div class="strip">
           {#each s.themes as th (th.id)}
@@ -415,6 +440,9 @@
         {/if}
       </div>
 
+      <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div class="split" role="separator" aria-orientation="vertical" aria-label={t("Ridimensiona l'anteprima")} tabindex="0" onpointerdown={dragPv} onkeydown={nudgePv}></div>
       {#if theme}
         <!-- Its own column (a strip on top when narrow), so it stays in view while the controls change. -->
         <section class="side" class:big>
@@ -581,7 +609,10 @@
   button { min-height: 40px; padding: 0 14px; }
 
   /* Themes: editor | preview. The preview never scrolls away while a control changes. */
-  .themes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 460px); }
+  .themes { flex: 1; min-height: 0; display: grid; }
+  .split { cursor: col-resize; touch-action: none; background: var(--border); background-clip: content-box; padding: 0 2px; }
+  .split:hover { background-color: var(--control-border); }
+  .split:focus-visible, .split:active { background-color: var(--accent); outline: none; }
   .main { min-height: 0; overflow-y: auto; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 14px; }
   .strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; flex: none; }
   .card { flex: none; width: 132px; display: flex; flex-direction: column; gap: 2px; padding: 6px; text-align: left; }
@@ -625,7 +656,7 @@
   .dep { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .dep:disabled { opacity: .45; }
 
-  .side { min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; border-left: 1px solid var(--border); background: var(--panel); }
+  .side { min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: var(--panel); }
   .seg { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; align-self: flex-start; }
   .seg button { min-height: 34px; border: 0; background: transparent; font-weight: 600; padding: 0 12px; }
   .seg button.cur { background: var(--panel); color: var(--accent-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
@@ -641,6 +672,7 @@
   /* Narrow window: the preview is a strip at the top of the editor, and only the editor scrolls. */
   @media (max-width: 1250px) {
     .themes { display: flex; flex-direction: column; }
+    .split { display: none; }
     .side:not(.big) { order: -1; flex: none; display: grid; grid-template-columns: 300px max-content; grid-template-areas: 'pv seg' 'pv btns'; align-content: start; gap: 10px 16px; padding: 10px 20px; border-left: 0; border-bottom: 1px solid var(--border); }
     .side:not(.big) .preview { grid-area: pv; }
     .side:not(.big) .seg { grid-area: seg; }
