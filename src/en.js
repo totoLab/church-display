@@ -15,6 +15,7 @@ export const EN = {
   'Altri libri': 'Other books',
   'Bibbia': 'Bible',
   'Scrivi il riferimento': 'Type the reference',
+  'Cerca canto': 'Search songs',
   'gv 3 16': 'john 3 16',
   'Cancella riferimento': 'Clear reference',
   'Mostra': 'Show',

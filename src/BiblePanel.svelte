@@ -95,7 +95,7 @@
   const label = $derived(found ? `${found.name} ${found.chapter}:${found.verse}${found.to > found.verse ? '-' + found.to : ''}` : '');
 </script>
 
-<div class="panel scrolls" class:compact>
+<div class="panel scrolls" class:flush={!compact} class:compact>
   {#if saved.length > 1}
     <div class="which">
       <label for="bible-which">{t('Bibbia')}</label>
@@ -196,10 +196,7 @@
   .row { display: flex; gap: 8px; }
   .which { display: flex; align-items: center; gap: 10px; }
   .which select { flex: 1; min-width: 0; height: 36px; font-weight: 600; }
-  input { font-size: 1.25rem; font-weight: 600; height: 52px; }
-  .search { position: relative; flex: 1; min-width: 0; }
-  .search input { padding-left: 48px; }
-  .search > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+  .search { flex: 1; min-width: 0; }
   .go { height: 52px; padding: 0 18px; font-weight: 700; }
   .go:disabled { opacity: 0.5; cursor: default; }
   .resolved { font-weight: 600; color: var(--accent-ink); }
