@@ -21,7 +21,7 @@
       translation = b.translation;
       books = b.books;
     });
-    if (!compact) api('/api/bibles').then((l) => (saved = l));
+    api('/api/bibles').then((l) => (saved = l));
   });
   // The verse on air follows to the new translation.
   const switchTo = (t) => post('/api/bibles/use', { translation: t });
@@ -222,6 +222,7 @@
   .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .steps button { height: 48px; font-weight: 600; font-size: 0.9rem; }
   .steps button:disabled { opacity: 0.5; cursor: default; }
+  .compact .which select { height: 48px; font-size: 1rem; }
   .compact .pickers { grid-template-columns: 1fr; }
   .compact .grid button { height: 48px; font-size: 1rem; }
   .compact .nums { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }

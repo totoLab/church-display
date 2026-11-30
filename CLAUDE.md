@@ -52,7 +52,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Remote control
 - Phone browser, no app install, no PIN.
-- Can do: search and show a song, next/previous slide, search and show Bible verses, next/previous verse, blank, logo.
+- Can do: search and show a song, next/previous slide, search and show Bible verses, switch the active Bible, next/previous verse, blank, logo.
 - Live screen shows the whole song as a scrollable list (verse on air highlighted, list follows it) so the reader can see every verse.
 
 ### Sync
