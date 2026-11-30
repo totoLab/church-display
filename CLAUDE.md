@@ -48,7 +48,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - A per-theme switch drops the background behind the logo (plain black); default off.
 - Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse with its translation, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
-- PowerPoint and PDF display (post-MVP).
+- PowerPoint and PDF display (post-MVP). PDF minimum: load, next/previous page, zoom in/out, layout modes (fit, fill, …).
 
 ### Import
 - VideoPsalm: songs + Bibles. The user's Bible sample (`samples/bible.json`) is a plain JSON verse list, not VideoPsalm format; support that format too.

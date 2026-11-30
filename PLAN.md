@@ -131,7 +131,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 **M2**
 - Confidence monitor (current + next slide, clock).
 - OpenLP import.
-- PDF display (pdf.js → one page per slide).
+- PDF display (pdf.js → one page per slide): load, next/prev page, zoom in/out, layout modes (fit, fill, …).
 
 **Later**
 - innari.it integration (see "Later: innari.it integration").
