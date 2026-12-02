@@ -256,7 +256,7 @@
           <div class="titles">
             <!-- Back to what is on air (song or chapter) = the same as Esc; just the badge when nothing is on air. -->
             {#if live.slides.length}
-              <button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}<small>Esc</small></button>
+              <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}<small>Esc</small></button></div>
             {:else}
               <span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span>
             {/if}
@@ -371,8 +371,10 @@
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 4px 4px; margin-left: -4px; }
   .head .edit { display: flex; align-items: center; gap: 8px; }
   .head .edit small, .sheet-head small, .gear small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
-  /* Takes the whole first row, so the preview's title sits under it. */
-  .head .back { flex-basis: 100%; justify-content: flex-start; min-height: 40px; padding: 0 12px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; font-weight: 600; border: 2px solid var(--live); color: var(--live-ink); }
+  /* Own row above the preview's title; quiet, like a breadcrumb. */
+  .head .backrow { flex-basis: 100%; }
+  .head .back { min-height: 30px; padding: 0 8px; margin-left: -8px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--muted); border: 0; background: transparent; }
+  .head .back:hover { color: var(--text); background: var(--hover); }
   .head .back small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .head .badge { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; background: var(--accent); color: #fff; }
   .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; }
