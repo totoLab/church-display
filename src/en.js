@@ -202,6 +202,8 @@ export const EN = {
   'Non è in onda: clic su una diapositiva o': 'Not on air: click a slide or',
   'per mandarla in onda': 'to put it on air',
   'chiude': 'closes',
+  'Torna al canto in onda': 'Back to the song on air',
+  'Torna al versetto in onda': 'Back to the verse on air',
   'Scegli un canto o un versetto: lo vedrai qui in anteprima, prima di mandarlo in onda.': 'Pick a song or a verse: it shows here as a preview before it goes on air.',
   "manda in onda l'anteprima": 'put the preview on air',
   "chiudi l'anteprima": 'close the preview',

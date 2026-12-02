@@ -253,7 +253,14 @@
         />
       {:else if preview}
         <div class="head">
-          <div class="titles"><span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span><h1 title={preview.title}>{preview.title}</h1><span>{preview.subtitle}</span></div>
+          <div class="titles">
+            <!-- Back to what is on air (song or chapter) = the same as Esc; just the badge when nothing is on air. -->
+            {#if live.slides.length}
+              <button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}<small>Esc</small></button>
+            {:else}
+              <span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span>
+            {/if}
+            <h1 title={preview.title}>{preview.title}</h1><span>{preview.subtitle}</span></div>
           {#if preview.kind === 'song'}
             <button class="edit" onclick={() => edit(preview.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
           {/if}
@@ -364,6 +371,9 @@
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 4px 4px; margin-left: -4px; }
   .head .edit { display: flex; align-items: center; gap: 8px; }
   .head .edit small, .sheet-head small, .gear small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+  /* Takes the whole first row, so the preview's title sits under it. */
+  .head .back { flex-basis: 100%; justify-content: flex-start; min-height: 40px; padding: 0 12px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; font-weight: 600; border: 2px solid var(--live); color: var(--live-ink); }
+  .head .back small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .head .badge { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; background: var(--accent); color: #fff; }
   .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; }
   kbd { font: inherit; font-weight: 700; font-size: 0.8rem; padding: 1px 6px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); background: var(--panel); white-space: nowrap; }

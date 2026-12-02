@@ -68,7 +68,8 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
      Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Names over 16
      characters take a full row. Clicking a verse sends it live.
 2. **Middle: the item on air** (`SlideList.svelte`), or the **preview** when Settings → Generale → Anteprima is on
-   and a song/verse was picked that isn't on air: blue «ANTEPRIMA» badge, no extra buttons (user asked: the slide click, Invio and Esc
+   and a song/verse was picked that isn't on air: top row **Torna al canto / al versetto in onda** (Esc; red-bordered, title of what is on air on hover) when something
+   is on air, else a blue «ANTEPRIMA» badge; no Go live / Close buttons (user asked: the slide click, Invio and Esc
    are enough; the hint under the slides says so), slides with the picked one in a blue (accent) border, never the on-air red. A click on a slide puts the item on air
    at that slide; then the column shows the on-air list again. The preview comes from `GET /api/preview` (core lays it
    out with the same `load_song`/`load_chapter` as on air) and is local to that operator window. Picking the item that
