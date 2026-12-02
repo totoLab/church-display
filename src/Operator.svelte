@@ -5,6 +5,7 @@
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
   import { live, send, api, liveKey } from './live.svelte.js';
+  import { prefs } from './prefs.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -30,6 +31,33 @@
     pending = null;
     editing = next;
   }
+
+  // Preview (Settings → Generale, per PC): a song or verse picked on the left opens here first, off air.
+  // { kind, title, subtitle, slides, index, song_id, book, chapter }, or null = the middle column shows what is on air.
+  let preview = $state(null);
+  let previewSeq = 0;
+  async function openPreview(params) {
+    const mine = ++previewSeq;
+    const r = await api('/api/preview', params);
+    if (mine !== previewSeq || r.error) return;
+    // Already on air: nothing to preview, the on-air list is the one to work with.
+    const onAir = live.kind === r.kind && (r.kind === 'song' ? live.song_id === r.song_id : live.title === r.title && live.subtitle === r.subtitle);
+    preview = onAir ? null : r;
+    // A clicked song or verse button keeps focus; let Enter go to "Manda in onda" instead of clicking it again.
+    if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
+  }
+  const previewSong = (id) => openPreview({ song: id });
+  const previewVerse = (book, chapter, verse) => openPreview({ book, chapter, verse });
+  /** Put the preview on air at slide `i` (default: the one picked), then follow it in the on-air list. */
+  function goLive(i = preview.index) {
+    const p = preview;
+    if (p.kind === 'song') send({ cmd: 'show_song', id: p.song_id, index: i });
+    else send({ cmd: 'show_verse', book: p.book, chapter: p.chapter, verse: i + 1 });
+    preview = null;
+  }
+  $effect(() => {
+    if (!prefs.preview) preview = null;
+  });
 
   // Themes for the live picker; reloaded when Settings closes and when sync brings in theme changes.
   let themes = $state([]);
@@ -125,15 +153,21 @@
     // Ctrl ← / → : Canti / Bibbia. Not in the editor's fields, where Ctrl ← → jumps by word.
     const typing = ['TEXTAREA', 'SELECT'].includes(e.target.tagName) || (e.target.tagName === 'INPUT' && !e.target.matches('[data-search]'));
     if (ctrl && !typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return e.preventDefault(), showTab(e.key === 'ArrowLeft' ? 'songs' : 'bible');
-    if (ctrl && e.key.toLowerCase() === 'e' && live.kind === 'song' && live.song_id) {
+    const editId = preview ? preview.song_id : live.kind === 'song' && live.song_id;
+    if (ctrl && e.key.toLowerCase() === 'e' && editId) {
       e.preventDefault();
       if (tab !== 'songs') tab = 'songs';
-      return edit(live.song_id);
+      return edit(editId);
     }
     // In a search box, Page Up/Down still change the slide (they do nothing useful in a one-line box).
     if (e.target.matches?.('[data-search]') && (e.key === 'PageUp' || e.key === 'PageDown')) return liveKey(e);
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
     if (e.key === '?' || e.key === 'F1') return e.preventDefault(), (help = true);
+    // Preview open (editor closed): Enter puts the picked slide on air, Esc closes it. Not on a focused button, where Enter clicks it.
+    if (preview && !editing && !ctrl && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SUMMARY') {
+      if (e.key === 'Enter') return e.preventDefault(), goLive();
+      if (e.key === 'Escape') return e.preventDefault(), (preview = null);
+    }
     liveKey(e);
   }
 
@@ -153,10 +187,14 @@
       ['Ctrl ←  /  Ctrl →', t('Canti / Bibbia (anche Ctrl 1 / Ctrl 2)')],
       ['↓  ↑', t('nei risultati: scegli il canto')],
       [t('Invio'), t('mostra il canto scelto o il versetto scritto')],
+    ]],
+    [t('Anteprima'), [
+      [t('Invio'), t("manda in onda l'anteprima")],
+      ['Esc', t("chiudi l'anteprima")],
       ['Esc', t('svuota la ricerca ed esci dalla casella')],
     ]],
     [t('Canti'), [
-      ['Ctrl E', t('modifica il canto in onda')],
+      ['Ctrl E', t('modifica il canto in onda (o in anteprima)')],
       ['Ctrl S', t("nell'editor: salva")],
       ['Esc', t("nell'editor: chiudi (o «Resta» se chiede conferma)")],
     ]],
@@ -196,8 +234,8 @@
   <div class="cols" style="grid-template-columns: minmax(200px, {widths.left}px) 6px minmax(340px, 1fr) 6px minmax(200px, {widths.right}px)">
     <section class="left">
       <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
-      <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} current={editing?.id ?? ''} /></div>
-      <div class="pane" hidden={tab !== 'bible'}><BiblePanel /></div>
+      <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={prefs.preview ? previewSong : null} current={editing?.id ?? preview?.song_id ?? ''} /></div>
+      <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={prefs.preview ? previewVerse : null} /></div>
     </section>
 
     <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
@@ -213,6 +251,18 @@
           ondiscard={() => ((editorDirty = false), (editing = pending), (pending = null))}
           onkeep={() => (pending = null)}
         />
+      {:else if preview}
+        <div class="head">
+          <div class="titles"><span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span><h1 title={preview.title}>{preview.title}</h1><span>{preview.subtitle}</span></div>
+          {#if preview.kind === 'song'}
+            <button class="edit" onclick={() => edit(preview.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
+          {/if}
+        </div>
+        <div class="slides scrolls flush"><SlideList item={preview} onpick={goLive} /></div>
+        <div class="keys">
+          <span>{t('Non è in onda: clic su una diapositiva o')} <kbd>{t('Invio')}</kbd> {t('per mandarla in onda')} · <kbd>Esc</kbd> {t('chiude')}</span>
+          <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />{t('Tutti i tasti')} <kbd>?</kbd></button>
+        </div>
       {:else if live.slides.length}
         <div class="head">
           <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.subtitle}</span></div>
@@ -226,7 +276,7 @@
           <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />{t('Tutti i tasti')} <kbd>?</kbd></button>
         </div>
       {:else}
-        <div class="empty">{t('Scegli un canto o un versetto: andrà in onda qui.')}</div>
+        <div class="empty">{prefs.preview ? t('Scegli un canto o un versetto: lo vedrai qui in anteprima, prima di mandarlo in onda.') : t('Scegli un canto o un versetto: andrà in onda qui.')}</div>
       {/if}
     </section>
 
@@ -314,6 +364,7 @@
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 4px 4px; margin-left: -4px; }
   .head .edit { display: flex; align-items: center; gap: 8px; }
   .head .edit small, .sheet-head small, .gear small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+  .head .badge { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; background: var(--accent); color: #fff; }
   .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 0.85rem; }
   kbd { font: inherit; font-weight: 700; font-size: 0.8rem; padding: 1px 6px; border: 1px solid var(--control-border); border-bottom-width: 2px; border-radius: 5px; color: var(--text); background: var(--panel); white-space: nowrap; }
   .keys .all { margin-left: auto; min-height: 32px; padding: 0 10px; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }

@@ -122,6 +122,9 @@ enum Cmd {
         id: String,
         #[serde(default)]
         keep: bool,
+        /// Start on this slide (the operator's preview sends the one clicked).
+        #[serde(default)]
+        index: Option<usize>,
     },
     ShowVerse { book: u8, chapter: u16, verse: u16 },
     /// Switch the theme on air (`None` = back to the content's default). Defaults are not changed.
@@ -283,9 +286,9 @@ impl Core {
                     l.logo = !l.logo;
                     l.blank = false;
                 }
-                Cmd::ShowSong { id, keep } => match self.db.lock().unwrap().song(&id).ok().flatten() {
+                Cmd::ShowSong { id, keep, index } => match self.db.lock().unwrap().song(&id).ok().flatten() {
                     Some(s) => {
-                        let at = if keep && l.kind == "song" && l.song_id == id { l.index } else { 0 };
+                        let at = index.unwrap_or(if keep && l.kind == "song" && l.song_id == id { l.index } else { 0 });
                         self.load_song(&mut l, s);
                         l.index = at.min(l.slides.len().saturating_sub(1));
                         l.chosen = None;
@@ -595,6 +598,32 @@ async fn bible_lookup(State(core): State<Shared>, Query(q): Query<LookupQuery>) 
         Ok(r) => Json(serde_json::json!({ "book": r.book, "name": b.book_name(r.book), "chapter": r.chapter, "verse": r.verse, "to": r.to })).into_response(),
         Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e }))).into_response(),
     }
+}
+
+#[derive(Deserialize)]
+struct PreviewQuery {
+    song: Option<String>,
+    book: Option<u8>,
+    chapter: Option<u16>,
+    verse: Option<u16>,
+}
+
+/// A song or a Bible chapter laid out as slides, like it would go on air, without touching what is on air
+/// (the operator's preview, Settings → Generale).
+async fn preview(State(core): State<Shared>, Query(q): Query<PreviewQuery>) -> Response {
+    let mut l = Live::default();
+    if let Some(id) = q.song {
+        let Some(s) = core.db.lock().unwrap().song(&id).ok().flatten() else { return err(StatusCode::NOT_FOUND, "canto non trovato") };
+        core.load_song(&mut l, s);
+    } else if let (Some(book), Some(chapter)) = (q.book, q.chapter) {
+        let at = (q.verse.unwrap_or(1) as usize).saturating_sub(1);
+        if !core.load_chapter(&mut l, book, chapter, Some(at)) {
+            return err(StatusCode::NOT_FOUND, "capitolo non trovato");
+        }
+    } else {
+        return err(StatusCode::BAD_REQUEST, "manca il canto o il capitolo");
+    }
+    Json(serde_json::json!({ "kind": l.kind, "title": l.title, "subtitle": l.subtitle, "slides": l.slides, "index": l.index, "song_id": l.song_id, "book": q.book, "chapter": q.chapter })).into_response()
 }
 
 fn lan_ip() -> String {
@@ -1008,6 +1037,7 @@ fn main() {
                 .route("/api/songbooks", get(songbooks))
                 .route("/api/bible", get(bible_books))
                 .route("/api/bible/lookup", get(bible_lookup))
+                .route("/api/preview", get(preview))
                 .route("/api/bibles", get(bibles).post(add_bible).layer(DefaultBodyLimit::max(MAX_IMPORT)))
                 .route("/api/bibles/use", post(use_bible))
                 .route("/api/bibles/delete", post(delete_bible))

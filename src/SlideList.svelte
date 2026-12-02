@@ -3,9 +3,11 @@
   import { t } from './i18n.js';
 
   // `big`: phone sizing. Slides always stack in one column.
-  let { big = false } = $props();
+  // `item`: the operator's preview ({ title, slides, index }) instead of what is on air; `onpick(i)` then puts slide i on air.
+  let { big = false, item = null, onpick = null } = $props();
   let els = $state([]);
-  let onAir = $derived(!live.blank && !live.logo);
+  let shownItem = $derived(item ?? live);
+  let onAir = $derived(!item && !live.blank && !live.logo);
 
   // Keep the slide that is on air in view as the singer moves through the song.
   // A new song or chapter centres its slide; otherwise the list moves only as far as needed.
@@ -14,10 +16,10 @@
   const GLIDE = 160;
   let shown = '';
   $effect(() => {
-    const el = els[live.index];
+    const el = els[shownItem.index];
     if (!el) return;
-    const fresh = shown !== live.title;
-    shown = live.title;
+    const fresh = shown !== shownItem.title;
+    shown = shownItem.title;
     let sc = el.parentElement;
     while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
     if (!sc) return;
@@ -32,8 +34,8 @@
 </script>
 
 <div class="list" class:big>
-  {#each live.slides as s, i (live.title + i)}
-    <button bind:this={els[i]} class="card" class:cur={i === live.index && onAir} onclick={() => send({ cmd: 'goto', index: i })}>
+  {#each shownItem.slides as s, i (shownItem.title + i)}
+    <button bind:this={els[i]} class="card" class:cur={i === live.index && onAir} class:sel={item && i === item.index} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
       <span class="tags">
         <span class="tag">{s.label}</span>
         {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{/if}
@@ -50,6 +52,9 @@
   .tags { display: flex; gap: 8px; align-items: center; }
   .tag { font-size: 0.8rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--chip); }
   .cur .tag { background: var(--live); color: #fff; }
+  /* Preview: the slide picked (e.g. the verse typed) is marked, in the accent colour, never the on-air red. */
+  .card.sel { border: 3px solid var(--accent); padding: 12px; }
+  .sel .tag { background: var(--accent); color: #fff; }
   .air { font-size: 0.75rem; font-weight: 700; color: var(--live-ink); letter-spacing: 0.04em; }
   .text { white-space: pre-line; }
   .cur .text { font-weight: 600; }

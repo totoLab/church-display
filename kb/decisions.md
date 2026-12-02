@@ -127,3 +127,7 @@ Newest first. One line of decision, one line of why.
   (`src/prefs.svelte.js`, `churchdisplay-prefs`). Settings autosave defaults on (off: Salva / Ctrl S, «Annulla modifiche»,
   and leaving asks «Salva ed esci / Esci senza salvare / Resta»); song autosave defaults off because every save is a
   history version. Why: user request; each operator decides how their PC behaves.
+- **Preview before going live is optional, per PC** (2026-12-02), Settings → Generale → Anteprima, default off
+  (`prefs.preview`). Picked songs/verses open in the middle column only; Enter or a slide click (no Go live / Close buttons, by request) puts them
+  on air (`show_song` gained `index`; Bible uses `show_verse` with verse = slide + 1). The phone remote stays direct.
+  Why: user request; live-first stays the default for the untrained crew.

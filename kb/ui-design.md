@@ -67,7 +67,13 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
      Libri storici, Libri poetici, Profeti maggiori, Profeti minori; NT: Vangeli, Atti, Lettere di Paolo, Lettere generali,
      Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Names over 16
      characters take a full row. Clicking a verse sends it live.
-2. **Middle: the item on air** (`SlideList.svelte`): title + songbook·number (or translation), every slide stacked in
+2. **Middle: the item on air** (`SlideList.svelte`), or the **preview** when Settings → Generale → Anteprima is on
+   and a song/verse was picked that isn't on air: blue «ANTEPRIMA» badge, no extra buttons (user asked: the slide click, Invio and Esc
+   are enough; the hint under the slides says so), slides with the picked one in a blue (accent) border, never the on-air red. A click on a slide puts the item on air
+   at that slide; then the column shows the on-air list again. The preview comes from `GET /api/preview` (core lays it
+   out with the same `load_song`/`load_chapter` as on air) and is local to that operator window. Picking the item that
+   is already on air shows the on-air list, not a preview. The phone never previews.
+   Without preview: title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
    Keyboard hints under it (see "Keyboard shortcuts" below) and a **Tutti i tasti ?** button for the help sheet.
 3. **Right: live.** On-air preview (no next-slide preview: removed 2026-11-28 on request), **Schermo vuoto** and **Logo** buttons, QR code + URL for the phone
@@ -88,7 +94,9 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);
   in the Bible box Enter shows the typed reference. Enter then leaves the box, so the arrows drive the slides at once;
   Esc clears the box and leaves it.
-- **Editor:** Ctrl E edits the song on air · Ctrl S saves · Esc closes, or answers "Resta"/"No" when a confirmation is
+- **Preview** (only while one is open and the editor is closed): Enter = put the picked slide on air · Esc = close.
+  Not on a focused button (Enter would click it), so a clicked song/verse button is blurred when the preview opens.
+- **Editor:** Ctrl E edits the song on air (or the one in preview) · Ctrl S saves · Esc closes, or answers "Resta"/"No" when a confirmation is
   showing (it used to discard on the second Esc). Esc in a search box or on the help sheet is `preventDefault`ed and the
   editor skips events with `defaultPrevented` (Svelte's delegated input handlers run before `svelte:window` ones).
 
