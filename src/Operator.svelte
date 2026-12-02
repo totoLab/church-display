@@ -160,7 +160,7 @@
       ['Ctrl S', t("nell'editor: salva")],
       ['Esc', t("nell'editor: chiudi (o «Resta» se chiede conferma)")],
     ]],
-    [t('Altro'), [['Ctrl ,', t('impostazioni (Esc o di nuovo Ctrl , per chiudere)')], ['Ctrl ←  /  Ctrl →', t('nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 6)')], [t('?  oppure  F1'), t('questo elenco')]]],
+    [t('Altro'), [['Ctrl ,', t('impostazioni (Esc o di nuovo Ctrl , per chiudere)')], ['Ctrl ←  /  Ctrl →', t('nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 6)')], ['Ctrl S', t('nelle impostazioni: salva (se il salvataggio automatico è spento)')], [t('?  oppure  F1'), t('questo elenco')]]],
   ];
 
   // Keys in KEYS are separated by two spaces; these words go between the chips, not in them.

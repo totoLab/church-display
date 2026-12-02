@@ -5,10 +5,12 @@
   import { api, post, send, live } from './live.svelte.js';
   import BookPicker from './BookPicker.svelte';
   import Screen from './Screen.svelte';
+  import { prefs } from './prefs.svelte.js';
 
   // Song editor + history, shown in the operator's middle column (the song list stays visible on the left).
   // `id` = '' for a new song, in songbook `book` (or a new songbook if `newBook`).
-  // Saving is explicit: every save is a new entry in the song's history (and, later, in sync).
+  // Saving is explicit: every save is a new entry in the song's history (and, later, in sync). A PC can turn on
+  // autosave (Settings → Generale): then it also saves by itself a moment after typing stops.
   // `dirty` tells the operator whether opening another song needs a confirmation; `pending` = it asked for one.
   let {
     id = '', book = '', newBook = false, pending = false, dirty = $bindable(false),
@@ -100,7 +102,7 @@
   const clean = () => ({ ...$state.snapshot(song), number: Math.max(0, Math.floor(Number(song.number) || 0)) });
 
   async function save() {
-    if (!song || deleted || !isDirty) return;
+    if (!song || deleted || !isDirty || status === 'saving') return;
     status = 'saving';
     const r = await post('/api/songs', clean());
     if (r.error) return (status = r.error);
@@ -110,6 +112,43 @@
     status = 'saved';
     onsaved(r.id);
   }
+
+  // ---- autosave ----
+  // Unlike save() it doesn't reload the song afterwards: the text being typed keeps its cursor. It waits for a title
+  // and a songbook, so a half-filled new song isn't flagged with an error.
+  let inflight = Promise.resolve();
+  let failedAt = ''; // the version a save was refused for: not retried until something changes
+  const ready = () => !!(song.title.trim() && song.book?.trim());
+  $effect(() => {
+    if (!prefs.songAutosave || !isDirty || !ready() || status === 'saving') return;
+    if (JSON.stringify(song) === failedAt) return; // (also what restarts the wait on every edit)
+    const timer = setTimeout(autosave, 2000);
+    return () => clearTimeout(timer);
+  });
+  function autosave() {
+    if (!song || deleted || !isDirty || status === 'saving') return inflight;
+    return (inflight = (async () => {
+      const snap = $state.snapshot(song);
+      status = 'saving';
+      const r = await post('/api/songs', clean());
+      if (r.error) return void ((failedAt = JSON.stringify(snap)), (status = r.error));
+      song.id = snap.id = r.id;
+      saved = JSON.stringify(snap); // what was typed meanwhile still counts as a change
+      autoNum = startNew = false;
+      api(`/api/songs/${encodeURIComponent(r.id)}`).then((h) => h.history && song?.id === r.id && (history = h.history));
+      status = 'saved';
+      onsaved(r.id);
+    })());
+  }
+  // With autosave on, leaving or opening another song saves instead of asking. False if it couldn't.
+  async function flush() {
+    await inflight;
+    if (isDirty && ready()) await autosave();
+    return !isDirty;
+  }
+  $effect(() => {
+    if (pending && prefs.songAutosave) untrack(flush).then((ok) => ok && ondiscard());
+  });
 
   const COPIED = 'Copia creata in «{book}»: ora stai modificando la copia'; // i18n-keys
   async function copyTo() {
@@ -138,7 +177,8 @@
     status = 'restored';
   }
 
-  function close() {
+  async function close() {
+    if (isDirty && prefs.songAutosave && ask !== 'close' && (await flush())) return onclose();
     if (isDirty && ask !== 'close') return (ask = 'close');
     onclose();
   }

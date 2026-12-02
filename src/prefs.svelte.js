@@ -1,0 +1,16 @@
+// Preferences of this PC only (localStorage), never synced: each operator machine keeps its own.
+const KEY = 'churchdisplay-prefs';
+const DEFAULTS = {
+  settingsAutosave: true, // Settings save each change at once; off = they wait for Salva (Ctrl S)
+  songAutosave: false, // the song editor saves by itself a moment after typing stops
+};
+
+let stored = {};
+try { stored = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch {}
+
+export const prefs = $state({ ...DEFAULTS, ...stored });
+
+export function setPref(k, v) {
+  prefs[k] = v;
+  try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch {}
+}
