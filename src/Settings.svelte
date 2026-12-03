@@ -645,7 +645,7 @@
       </div>
     </div>
   {/if}
-  <div class="pane" hidden={!s || tab !== 'import'}><Import /></div>
+  <div class="importpane" hidden={!s || tab !== 'import'}><Import /></div>
   </div>
   </div>
 </div>
@@ -779,6 +779,7 @@
   .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 
   .page { overflow-y: auto; padding: 24px; }
+  .importpane { flex: 1; min-width: 0; overflow-y: auto; }
   .hint { color: var(--muted); margin-top: 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
   .path { overflow-wrap: anywhere; }
