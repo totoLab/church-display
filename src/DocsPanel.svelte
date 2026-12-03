@@ -192,7 +192,8 @@
   .what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
   progress { width: 100%; height: 6px; accent-color: var(--accent); }
   .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-  .doc { display: flex; align-items: center; gap: 6px; }
+  /* Wraps so the Elimina / Annulla confirmation gets its own line instead of squeezing the name to a few letters. */
+  .doc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .pick { flex: 1; min-width: 0; display: grid; grid-template-columns: 56px 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; padding: 6px 10px 6px 6px; border: 0; background: transparent; text-align: left; border-radius: 10px; }
   .pick:hover { background: var(--accent-soft); }
   .cur .pick { box-shadow: inset 0 0 0 2px var(--live); }
@@ -202,7 +203,7 @@
   .meta { font-size: 0.85rem; color: var(--muted); align-self: start; }
   .icon-btn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-color: transparent; background: transparent; color: var(--muted); }
   .icon-btn:hover { color: var(--text); }
-  .sure { display: flex; gap: 6px; flex: none; }
+  .sure { display: flex; justify-content: flex-end; gap: 6px; flex: 1 0 100%; padding: 0 0 6px; }
   .sure button { min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 6px; font-weight: 600; }
   .danger { background: var(--live); border-color: var(--live); color: #fff; }
   .danger:hover { background: var(--live-hover); }
