@@ -98,8 +98,9 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
 - **Projector (`Screen.svelte`):** PDF layer in place of the text; background colour from the theme; text effects and the
   on-screen reference ignored; the theme's transition plays on page change, zoom/pan cut.
 - **Operator:** left column gets a third tab **Documenti** (drop zone, "Apri PDF…", recent list, search by name). Middle column:
-  page thumbnail grid, click = on air. Live column, when a PDF is on air: Zoom −/+, Reset, Adatta/Riempi/Larghezza, Ritaglia
-  margini; drag on the preview pans, wheel zooms.
+  page thumbnail grid, click = on air. Live column, when a PDF is on air: a floating −/%/+ on the preview (% = whole page),
+  one row of Adatta/Riempi/Larghezza + Margini; drag on the preview pans (grab cursor only when there is something to
+  move), wheel zooms. No hint text.
 - **Keys:** ←/→ PgUp/PgDn pages (presenter clickers send these); `+`/`-` zoom; `0` back to 1×; `F` cycles the fit mode;
   Shift+arrows pan when zoomed; Ctrl+O opens a PDF.
 - **Phone:** Documenti tab (recent list, tap = on air), next/prev, zoom −/+, reset, fit mode. The live screen shows the page

@@ -82,7 +82,12 @@ export const send = (msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg)
 // ---- PDF on air: zoom, pan, layout. The view lives in the core's state, so every screen follows. ----
 // `frame` is what the live view on this device last drew ({ L, W, H }, see pdf.js); without one (a phone) zoom keeps the
 // centre and pan isn't offered.
-export const pdfFrame = { current: null };
+export const pdfFrame = $state({ current: null });
+/** The page on air is bigger than the live frame here, so dragging it moves something. */
+export const pdfPannable = () => {
+  const f = pdfFrame.current;
+  return !!f && (f.L.cw > f.W + 1 || f.L.ch > f.H + 1);
+};
 /** What Screen needs to draw the PDF page on air (null when something else is on air). */
 export const livePdf = () => (live.kind === 'pdf' && live.pdf ? { ...live.pdf, page: live.index + 1 } : null);
 const view = (v) => send({ cmd: 'pdf_view', ...v });

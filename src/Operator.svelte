@@ -4,7 +4,7 @@
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, liveKey, loadPreview, showPreview, isOnAir, livePdf, pdfFrame, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim } from './live.svelte.js';
+  import { live, send, api, liveKey, loadPreview, showPreview, isOnAir, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim } from './live.svelte.js';
   import { panned } from './pdfmath.js';
   import DocsPanel from './DocsPanel.svelte';
   import SongsPanel from './SongsPanel.svelte';
@@ -235,6 +235,7 @@
 
   let slide = $derived(live.slides[live.index]);
   let pdf = $derived(livePdf());
+  let pannable = $derived(!!pdf && pdfPannable());
 
   // Dragging a file over the window opens the Documenti tab, where it can be dropped. A file dropped anywhere else
   // is ignored (the webview would otherwise open it in place of the app).
@@ -253,7 +254,7 @@
     queued = fn;
   };
   function grab(e) {
-    if (!pdf || e.button !== 0 || !pdfFrame.current) return;
+    if (!pannable || e.button !== 0 || e.target.closest('button')) return;
     const el = e.currentTarget, start = pdfFrame.current, x0 = e.clientX, y0 = e.clientY;
     el.setPointerCapture(e.pointerId);
     dragging = true;
@@ -374,27 +375,25 @@
     <section class="right">
       <div class="cap air">{t('IN ONDA')}</div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="preview" class:on={!live.blank} class:pan={pdf && !live.blank && !live.logo} class:dragging onpointerdown={grab} ondblclick={() => pdf && pdfReset()} {@attach wheel}>
+      <div class="preview" class:on={!live.blank} class:pan={pannable && !live.blank && !live.logo} class:dragging onpointerdown={grab} ondblclick={(e) => pdf && !e.target.closest('button') && pdfReset()} {@attach wheel}>
         <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} {pdf} report />
+        {#if pdf}
+          <!-- Map-style zoom on the page itself; the % shows the whole page again. Drag (when zoomed) and wheel work too. -->
+          <div class="zoom">
+            <button onclick={pdfZoomOut} disabled={pdf.zoom <= 1} title="{t('Riduci')} (-)" aria-label={t('Riduci')}>−</button>
+            <button class="pct" onclick={pdfReset} title="{t('Pagina intera')} (0)">{Math.round(pdf.zoom * 100)}%</button>
+            <button onclick={pdfZoomIn} disabled={pdf.zoom >= 5} title="{t('Ingrandisci')} (+)" aria-label={t('Ingrandisci')}>+</button>
+          </div>
+        {/if}
       </div>
       {#if pdf}
-        <!-- PDF on air: zoom and layout. The preview also takes drag (move), wheel (zoom) and double click (whole page). -->
         <div class="pdfbar">
-          <div class="zoom">
-            <button onclick={pdfZoomOut} disabled={pdf.zoom <= 1}><Icon name="zoom-out" />{t('Riduci')}<small>-</small></button>
-            <output aria-label={t('Ingrandimento')}>{Math.round(pdf.zoom * 100)}%</output>
-            <button onclick={pdfZoomIn} disabled={pdf.zoom >= 5}><Icon name="zoom-in" />{t('Ingrandisci')}<small>+</small></button>
-          </div>
           <div class="fits" role="radiogroup" aria-label={t('Adattamento della pagina')}>
             {#each FIT_NAMES as [id, name] (id)}
-              <button role="radio" aria-checked={pdf.fit === id} class:primary={pdf.fit === id} onclick={() => pdfFit(id)}>{name}</button>
+              <button role="radio" aria-checked={pdf.fit === id} class:primary={pdf.fit === id} title="F" onclick={() => pdfFit(id)}>{name}</button>
             {/each}
           </div>
-          <div class="pdfrow">
-            <button onclick={pdfReset}><Icon name="maximize" />{t('Pagina intera')}<small>0</small></button>
-            <button class:on={pdf.trim} aria-pressed={pdf.trim} onclick={pdfTrim}><Icon name="crop" />{t('Ritaglia margini')}<small>M</small></button>
-          </div>
-          <p class="hint">{t('Trascina l\'anteprima per spostare la pagina, rotellina per lo zoom. F cambia adattamento.')}</p>
+          <button class="trim" class:on={pdf.trim} aria-pressed={pdf.trim} title="{t('Ritaglia margini')} (M)" onclick={pdfTrim}><Icon name="crop" />{t('Margini')}</button>
         </div>
       {/if}
       <label class="theme">
@@ -502,18 +501,18 @@
   .preview.pan { cursor: grab; touch-action: none; }
   .preview.pan.dragging { cursor: grabbing; }
   .theme { display: flex; flex-direction: column; gap: 6px; }
-  .pdfbar { display: flex; flex-direction: column; gap: 8px; }
-  .pdfbar button { min-height: 44px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; }
-  .pdfbar button:disabled { opacity: 0.45; cursor: default; }
-  .pdfbar small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
-  .zoom { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
-  .zoom output { min-width: 4.5ch; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .fits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
-  .fits button { border: 0; background: transparent; min-height: 40px; padding: 0 6px; }
+  .pdfbar { display: flex; gap: 8px; }
+  .fits { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
+  .fits button { border: 0; background: transparent; min-height: 36px; padding: 0 6px; font-weight: 600; }
   .fits button.primary { background: var(--accent); color: #fff; }
-  .pdfrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .pdfrow button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
-  .hint { margin: 0; font-size: 0.8rem; color: var(--muted); }
+  .trim { display: flex; align-items: center; gap: 6px; padding: 0 12px; font-weight: 600; }
+  .trim.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+  /* Floating over the preview, bottom right, like a map's zoom. */
+  .zoom { position: absolute; right: 8px; bottom: 8px; display: flex; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
+  .zoom button { border: 0; border-radius: 0; min-width: 34px; height: 32px; padding: 0 6px; background: rgb(255 255 255 / 0.92); color: #111; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+  .zoom button + button { border-left: 1px solid rgb(0 0 0 / 0.12); }
+  .zoom .pct { font-size: 0.8rem; font-variant-numeric: tabular-nums; min-width: 52px; }
+  .zoom button:disabled { color: #999; cursor: default; }
   .gear { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   /* min-height, not height: in a very narrow column a label can still wrap, and the icon and key must fit. */

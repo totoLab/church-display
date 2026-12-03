@@ -155,3 +155,4 @@ Newest first. One line of decision, one line of why.
 - 2026-11-30: A page change resets the PDF view (zoom 1; top of the page in "width"); fit and trim are remembered per document. Why: after zooming into a detail the next page is wanted whole; the layout suits the document, not the page.
 - 2026-11-30: Deleting the PDF on air clears the screen content (nothing on air). Why: its file is gone, the projector can't draw it.
 - 2026-11-30: Operator Ctrl ← / → step through the three tabs without wrapping. Why: same feel as the old two-tab switch.
+- 2026-12-03: PDF live controls cut to a floating − % + on the preview plus one row (layout, Margini); "Pagina intera" became a click on the %, the drag hint was dropped. Why: user found four rows plus a hint cluttered and disliked the label; a map-style cluster and a grab cursor shown only when there is something to drag make dragging self-evident.
