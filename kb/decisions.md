@@ -131,3 +131,4 @@ Newest first. One line of decision, one line of why.
   (`prefs.preview`). Picked songs/verses open in the middle column only; Enter or a slide click (no Go live / Close buttons, by request) puts them
   on air (`show_song` gained `index`; Bible uses `show_verse` with verse = slide + 1). The phone remote stays direct.
   Why: user request; live-first stays the default for the untrained crew.
+- 2026-12-03: Dev server inlines component CSS in JS (`svelte({ emitCss: command === 'build' })`). Why: separate style modules could be served as raw `.svelte` source after a restart, leaking unscoped CSS (black screens, squashed nav).

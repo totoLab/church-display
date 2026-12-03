@@ -88,6 +88,12 @@ Always check the song count after a parser change (expected 1,306).
 - **Styles leaking between components in dev (black screen, huge icons, rows with text stuck to the top)**: after a
   `git checkout` with `tauri dev` running, Vite served the raw `.svelte` source as some components' CSS
   (`curl -s 'http://localhost:1420/src/Remote.svelte?svelte&type=style&lang.css'` showed `__vite__css = "<script>…`).
+  **Fixed for good (2026-12-03): `vite.config.js` sets `emitCss` only for `build`**, so in dev each component's CSS is
+  inside its JS and there is no `?svelte&type=style` module left to get wrong. Root cause: vite-plugin-svelte only has a
+  component's CSS after compiling it; a style request that comes first gets the raw file, and Vite caches that answer
+  until restart. It came back on a clean restart with no file changes (Screen.svelte raw → black operator), most likely
+  WebKitGTK requesting style URLs it knew from its disk cache before the component compiled. A curl of the style URL on
+  a fresh server reproduced it every time. Production builds were never affected (they emit one CSS file).
   The browser parses the `<style>` rules out of it unscoped, so e.g. Remote's `svg { width: 30px }` hit every icon.
   Production builds are not affected. Fix: restart `npm run tauri dev` (an edit to the file does not clear it).
 - **Unreadable text under a dark GTK theme**: native buttons take their text colour from the OS theme, so a hard-coded
