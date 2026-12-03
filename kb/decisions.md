@@ -123,3 +123,7 @@ Newest first. One line of decision, one line of why.
 - 2026-11-30: Generale is the first Settings tab (Ctrl 1); Settings still opens on Temi. Why: user's call.
 - 2026-11-30: Tab panes with inputs (operator Canti/Bibbia, phone Canti/Bibbia, Settings → Importa) stay mounted and are hidden with `hidden`, not `{#if}`. Why: `{#if}` destroyed the component and its search, picks, picked files and running download on every tab switch.
 - 2026-11-30: One left-column width for Canti and Bibbia (was 400/520 per tab; old saved installs keep the Bible width). Why: switching tab moved the divider and re-wrapped the middle column by 120px; layout stability beats the extra song-list room.
+- **Autosave is optional, per PC, two switches** (2026-12-02), in Settings → Generale, stored in localStorage
+  (`src/prefs.svelte.js`, `churchdisplay-prefs`). Settings autosave defaults on (off: Salva / Ctrl S, «Annulla modifiche»,
+  and leaving asks «Salva ed esci / Esci senza salvare / Resta»); song autosave defaults off because every save is a
+  history version. Why: user request; each operator decides how their PC behaves.

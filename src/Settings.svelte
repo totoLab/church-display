@@ -6,8 +6,10 @@
   import Screen, { DEFAULT } from './Screen.svelte';
   import Import from './Import.svelte';
   import { untrack } from 'svelte';
+  import { prefs, setPref } from './prefs.svelte.js';
 
-  // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows.
+  // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows, unless this
+  // PC turned autosave off (Generale): then changes wait for Salva (Ctrl S) and leaving asks first.
   let { onclose = () => {} } = $props();
 
   let s = $state(null); // the whole settings object, as the core keeps it
@@ -21,7 +23,7 @@
     try { const v = sessionStorage.getItem(key); sessionStorage.removeItem(key); return v; } catch { return null; }
   }
   let cur = $state(''); // theme being edited
-  let status = $state(''); // '', 'saving', 'saved', or an error
+  let status = $state(''); // '', 'unsaved' (autosave off), 'saving', 'saved', or an error
   let confirmDelete = $state(false);
 
   // What the core had when this screen last loaded or saved. Saves send it along, so the core applies only what was
@@ -47,29 +49,53 @@
     monitors = r.monitors;
   }
 
-  // Debounced save.
+  // Every change calls save(): debounced, or with autosave off just marked as waiting for Salva.
   let timer;
+  let fromTab = ''; // the tab of the last change
   let failedTab = $state(''); // the tab whose save failed: its nav entry gets the red dot
   function save() {
-    status = 'saving';
-    const fromTab = tab;
+    fromTab = tab;
     clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const [snap, from] = [$state.snapshot(s), base];
-      base = snap;
-      const r = await post('/api/settings', { settings: snap, base: from });
-      if (r.error) {
-        status = r.error;
-        failedTab = fromTab;
-        return adopt((await api('/api/settings')).settings); // show what is really saved
-      }
-      status = 'saved';
-      failedTab = '';
-    }, 300);
+    if (!prefs.settingsAutosave) return void (status = 'unsaved');
+    status = 'saving';
+    timer = setTimeout(commit, 300);
+  }
+  async function commit() {
+    clearTimeout(timer);
+    status = 'saving';
+    const [snap, from] = [$state.snapshot(s), base];
+    base = snap;
+    const r = await post('/api/settings', { settings: snap, base: from });
+    if (r.error) {
+      status = r.error;
+      failedTab = fromTab;
+      adopt((await api('/api/settings')).settings); // show what is really saved
+      return false;
+    }
+    status = 'saved';
+    failedTab = '';
+    return true;
+  }
+  // Salva / Ctrl S. Also run before anything that would lose changes still waiting (leaving, a language reload).
+  const saveNow = () => (status === 'unsaved' ? commit() : Promise.resolve(true));
+  async function discard() {
+    adopt((await api('/api/settings')).settings);
+    status = '';
+    askLeave = false;
+  }
+  // Leaving with changes not saved asks Salva ed esci / Esci senza salvare / Resta.
+  let askLeave = $state(false);
+  function leave() {
+    if (status === 'unsaved') return void (askLeave = true);
+    onclose();
+  }
+  function setAutosave(on) {
+    setPref('settingsAutosave', on);
+    if (on) saveNow(); // nothing should stay waiting for a button that is gone
   }
 
   // Sync brought in changes (the core bumps `library`): show them, unless this screen has edits not saved yet.
-  const unsaved = () => status === 'saving' || JSON.stringify($state.snapshot(s)) !== JSON.stringify(base);
+  const unsaved = () => status === 'saving' || status === 'unsaved' || JSON.stringify($state.snapshot(s)) !== JSON.stringify(base);
   $effect(() => {
     live.library;
     untrack(async () => {
@@ -101,7 +127,7 @@
 
   let theme = $derived(s?.themes.find((t) => t.id === cur));
   // A message that isn't the saving indicator or a success is an error: it turns red and marks the tab.
-  let failed = $derived(!!status && !['saving', 'saved', t('Versione ripristinata')].includes(status));
+  let failed = $derived(!!status && !['unsaved', 'saving', 'saved', t('Versione ripristinata')].includes(status));
   // Themes saved before the text effects existed lack those fields until the core fills them in; read with a fallback.
   const v = (k) => theme[k] ?? DEFAULT[k];
   const set = (k, val) => ((theme[k] = val), save());
@@ -200,7 +226,7 @@
     // Not saved yet: just put it back. Otherwise bring it back from the history like Temi eliminati does.
     // ponytail: 'saving' also covers a POST already in flight; putting it back still works (the next save diffs it
     // in as an addition), it just leaves a delete + re-add in the history. Track the in-flight request if that matters.
-    if (status === 'saving') return s.themes.splice(at, 0, th), (cur = th.id), save();
+    if (status === 'saving' || status === 'unsaved') return s.themes.splice(at, 0, th), (cur = th.id), save();
     const d = (await api('/api/themes/deleted')).find((x) => x.theme.id === th.id);
     if (d) restore(d.theme.id, d.hlc);
   }
@@ -259,9 +285,10 @@
   const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
-    if (e.key === 'Escape' && (big || menuOpen || confirmDelete)) return e.preventDefault(), (big = menuOpen = confirmDelete = false);
-    if (e.key === 'Escape' || (ctrl && e.key === ',')) return e.preventDefault(), onclose();
+    if (e.key === 'Escape' && (big || menuOpen || confirmDelete || askLeave)) return e.preventDefault(), (big = menuOpen = confirmDelete = askLeave = false);
+    if (e.key === 'Escape' || (ctrl && e.key === ',')) return e.preventDefault(), leave();
     if (!ctrl) return;
+    if (e.key === 's') return e.preventDefault(), saveNow();
     const n = TABS[+e.key - 1];
     if (n) return e.preventDefault(), (tab = n);
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
@@ -270,7 +297,8 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} onpointerdown={(e) => menuOpen && !e.target.closest('.menu') && (menuOpen = false)} />
+<!-- Capture: runs before the song editor underneath, which then sees defaultPrevented and leaves Esc / Ctrl S alone. -->
+<svelte:window onkeydowncapture={onkey} onpointerdown={(e) => menuOpen && !e.target.closest('.menu') && (menuOpen = false)} />
 
 {#snippet slider(label, k, min, max, step, unit = '', scale = 1)}
   <div class="f">
@@ -304,12 +332,23 @@
 
 <div class="overlay" role="dialog" aria-modal="true" aria-label={t('Impostazioni')}>
   <header>
-    <button class="back" aria-label={t('Indietro')} title={t('Indietro') + ' (Esc)'} onclick={onclose}><Icon name="arrow-left" /></button>
+    <button class="back" aria-label={t('Indietro')} title={t('Indietro') + ' (Esc)'} onclick={leave}><Icon name="arrow-left" /></button>
     <b>{t('Impostazioni')}</b>
     <span class="grow"></span>
-    <span class="status" class:err={failed}>
-      {status === 'saving' ? t('Salvataggio…') : status === 'saved' ? t('Salvato') : status}
-    </span>
+    {#if askLeave}
+      <span class="status warn">{t('Modifiche non salvate.')}</span>
+      <button class="primary" onclick={async () => (await saveNow()) && onclose()}><Icon name="check" />{t('Salva ed esci')}</button>
+      <button class="on" onclick={onclose}>{t('Esci senza salvare')}</button>
+      <button onclick={() => (askLeave = false)}>{t('Resta')}</button>
+    {:else}
+      <span class="status" class:err={failed} class:warn={status === 'unsaved'}>
+        {status === 'unsaved' ? t('Modifiche non salvate.') : status === 'saving' ? t('Salvataggio…') : status === 'saved' ? t('Salvato') : status}
+      </span>
+      {#if !prefs.settingsAutosave}
+        {#if status === 'unsaved'}<button onclick={discard}><Icon name="undo" />{t('Annulla modifiche')}</button>{/if}
+        <button class="primary" disabled={status !== 'unsaved'} onclick={saveNow}><Icon name="check" />{t('Salva')}<small>Ctrl S</small></button>
+      {/if}
+    {/if}
     <LiveStatus />
   </header>
 
@@ -505,11 +544,18 @@
       <!-- Named in both languages: whoever can't read the current one still finds it. -->
       <h3 class="first"><label for="ui-lang">Lingua · Language</label></h3>
       <p class="hint">{t('La lingua dei menu su questo PC. Canti e Bibbia restano nella loro lingua.')}</p>
-      <select id="ui-lang" class="lang" value={choice} onchange={(e) => { try { sessionStorage.setItem(REOPEN, tab); } catch {} setLang(e.currentTarget.value); }}>
+      <select id="ui-lang" class="lang" value={choice} onchange={async (e) => { const v = e.currentTarget.value; if (!(await saveNow())) return; try { sessionStorage.setItem(REOPEN, tab); } catch {} setLang(v); }}>
         <option value="">{t('Lingua del sistema')}</option>
         <option value="it">Italiano</option>
         <option value="en">English</option>
       </select>
+
+      <h3>{t('Salvataggio automatico')}</h3>
+      <p class="hint">{t('Vale solo per questo PC.')}</p>
+      <label class="chk"><input type="checkbox" checked={prefs.settingsAutosave} onchange={(e) => setAutosave(e.currentTarget.checked)} />{t('Impostazioni: salva ogni modifica subito')}</label>
+      <p class="hint sub">{t('Spento: le modifiche aspettano «Salva» (Ctrl S) e il proiettore le mostra solo dopo.')}</p>
+      <label class="chk"><input type="checkbox" checked={prefs.songAutosave} onchange={(e) => setPref('songAutosave', e.currentTarget.checked)} />{t('Canti: salva da solo mentre scrivi')}</label>
+      <p class="hint sub">{t('Salva un paio di secondi dopo che smetti di scrivere. Ogni salvataggio è una versione nella cronologia del canto.')}</p>
     </div>
   {:else if tab === 'import'}
     <!-- Import is below, always mounted: picked files and a running download survive a tab change. -->
@@ -616,6 +662,10 @@
   .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .grow { flex: 1; }
   .status { color: var(--muted); font-size: 0.9rem; }
+  .status.warn { color: var(--live-ink); font-weight: 600; }
+  header > button:not(.back) { height: 40px; padding: 0 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  header > button small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+  header > button:disabled { opacity: 0.45; cursor: default; }
   .status.err, .error { color: var(--live-ink); font-weight: 600; }
   .back { width: 40px; height: 40px; padding: 0; justify-content: center; margin-left: -8px; }
   .lang { width: auto; min-width: 240px; }
@@ -719,7 +769,7 @@
   input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: var(--border); }
   input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
   input[type='color'] { width: 56px; height: 36px; padding: 2px; flex: none; }
-  input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; accent-color: var(--accent); }
+  input[type='radio'] { width: 22px; height: 22px; accent-color: var(--accent); }
   .file { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; gap: 8px; }
   .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }

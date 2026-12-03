@@ -81,7 +81,8 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo. Ignored with
   Ctrl/Alt/Cmd held (Ctrl L must not show the logo) and while typing in a field, except PgUp/PgDn in a search box.
 - **Settings:** Ctrl , opens them (not while the help sheet is open); Esc or Ctrl , again closes.
-  Inside, Ctrl 1…6 picks a tab in nav order (1 = Generale, 2 = Temi … 6 = Importa) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
+  Inside, Ctrl S saves when autosave is off (Settings' handler is `onkeydowncapture` and `preventDefault`s, so the song
+  editor underneath ignores the same Esc / Ctrl S). Ctrl 1…6 picks a tab in nav order (1 = Generale, 2 = Temi … 6 = Importa) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
 - **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
   Ctrl ← / Ctrl → (also Ctrl 1 / 2) switch Canti / Bibbia and focus that search; not in the editor's fields (word jump).
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);
@@ -109,7 +110,9 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
   1080p, about 10+ lines) the card warns, with **Dividi in due** (at the blank line nearest the middle, else the middle line).
   On the real library about 1 slide in 1500 is flagged.
 - **Copia in un'altra raccolta** (needs no unsaved changes): saves a copy with the next free number there and opens the copy.
-- **Explicit Salva (Ctrl S)**: each save is a history entry. **Aggiorna lo schermo** once saved, and only while this song is
+- **Explicit Salva (Ctrl S)**: each save is a history entry. Optional **autosave** (Settings → Generale, per PC, off by
+  default): 2 s after the last edit, once there is a title and a songbook; it doesn't reload the song (cursor stays), and
+  with it on, closing or opening another song saves instead of asking. **Aggiorna lo schermo** once saved, and only while this song is
   on air: saving never touches the screen; this button puts the saved version on screen on the same slide (a typo fix
   mid-service). Showing a song is the list's job, so the editor has no "show" button for songs not on air. Elimina canto with inline confirm.
 - **Cronologia:** every version (date, title or "Eliminato", this PC / other PC); **Ripristina questa versione** appends it as
