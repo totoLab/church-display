@@ -40,7 +40,7 @@
   <div class="grid" class:big>
     {#each live.slides as s, i (live.pdf.hash + i)}
       <button bind:this={els[i]} class="page" class:cur={i === live.index && onAir} aria-label={t('Pagina {n}', { n: s.label })} onclick={() => send({ cmd: 'goto', index: i })}>
-        <span class="thumb"><img src={thumbUrl(live.pdf.hash, i + 1)} alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} /></span>
+        <img class="thumb" src={thumbUrl(live.pdf.hash, i + 1)} alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
         <span class="tags">
           <span class="tag">{s.label}</span>
           {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{/if}
@@ -81,7 +81,8 @@
   .grid.big { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .page { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; }
   .page.cur { border: 3px solid var(--live); background: var(--live-bg); padding: 6px; }
-  .thumb { aspect-ratio: 4 / 3; display: grid; place-items: center; background: var(--chip); border-radius: 6px; overflow: hidden; }
-  .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
+  /* The slot's size lives on the <img> itself: a box sized by aspect-ratio with an img at max-height: 100% inside was
+     a size loop that iOS Safari solved as zero height (no thumbnails) and WebKitGTK as overflow (cropped page). */
+  .thumb { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--chip); border-radius: 6px; }
   .big .card { font-size: 1.1rem; padding: 12px 14px; }
 </style>
