@@ -127,7 +127,7 @@ again), and one row under it: a segmented Adatta | Riempi | Larghezza and a Marg
 hint text: the floating zoom says "this is a viewer", and the preview shows the grab cursor only when the page is
 bigger than it (dragging then moves the page). Wheel zooms about the pointer, double click shows the whole page.
 Phone: a fourth tab Documenti (list only), the live tab shows the page grid in
-two columns, and a row of four buttons above Indietro/Avanti: Riduci, Ingrandisci, Intera, and the current layout
+two columns, and one slim row above Indietro/Avanti: a − / % / + group (tap the % = whole page) and the current layout
 (tap = next layout).
 
 ## Song editor (`src/SongEditor.svelte`, PC only)

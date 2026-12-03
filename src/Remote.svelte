@@ -114,11 +114,13 @@
       <div class="controls">
         {#if pdf}
           <!-- PDF on air: zoom keeps the centre; the layout button cycles adatta → riempi → larghezza. -->
-          <div class="quad">
-            <button onclick={pdfZoomOut} disabled={pdf.zoom <= 1}><Icon name="zoom-out" />{t('Riduci')}</button>
-            <button onclick={pdfZoomIn} disabled={pdf.zoom >= 5}><Icon name="zoom-in" />{t('Ingrandisci')}</button>
-            <button onclick={pdfReset}><Icon name="maximize" />{t('Intera')}</button>
-            <button onclick={pdfNextFit}><Icon name="monitor" />{FIT_NAMES[pdf.fit]}</button>
+          <div class="pz">
+            <div class="zoom">
+              <button onclick={pdfZoomOut} disabled={pdf.zoom <= 1} aria-label={t('Riduci')}>−</button>
+              <button class="pct" onclick={pdfReset} aria-label={t('Pagina intera')}>{Math.round(pdf.zoom * 100)}%</button>
+              <button onclick={pdfZoomIn} disabled={pdf.zoom >= 5} aria-label={t('Ingrandisci')}>+</button>
+            </div>
+            <button class="fit" onclick={pdfNextFit}><Icon name="monitor" />{FIT_NAMES[pdf.fit]}</button>
           </div>
         {/if}
         <div class="pair">
@@ -172,10 +174,14 @@
   .pair button { height: 72px; border-radius: 16px; font-weight: 600; font-size: 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
   .pair.small button { flex-direction: row; gap: 8px; height: 52px; border-radius: 14px; font-size: 1.05rem; font-weight: 700; border-width: 2px; }
   svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-  .quad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .quad button { height: 56px; padding: 0 2px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 0.8rem; font-weight: 600; }
-  .quad button:disabled { opacity: 0.45; }
-  .quad :global(.icon) { width: 1.4em; height: 1.4em; }
+  /* PDF on air: − % + (the % = whole page) and the layout button (tap = next layout), one slim row. */
+  .pz { display: grid; grid-template-columns: 3fr 2fr; gap: 6px; }
+  .zoom { display: grid; grid-template-columns: 1fr 1.3fr 1fr; border: 1px solid var(--control-border); border-radius: 12px; overflow: hidden; }
+  .zoom button { height: 48px; border: 0; border-radius: 0; font-size: 1.3rem; font-weight: 700; }
+  .zoom button + button { border-left: 1px solid var(--control-border); }
+  .zoom .pct { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+  .zoom button:disabled { opacity: 0.4; }
+  .fit { height: 50px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; }
   nav { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 64px; background: var(--panel); border-top: 1px solid var(--border); }
   nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 0; border-top: 3px solid transparent; background: transparent; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
   nav button :global(.icon) { width: 1.4em; height: 1.4em; }

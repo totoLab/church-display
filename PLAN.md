@@ -103,7 +103,7 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
   move), wheel zooms. No hint text.
 - **Keys:** ←/→ PgUp/PgDn pages (presenter clickers send these); `+`/`-` zoom; `0` back to 1×; `F` cycles the fit mode;
   Shift+arrows pan when zoomed; Ctrl+O opens a PDF.
-- **Phone:** Documenti tab (recent list, tap = on air), next/prev, zoom −/+, reset, fit mode. The live screen shows the page
+- **Phone:** Documenti tab (recent list, tap = on air), next/prev, one row of −/%/+ (% = whole page) and the fit mode. The live screen shows the page
   thumbnails (from the core, never the PDF itself) in place of the lyrics/verses list, page on air highlighted and followed.
 - **PowerPoint (M3)** converts to PDF and reuses all of this.
 

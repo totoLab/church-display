@@ -446,7 +446,6 @@ export const EN = {
   'Riduci': 'Zoom out',
   'Ingrandisci': 'Zoom in',
   'Pagina intera': 'Whole page',
-  'Intera': 'Whole',
   'Ritaglia margini': 'Trim margins',
   'Margini': 'Margins',
   'pagina': 'page',
