@@ -4,7 +4,8 @@
   import { send, api, post, live } from './live.svelte.js';
 
   // `compact`: phone layout (one picker at a time). `onshown`: called after a verse is sent live.
-  let { compact = false, onshown = () => {} } = $props();
+  // `onpreview(book, chapter, verse)`: PC with preview on: the chapter opens in the middle column instead of going on air.
+  let { compact = false, onshown = () => {}, onpreview = null } = $props();
   let translation = $state('');
   let books = $state([]);
   let ref = $state('');
@@ -71,10 +72,11 @@
   let verses = $derived(book && sel.chapter ? Array.from({ length: book.chapters[sel.chapter - 1] }, (_, i) => i + 1) : []);
 
   function show(b, chapter, verse) {
-    send({ cmd: 'show_verse', book: b, chapter, verse });
+    if (onpreview) onpreview(b, chapter, verse);
+    else send({ cmd: 'show_verse', book: b, chapter, verse });
     sel = { book: b, chapter, verse };
     ot = b <= 39; // the book grid follows what went on air (e.g. a typed reference)
-    onshown();
+    if (!onpreview) onshown();
   }
   /** Shows what is typed (looked up now if the live answer is behind the typing); true if a verse went on air. */
   async function submit() {

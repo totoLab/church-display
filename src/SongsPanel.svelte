@@ -8,7 +8,8 @@
   // `onedit(id, book, newBook)`: PC only; opens the editor from the deleted-songs list ('' = new song).
   // While the editor is open, `onpick` replaces "show live" (clicking a song opens it in the editor) and
   // `current` is the song being edited.
-  let { big = false, onshown = () => {}, onedit = null, onpick = null, current = '' } = $props();
+  // `onpreview(id)`: PC with preview on (Settings → Generale): a click shows the song in the middle column, not on air.
+  let { big = false, onshown = () => {}, onedit = null, onpick = null, onpreview = null, current = '' } = $props();
   let q = $state('');
   let books = $state([]); // [{ name, count }]
   let loaded = $state(false); // songbook list arrived (an empty library is not "loading")
@@ -77,6 +78,7 @@
 
   function show(id) {
     if (onpick) return onpick(id);
+    if (onpreview) return onpreview(id);
     send({ cmd: 'show_song', id });
     onshown();
   }
@@ -122,7 +124,7 @@
     {#if q}<button class="clear" aria-label={t('Cancella ricerca')} onclick={(e) => { q = ''; e.currentTarget.previousElementSibling.focus(); }}><Icon name="x" /></button>{/if}
   </div>
   {#if onpick}<p class="mode">{t("Stai modificando: un clic su un canto lo apre nell'editor.")}</p>{/if}
-  {#if results?.length && !big}<p class="keyhint"><kbd>↓</kbd> <kbd>↑</kbd> {t('scegli')} · <kbd>{t('Invio')}</kbd> {t('mostra')} · <kbd>Esc</kbd> {t('esci')}</p>{/if}
+  {#if results?.length && !big}<p class="keyhint"><kbd>↓</kbd> <kbd>↑</kbd> {t('scegli')} · <kbd>{t('Invio')}</kbd> {onpreview ? t('anteprima') : t('mostra')} · <kbd>Esc</kbd> {t('esci')}</p>{/if}
   <div class="books scrolls flush">
     {#each groups as g (g.name)}
       <div class="group">

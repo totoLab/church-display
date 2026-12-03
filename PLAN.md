@@ -4,7 +4,7 @@ Open-source church projection software: songs + Bible, live-first, phone remote,
 library synced over the internet. Tauri (Rust core + web UI). Windows at church, Linux at home.
 
 ## Principles
-- **Live-first, zero training.** No schedule. Search → click → it's on screen.
+- **Live-first, zero training.** No schedule. Search → click → it's on screen (or, with the optional per-PC preview, click → check → go live).
   Every action reachable in ≤ 2 clicks or one shortcut. Big, obvious Blank / Logo buttons.
 - **One live state, many viewers.** The Rust core owns the live state. Operator window,
   projector, confidence monitor and phone remote are all clients of the same WebSocket.
