@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 /// How a page is laid out on the screen. Stretching is left out on purpose: it distorts text.
 pub const FITS: [&str; 3] = ["fit", "fill", "width"];
 pub const MAX_ZOOM: f32 = 5.0;
+pub const MAX_PAGES: usize = 10_000;
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Doc {
@@ -127,8 +128,12 @@ impl Docs {
         if n.pages == 0 {
             return Err(bad("il PDF non ha pagine"));
         }
+        // The count comes from the client (any device on the LAN) and sizes the slides and crops: keep it sane.
+        if n.pages > MAX_PAGES {
+            return Err(bad("il PDF ha troppe pagine"));
+        }
         let full = [0.0, 0.0, 1.0, 1.0];
-        let crops = (0..n.pages).map(|i| n.crops.get(i).copied().filter(|c| sane_crop(c)).unwrap_or(full)).collect();
+        let crops = (0..n.pages).map(|i| n.crops.get(i).copied().filter(sane_crop).unwrap_or(full)).collect();
         let name = n.name.trim().trim_end_matches(".pdf").trim_end_matches(".PDF").trim();
         let name = if name.is_empty() { "Documento" } else { name }.to_string();
         let doc = match self.list.iter_mut().find(|d| d.hash == n.hash) {
@@ -282,6 +287,7 @@ mod tests {
         assert_eq!(known, None);
         assert!(docs.file(&hash).is_some());
         let d = docs.add(NewDoc { hash: hash.clone(), name: "Notices.pdf".into(), pages: 2, crops: vec![[0.1, 0.1, 0.9, 0.9], [5.0, 0.0, 1.0, 1.0]] }).unwrap();
+        assert!(docs.add(NewDoc { hash: hash.clone(), name: "x".into(), pages: MAX_PAGES + 1, crops: vec![] }).is_err());
         assert_eq!(d.name, "Notices");
         assert_eq!(d.crops, vec![[0.1, 0.1, 0.9, 0.9], [0.0, 0.0, 1.0, 1.0]]); // the broken box falls back to the page
         assert_eq!(d.fit, "fit");

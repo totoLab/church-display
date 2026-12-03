@@ -464,6 +464,7 @@ export const EN = {
 export const SERVER = {
   'non è un file PDF': 'not a PDF file',
   'il PDF non ha pagine': 'the PDF has no pages',
+  'il PDF ha troppe pagine': 'the PDF has too many pages',
   'file del documento mancante': 'the document file is missing',
   'miniatura non valida': 'invalid thumbnail',
   'pagina inesistente': 'no such page',
