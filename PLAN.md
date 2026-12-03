@@ -169,7 +169,9 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
 
 ## Backlog
 Small issues raised during use, not yet scheduled.
-- (empty)
+- Phone can't move (pan) a zoomed PDF: zoom keeps the centre, so a corner is out of reach from the phone; only the
+  operator can drag the preview or use Shift+arrows. Preferred fix: drag the on-air page thumbnail, with a frame showing
+  the part on screen. Alternatives: an arrow pad shown only when zoomed, or leave framing to the operator.
 
 ## Risks
 - **VideoPsalm format is undocumented**: verify in M0 with real files.
