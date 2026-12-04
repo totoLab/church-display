@@ -108,7 +108,7 @@ export const EN = {
   'logo (di nuovo: lo toglie)': 'logo (again: removes it)',
   'Cercare': 'Search',
   'vai alla casella di ricerca': 'go to the search box',
-  'scheda precedente / successiva: Canti, Bibbia, Documenti (anche Ctrl 1 … 3)': 'previous / next tab: Songs, Bible, Documents (also Ctrl 1 … 3)',
+  'scheda precedente / successiva: Canti, Bibbia, File (anche Ctrl 1 … 3)': 'previous / next tab: Songs, Bible, Files (also Ctrl 1 … 3)',
   'nei risultati: scegli il canto': 'in the results: pick the song',
   'Invio': 'Enter',
   'mostra il canto scelto o il versetto scritto': 'show the picked song or the typed verse',
@@ -419,7 +419,7 @@ export const EN = {
   '«{name}» eliminato': '“{name}” deleted',
 
   // Documents (PDF)
-  'Documenti': 'Documents',
+  'File': 'Files',
   'Cerca documento': 'Search documents',
   'Cerca documento per nome': 'Search documents by name',
   'Cerca per nome…': 'Search by name…',
@@ -430,7 +430,7 @@ export const EN = {
   'Elimina {name} da questo PC': 'Delete {name} from this PC',
   'Elimina da questo PC': 'Delete from this PC',
   'Nessun documento trovato': 'No documents found',
-  'Nessun documento. Si aggiungono dal computer, nella scheda Documenti.': 'No documents. Add them on the computer, in the Documents tab.',
+  'Nessun documento. Si aggiungono dal computer, nella scheda File.': 'No documents. Add them on the computer, in the Files tab.',
   'Trascina qui un PDF': 'Drag a PDF here',
   'oppure fai clic per sceglierlo. Resta su questo computer: non viene sincronizzato.': 'or click to choose one. It stays on this computer: it is not synced.',
   'Rilascia per aggiungere': 'Drop to add',

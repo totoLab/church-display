@@ -222,7 +222,7 @@
     ]],
     [t('Cercare'), [
       ['Ctrl K', t('vai alla casella di ricerca')],
-      ['Ctrl ←  /  Ctrl →', t('scheda precedente / successiva: Canti, Bibbia, Documenti (anche Ctrl 1 … 3)')],
+      ['Ctrl ←  /  Ctrl →', t('scheda precedente / successiva: Canti, Bibbia, File (anche Ctrl 1 … 3)')],
       ['↓  ↑', t('nei risultati: scegli il canto')],
       [t('Invio'), t('mostra il canto scelto o il versetto scritto')],
     ]],
@@ -301,7 +301,7 @@
     <div class="tabs">
       <button class:primary={tab === 'songs'} title="Ctrl 1" onclick={() => (tab = 'songs')}><Icon name="music" />{t('Canti')}</button>
       <button class:primary={tab === 'bible'} title="Ctrl 2" onclick={() => (tab = 'bible')}><Icon name="book" />{t('Bibbia')}</button>
-      <button class:primary={tab === 'docs'} title="Ctrl 3" onclick={() => (tab = 'docs')}><Icon name="file" />{t('Documenti')}</button>
+      <button class:primary={tab === 'docs'} title="Ctrl 3" onclick={() => (tab = 'docs')}><Icon name="file" />{t('File')}</button>
     </div>
     {#if tab === 'songs'}
       <!-- One "Nuovo" menu instead of two header buttons; picking an item closes it. -->

@@ -10,7 +10,7 @@
   import { MediaQuery } from 'svelte/reactivity';
 
   let tab = $state('live'); // live | songs | bible | docs
-  const tabs = [['live', t('In onda'), 'monitor'], ['songs', t('Canti'), 'music'], ['bible', t('Bibbia'), 'book'], ['docs', t('Documenti'), 'file']];
+  const tabs = [['live', t('In onda'), 'monitor'], ['songs', t('Canti'), 'music'], ['bible', t('Bibbia'), 'book'], ['docs', t('File'), 'file']];
   const sides = [['left', t('Sinistra')], ['right', t('Destra')]];
   // Same tests as the CSS below: phone/tablet held sideways, or a tablet (not a phone) held upright.
   const sideways = new MediaQuery('(orientation: landscape) and (pointer: coarse)');

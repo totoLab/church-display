@@ -166,7 +166,7 @@
       {#if docs && q.trim()}
         <p class="empty">{t('Nessun documento trovato')}</p>
       {:else if docs && big}
-        <p class="empty">{t('Nessun documento. Si aggiungono dal computer, nella scheda Documenti.')}</p>
+        <p class="empty">{t('Nessun documento. Si aggiungono dal computer, nella scheda File.')}</p>
       {:else if docs}
         <button class="drop" onclick={pick}>
           <Icon name="file" />
