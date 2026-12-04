@@ -171,6 +171,7 @@
   .layout summary::-webkit-details-marker { display: none; }
   .layout summary :global(.icon) { width: 1.4em; height: 1.4em; }
   .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; display: grid; grid-template-columns: auto repeat(3, auto); align-items: center; gap: 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); white-space: nowrap; }
+  .menu span { grid-column: 1; } /* sideways rows have 2 options, the grid has room for 3 */
   .menu button { height: 44px; padding: 0 14px; }
   .menu button.on { background: var(--accent); border-color: var(--accent); }
   /* Live controls as a side column: always when sideways, by choice on a tablet held upright (header layout menu). */
