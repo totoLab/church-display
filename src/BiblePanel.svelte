@@ -2,8 +2,9 @@
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
   import { send, api, post, live } from './live.svelte.js';
+  import { MediaQuery } from 'svelte/reactivity';
 
-  // `compact`: phone layout (one picker at a time). `onshown`: called after a verse is sent live.
+  // `compact`: touch layout (big buttons); on a phone the pickers come one at a time (`stepped`), on a tablet side by side. `onshown`: called after a verse is sent live.
   // `onpreview(book, chapter, verse)`: PC with preview on: the chapter opens in the middle column instead of going on air.
   let { compact = false, onshown = () => {}, onpreview = null } = $props();
   let translation = $state('');
@@ -12,7 +13,10 @@
   let found = $state(null); // lookup result for what is typed
   let error = $state('');
   let sel = $state({ book: null, chapter: null, verse: null });
-  let step = $state('book'); // compact only: book | chapter | verse
+  let step = $state('book'); // stepped only: book | chapter | verse
+  // A tablet (both sides ≥ 600 px) has room for book | chapter | verse at once; a phone, either way round, doesn't.
+  const tablet = new MediaQuery('(pointer: coarse) and (min-width: 600px) and (min-height: 600px)');
+  const stepped = $derived(compact && !tablet.current);
   let ot = $state(false); // testament shown in the book grid
   let saved = $state([]); // every stored Bible (Settings → Importa adds them); the picker shows when there are several
 
@@ -108,7 +112,7 @@
   const label = $derived(found ? `${found.name} ${found.chapter}:${found.verse}${found.to > found.verse ? '-' + found.to : ''}` : '');
 </script>
 
-<div class="panel scrolls" class:flush={!compact} class:compact>
+<div class="panel scrolls" class:flush={!compact} class:compact class:stepped class:sidebyside={compact && !stepped}>
   {#if saved.length > 1}
     <div class="which">
       <label for="bible-which">{t('Bibbia')}</label>
@@ -132,14 +136,14 @@
     {:else if error}
       <div class="err">{error}</div>
     {:else}
-      <div class="hint">{t('Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16')}<br />{t('Invio per mostrare · Esc per uscire')}</div>
+      <div class="hint">{t('Esempi: gv 3 16 · gv 3:16-18 · sal 23 · john 3 16')}{#if !compact}<br />{t('Invio per mostrare · Esc per uscire')}{/if}</div>
     {/if}
   </div>
   {#if !translation && books.length === 0}<div class="err">{t('Nessuna Bibbia importata')}</div>{/if}
 
   <div class="or"><span>{t('oppure scegli')}</span></div>
 
-  {#if compact}
+  {#if stepped}
     <div class="steps">
       <button class:primary={step === 'book'} onclick={() => (step = 'book')}>{book ? book.name : t('Libro')}</button>
       <button class:primary={step === 'chapter'} disabled={!book} onclick={() => (step = 'chapter')}>{sel.chapter ? t('Cap. {n}', { n: sel.chapter }) : t('Capitolo')}</button>
@@ -148,7 +152,7 @@
   {/if}
 
   <div class="pickers">
-    {#if !compact || step === 'book'}
+    {#if !stepped || step === 'book'}
       <div class="col">
         <div class="cap">{t('Libro · Testamento')}</div>
         <div class="testament" role="group" aria-label={t('Testamento')}>
@@ -167,11 +171,11 @@
         {/each}
       </div>
     {/if}
-    {#if !compact || step !== 'book'}
+    {#if !stepped || step !== 'book'}
       <div class="col">
-        {#if !compact || step === 'chapter'}
-          <div class="cap">{t('Capitolo')}</div>
-          <div class="grid nums">
+        {#if !stepped || step === 'chapter'}
+          <div class="cap chap">{t('Capitolo')}</div>
+          <div class="grid nums chap">
             {#each chapters as c (c)}
               <button class:primary={sel.chapter === c} onclick={() => pickChapter(c)}>{c}</button>
             {:else}
@@ -179,9 +183,9 @@
             {/each}
           </div>
         {/if}
-        {#if !compact || step === 'verse'}
-          <div class="cap">{t('Versetto')}</div>
-          <div class="grid nums">
+        {#if !stepped || step === 'verse'}
+          <div class="cap vers">{t('Versetto')}</div>
+          <div class="grid nums vers">
             {#each verses as v (v)}
               <button class:on={sel.verse === v} onclick={() => show(sel.book, sel.chapter, v)}>{v}</button>
             {:else}
@@ -242,8 +246,28 @@
   .compact .grid button { height: 48px; font-size: 1rem; }
   .compact .nums { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   .compact .books { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  /* Tablet: search on top, then book | chapter | verse, each column scrolling on its own (a long book's chapters can't push the verses away). */
+  .sidebyside .pickers { flex: 1; min-height: 300px; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); align-items: stretch; }
+  .sidebyside .pickers > .col:first-child { grid-area: 1 / 1 / 3 / 2; overflow-y: auto; }
+  .sidebyside .pickers > .col:last-child { display: contents; }
+  .sidebyside .chap { grid-column: 2; }
+  .sidebyside .vers { grid-column: 3; }
+  .sidebyside .grid.chap, .sidebyside .grid.vers { grid-row: 2; overflow-y: auto; align-content: start; }
+  .sidebyside .nums { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
+  .sidebyside .books { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  /* Phone held sideways (too short for a stack): search and steps in a left column, the picker filling the right one and scrolling alone. */
   @media (orientation: landscape) and (pointer: coarse) {
-    .compact .nums { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-    .compact .books { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .stepped { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: repeat(6, auto) minmax(0, 1fr); column-gap: 16px; row-gap: 10px; overflow: hidden; }
+    .stepped > * { grid-column: 1; }
+    .stepped > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .stepped .or { display: none; }
+    /* No examples line: no room, and the box's placeholder already shows one. min-height 0 let iOS shrink the row under its text. */
+    .stepped .say { min-height: auto; }
+    .stepped .say .hint { display: none; }
+    .stepped .steps { grid-template-columns: 1fr; }
+    .stepped .steps button { height: 44px; }
+    .stepped .pickers { grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow-y: auto; }
+    .stepped .nums { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+    .stepped .books { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 </style>

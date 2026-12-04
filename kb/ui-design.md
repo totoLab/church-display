@@ -134,7 +134,9 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
 - The phone never shows edit controls.
 - Sideways (landscape on a touch screen: phones and tablets, not PC windows; button heights are capped and sit at the bottom
   of the column, within thumb reach on a tablet): tabs become a left rail, Indietro / Avanti (double height) /
-  Schermo vuoto / Logo a column on the right, title and subtitle share one line, Bible grids go to 10 numbers and 4 books per row.
+  Schermo vuoto / Logo a column on the right, title and subtitle share one line. The Bible tab on a sideways phone splits in two: Bible picker, reference + Mostra and the
+  Libro / Capitolo / Versetto steps stacked in a 250 px left column, the active grid (10 numbers or 4 books per row) filling the right
+  one and scrolling alone (stacked, the search block alone was ~340 px, so the first book started below the edge).
   CSS only. The rail is on the left so a thumb reaching for Avanti can't change tab.
   The header's layout button (columns icon, sideways only) puts each column on the left or right, both on one side
   allowed; stored per device in prefs (`railSide`, `controlsSide`), e.g. for left-handed readers. A tap outside closes it
@@ -149,7 +151,9 @@ Bottom tabs: **In onda | Canti | Bibbia**.
 - In onda: whole song (or chapter) as a scrollable list following the slide on air (the next slide stays in view below it); tap a card to put it on air;
   Indietro / Avanti and Schermo vuoto / Logo pinned at the bottom. The progress line sits flush under the header.
 - Canti: same songbook toggles as the PC, bigger rows. Choosing a song jumps back to In onda.
-- Bibbia: Bible picker on top (when more than one is saved), reference box + red **Mostra** button, then Libro → Capitolo → Versetto one step at a time.
+- Bibbia: Bible picker on top (when more than one is saved), reference box + red **Mostra** button, then Libro → Capitolo → Versetto one step at a time on a phone (`stepped`).
+  A tablet (coarse pointer, both sides ≥ 600 px) skips the steps: book | chapter | verse side by side, each column scrolling on its own
+  (`sidebyside`), so a long book's chapters can't push the verses off screen. The keyboard-only hint (Invio / Esc) is hidden on touch.
   `BiblePanel` is shared with the PC; anything hidden behind `compact` is a phone gap, so check it when the PC panel gains a feature.
 
 ## Projector (`src/Output.svelte`)
