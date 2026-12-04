@@ -134,6 +134,9 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
   of the column, within thumb reach on a tablet): tabs become a left rail, Indietro / Avanti (double height) /
   Schermo vuoto / Logo a column on the right, title and subtitle share one line, Bible grids go to 10 numbers and 4 books per row.
   CSS only. The rail is on the left so a thumb reaching for Avanti can't change tab.
+  The header's layout button (columns icon, sideways only) puts each column on the left or right, both on one side
+  allowed; stored per device in prefs (`railSide`, `controlsSide`), e.g. for left-handed readers. A tap outside closes it
+  (`<details>` doesn't by itself; window `pointerdown`, because iOS doesn't bubble clicks on plain areas).
 
 ## Phone remote (`src/Remote.svelte`)
 

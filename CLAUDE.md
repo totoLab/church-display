@@ -57,7 +57,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Phone browser, no app install, no PIN.
 - Can do: search and show a song, next/previous slide, search and show Bible verses, switch the active Bible, next/previous verse, blank, logo.
 - Live screen shows the whole song as a scrollable list (verse on air highlighted, list follows it) so the reader can see every verse.
-- Phone or tablet held sideways: the live controls (previous/next, blank, logo) form a vertical column on the right.
+- Phone or tablet held sideways: the tabs form a rail and the live controls (previous/next, blank, logo) a vertical column; each can be put on the left or right (both on one side allowed), per device, from a layout menu in the header. Default: tabs left, controls right.
 
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.

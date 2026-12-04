@@ -161,6 +161,10 @@ export const EN = {
   'Indietro': 'Back',
   'Diapositiva successiva': 'Next slide',
   'Avanti': 'Next',
+  'Sinistra': 'Left',
+  'Destra': 'Right',
+  'Schede': 'Tabs',
+  'Comandi': 'Controls',
 
   // Settings
   'Versione ripristinata': 'Version restored',

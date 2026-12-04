@@ -5,12 +5,18 @@
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
+  import { prefs, setPref } from './prefs.svelte.js';
 
   let tab = $state('live'); // live | songs | bible
   const tabs = [['live', t('In onda'), 'monitor'], ['songs', t('Canti'), 'music'], ['bible', t('Bibbia'), 'book']];
+  const sides = [['left', t('Sinistra')], ['right', t('Destra')]];
+  let layout = $state(); // the header's layout menu
 </script>
 
-<div class="app">
+<!-- pointerdown, not click: iOS doesn't bubble taps on plain areas up to window. -->
+<svelte:window onpointerdown={(e) => { if (layout?.open && !layout.contains(e.target)) layout.open = false; }} />
+
+<div class="app" class:rail-right={prefs.railSide === 'right'} class:ctl-left={prefs.controlsSide === 'left'}>
   {#if tab === 'live'}
     <header>
       <div class="titles">
@@ -18,6 +24,17 @@
         <small>{live.subtitle}</small>
       </div>
       <span class="status"><i class="dot" class:ok={live.connected}></i>{t(live.connected ? 'Connesso' : 'Non connesso')}</span>
+      <details class="layout" bind:this={layout}>
+        <summary aria-label={t('Disposizione')}><Icon name="columns" /></summary>
+        <div class="menu">
+          {#each [['railSide', t('Schede')], ['controlsSide', t('Comandi')]] as [k, label]}
+            <span>{label}</span>
+            {#each sides as [v, name]}
+              <button class:on={prefs[k] === v} onclick={() => setPref(k, v)}>{name}</button>
+            {/each}
+          {/each}
+        </div>
+      </details>
     </header>
     <main class="live">
       <div class="list">
@@ -82,6 +99,13 @@
   nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 0; border-top: 3px solid transparent; background: transparent; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
   nav button :global(.icon) { width: 1.4em; height: 1.4em; }
   nav button.cur { border-top-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .layout { display: none; position: relative; }
+  .layout summary { list-style: none; display: flex; padding: 6px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+  .layout summary::-webkit-details-marker { display: none; }
+  .layout summary :global(.icon) { width: 1.4em; height: 1.4em; }
+  .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); white-space: nowrap; }
+  .menu button { height: 44px; padding: 0 14px; }
+  .menu button.on { background: var(--accent); border-color: var(--accent); }
   /* Phone or tablet held sideways: tabs in a left rail, live controls stacked on the right. PC windows (fine pointer) are spared. */
   @media (orientation: landscape) and (pointer: coarse) {
     .app { display: grid; grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -99,5 +123,12 @@
     .pair button, .pair.small button { flex: 1; height: auto; min-height: 0; max-height: 88px; flex-direction: column; gap: 2px; font-size: 0.95rem; }
     .pair button.primary { flex: 2; max-height: 176px; }
     .pair.small button:first-child { margin-top: 10px; }
+    .layout { display: block; }
+    /* Each column can sit on either side (per device, from the header's layout menu). */
+    .rail-right { grid-template-columns: minmax(0, 1fr) 76px; }
+    .rail-right header, .rail-right main { grid-column: 1; }
+    .rail-right nav { grid-column: 2; border-right: 0; border-left: 1px solid var(--border); }
+    .ctl-left main.live { flex-direction: row-reverse; }
+    .ctl-left .controls { border-left: 0; border-right: 1px solid var(--border); }
   }
 </style>
