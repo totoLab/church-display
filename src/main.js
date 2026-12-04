@@ -16,3 +16,9 @@ mount(view, { target: document.getElementById('app') });
 
 // Changing the hash by hand only re-renders on reload; do it for the user.
 addEventListener('hashchange', () => location.reload());
+
+// Real scrollbar width for `.scrolls.flush` (theme.css): 0 with overlay scrollbars, ~10px with thin classic ones.
+const probe = document.body.appendChild(document.createElement('div'));
+probe.style.cssText = 'position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll';
+document.documentElement.style.setProperty('--sbw', `${probe.offsetWidth - probe.clientWidth}px`);
+probe.remove();

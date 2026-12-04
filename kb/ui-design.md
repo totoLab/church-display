@@ -19,6 +19,7 @@ Visual review (2026-11-28):
 - `.scrolls.flush` for a list in a 16px-padded column: the scrollbar sits in that padding, so the list's right edge lines
   up with the search box or title above it (song list, slide list, song editor).
 - Column splitters use `--border` at rest (they were the heaviest lines on screen), darker on hover, blue while focused/dragged.
+  The padding is `16px - --sbw`, the scrollbar width measured in main.js (0 with overlay scrollbars, as on WebKitGTK).
 - One small-label style: 0.75rem, bold, uppercase, letter-spaced, muted (IN ONDA, TEMA, Bible picker labels, Settings preview captions).
 - Help sheet: one `<kbd>` per key (keys in `KEYS` are split on two spaces; "oppure", "/", "…" go between chips), fixed key column in every group.
 - Settings: a back arrow left of the title closes it (Esc too); sliders are styled (the native dark track was the brightest thing on the page).

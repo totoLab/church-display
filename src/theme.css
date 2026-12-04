@@ -50,7 +50,8 @@
 .pane { display: contents; }
 .scrolls { scrollbar-gutter: stable; padding-right: 10px; }
 /* In a column with 16px side padding: the scrollbar sits in that padding, so the list lines up with what's above it. */
-.scrolls.flush { margin-right: -16px; padding-right: 6px; }
+/* --sbw (main.js) is the real scrollbar width: 0 for overlay scrollbars, so the padding makes up the whole 16px. */
+.scrolls.flush { margin-right: -16px; padding-right: calc(16px - var(--sbw, 10px)); }
 body { margin: 0; font-family: 'Inter Variable', Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
 button, input, select { font: inherit; color: var(--text); }
 button { cursor: pointer; touch-action: manipulation; background: var(--panel); border: 1px solid var(--control-border); border-radius: 10px; }
