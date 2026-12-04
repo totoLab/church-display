@@ -106,6 +106,10 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   showing (it used to discard on the second Esc). Esc in a search box or on the help sheet is `preventDefault`ed and the
   editor skips events with `defaultPrevented` (Svelte's delegated input handlers run before `svelte:window` ones).
 
+## Phone theme picker
+
+The phone's On air header has a theme picker (the "Connesso" word is hidden under 500 px to make room).
+
 ## Song editor (`src/SongEditor.svelte`, PC only)
 
 Shown **in the middle column**, so the song list (left) and the live column (right) stay visible. Opened from

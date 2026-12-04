@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, loadPreview, showPreview, isOnAir } from './live.svelte.js';
+  import { live, send, loadPreview, showPreview, isOnAir, api } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -45,6 +45,12 @@
   $effect(() => {
     if (!live.preview) preview = null;
   });
+  // Themes for the picker in the header; reloaded when themes change.
+  let themes = $state([]);
+  $effect(() => {
+    live.library;
+    api('/api/settings').then((r) => (themes = r.settings?.themes ?? []));
+  });
 </script>
 
 <!-- pointerdown, not click: iOS doesn't bubble taps on plain areas up to window. -->
@@ -62,7 +68,13 @@
           <small>{live.subtitle}</small>
         {/if}
       </div>
-      <span class="status"><i class="dot" class:ok={live.connected}></i>{t(live.connected ? 'Connesso' : 'Non connesso')}</span>
+      <span class="status"><i class="dot" class:ok={live.connected}></i><span class="word">{t(live.connected ? 'Connesso' : 'Non connesso')}</span></span>
+      <label class="theme">
+        <Icon name="palette" />
+        <select aria-label={t('Tema')} value={live.theme?.id ?? ''} onchange={(e) => send({ cmd: 'set_theme', id: e.currentTarget.value })}>
+          {#each themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
+        </select>
+      </label>
       {#if sideways.current || tabletUpright.current}
       <details class="layout" bind:this={layout}>
         <summary aria-label={t('Disposizione')}><Icon name="columns" /></summary>
@@ -132,6 +144,8 @@
   .status { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
   .dot.ok { background: var(--ok); }
+  /* Narrow phone: the dot alone, so the title keeps its room (the words stay for screen readers). */
+  @media (max-width: 500px) { .status .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
   main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   main.pad { padding: 14px 16px; }
   .list { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -149,11 +163,15 @@
   nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 0; border-top: 3px solid transparent; background: transparent; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
   nav button :global(.icon) { width: 1.4em; height: 1.4em; }
   nav button.cur { border-top-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .theme { display: flex; align-items: center; gap: 6px; }
+  /* 16px text: iOS zooms the page into smaller form fields. */
+  .theme select { max-width: 8.5rem; min-height: 40px; padding: 0 6px; font-size: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
   .layout { position: relative; }
   .layout summary { list-style: none; display: flex; padding: 6px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
   .layout summary::-webkit-details-marker { display: none; }
   .layout summary :global(.icon) { width: 1.4em; height: 1.4em; }
   .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; display: grid; grid-template-columns: auto repeat(3, auto); align-items: center; gap: 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); white-space: nowrap; }
+  .menu span { grid-column: 1; } /* sideways rows have 2 options, the grid has room for 3 */
   .menu button { height: 44px; padding: 0 14px; }
   .menu button.on { background: var(--accent); border-color: var(--accent); }
   /* Live controls as a side column: always when sideways, by choice on a tablet held upright (header layout menu). */
