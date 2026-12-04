@@ -154,6 +154,7 @@ Bottom tabs: **In onda | Canti | Bibbia**.
 - Bibbia: Bible picker on top (when more than one is saved), reference box + red **Mostra** button, then Libro → Capitolo → Versetto one step at a time on a phone (`stepped`).
   A tablet (coarse pointer, both sides ≥ 600 px) skips the steps: book | chapter | verse side by side, each column scrolling on its own
   (`sidebyside`), so a long book's chapters can't push the verses off screen. The keyboard-only hint (Invio / Esc) is hidden on touch.
+  With preview on, a double click on a verse number goes straight on air, like a song (PC only).
   `BiblePanel` is shared with the PC; anything hidden behind `compact` is a phone gap, so check it when the PC panel gains a feature.
 
 ## Projector (`src/Output.svelte`)

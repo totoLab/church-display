@@ -5,8 +5,9 @@
   import { MediaQuery } from 'svelte/reactivity';
 
   // `compact`: touch layout (big buttons); on a phone the pickers come one at a time (`stepped`), on a tablet side by side. `onshown`: called after a verse is sent live.
+  // `onlive(book, chapter, verse)`: double click on a verse with preview on puts it straight on air.
   // `onpreview(book, chapter, verse)`: PC with preview on: the chapter opens in the middle column instead of going on air.
-  let { compact = false, onshown = () => {}, onpreview = null } = $props();
+  let { compact = false, onshown = () => {}, onpreview = null, onlive = null } = $props();
   let translation = $state('');
   let books = $state([]);
   let ref = $state('');
@@ -187,7 +188,7 @@
           <div class="cap vers">{t('Versetto')}</div>
           <div class="grid nums vers">
             {#each verses as v (v)}
-              <button class:on={sel.verse === v} onclick={() => show(sel.book, sel.chapter, v)}>{v}</button>
+              <button class:on={sel.verse === v} onclick={() => show(sel.book, sel.chapter, v)} ondblclick={() => onpreview && onlive?.(sel.book, sel.chapter, v)}>{v}</button>
             {:else}
               <div class="hint wide">{t('Scegli un capitolo')}</div>
             {/each}

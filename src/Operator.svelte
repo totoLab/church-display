@@ -51,6 +51,12 @@
     preview = null;
     send({ cmd: 'show_song', id });
   }
+  /** Double click on a verse with preview on: straight on air, like songLive. */
+  function verseLive(book, chapter, verse) {
+    previewSeq++;
+    preview = null;
+    send({ cmd: 'show_verse', book, chapter, verse });
+  }
   /** Put the preview on air at slide `i` (default: the one picked), then follow it in the on-air list. */
   function goLive(i = preview.index) {
     showPreview(preview, i);
@@ -235,7 +241,7 @@
     <section class="left">
       <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
       <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={live.preview ? previewSong : null} onlive={songLive} current={editing?.id ?? preview?.song_id ?? ''} /></div>
-      <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={live.preview ? previewVerse : null} /></div>
+      <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={live.preview ? previewVerse : null} onlive={verseLive} /></div>
     </section>
 
     <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
