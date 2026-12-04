@@ -211,7 +211,6 @@
 
 <div class="app">
   <header>
-    <b class="brand">ChurchDisplay</b>
     <div class="tabs">
       <button class:primary={tab === 'songs'} title="Ctrl ←" onclick={() => (tab = 'songs')}><Icon name="music" />{t('Canti')}</button>
       <button class:primary={tab === 'bible'} title="Ctrl →" onclick={() => (tab = 'bible')}><Icon name="book" />{t('Bibbia')}</button>
@@ -340,7 +339,6 @@
 <style>
   .app { height: 100vh; display: flex; flex-direction: column; }
   header { height: 64px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
-  .brand { font-size: 1.1rem; }
   .new { position: relative; }
   .new summary { list-style: none; height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 0.45em; font-weight: 600; white-space: nowrap; color: var(--accent-ink); border: 1px solid var(--accent); border-radius: 10px; cursor: pointer; }
   .new summary::-webkit-details-marker { display: none; }
