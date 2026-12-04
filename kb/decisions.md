@@ -2,6 +2,9 @@
 
 Newest first. One line of decision, one line of why.
 
+- 2026-12-04: Documents are linked, not copied; the bin became Close (×). Replaces the copy-in / upload design below. Why: user's call. Paths come only from native dialog or drop, so the LAN can't make the core serve arbitrary files.
+- 2026-12-04: On Linux the app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` itself. Why: without it video had sound but no picture on the user's PC.
+- 2026-12-04: The Documenti tab is labelled «File» (Files). Why: user's call; it holds videos as well as PDFs.
 - 2026-12-04: PDFs get their own default theme (`pdf_theme`, "" = global), synced with the other defaults. Why: user asked; the theme still sets the background, logo and transition around a page.
 - 2026-12-04: The phone's «In onda» header has a theme picker (`set_theme`). Why: user could not change the theme from the phone.
 - 2026-12-04: PDFs follow the preview setting (click opens the pages off air, tap/Enter puts one on air, double click goes straight on air) and have the progress line. Why: user wants everything added on `main` while the PDF branch was idle to work with documents too.
@@ -159,3 +162,8 @@ Newest first. One line of decision, one line of why.
 - 2026-11-30: Deleting the PDF on air clears the screen content (nothing on air). Why: its file is gone, the projector can't draw it.
 - 2026-11-30: Operator Ctrl ← / → step through the three tabs without wrapping. Why: same feel as the old two-tab switch.
 - 2026-12-03: PDF live controls cut to a floating − % + on the preview plus one row (layout, Margini); "Pagina intera" became a click on the %, the drag hint was dropped. Why: user found four rows plus a hint cluttered and disliked the label; a map-style cluster and a grab cursor shown only when there is something to drag make dragging self-evident.
+- 2026-12-04: Video is a new live kind (`video: {hash, playing, pos, at}`); it starts playing when put on air, Blank/Logo pause it, Space plays/pauses. No loop or volume. Why: user's picks; the crew needs play, pause and seek, nothing more.
+- 2026-12-04: Video position is sent as "now" (advanced before each send), not as a core timestamp; players jump only on a new `seq`. Why: phone clocks differ, and seeking on every update would stutter.
+- 2026-12-04: Document files are served by `tower-http` `ServeFile` (feature `fs`), not a hand-written Range reply. Why: already in the dependency tree; it streams and handles Range correctly.
+- 2026-12-04: Document uploads stream to disk and file downloads answer HTTP Range. Why: videos are too big for memory, and webviews need 206 responses to seek.
+- 2026-12-04: PowerPoint support dropped; PowerPoint decks are exported to PDF by hand. Why: user's call after weighing LibreOffice (extra install) against a young bundled converter (`office2pdf`) of uncertain fidelity.

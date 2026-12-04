@@ -5,6 +5,9 @@ export function probe(url) {
   v.crossOrigin = 'anonymous'; // the packaged window is another origin than the core: keep the canvas readable
   v.muted = true;
   v.preload = 'auto';
+  // In the page, though unseen: WebKitGTK draws a detached <video> on a canvas as solid black.
+  v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.append(v);
   return new Promise((ok, fail) => {
     const timer = setTimeout(() => fail(new Error('timeout')), 30000);
     const done = (f, x) => {
@@ -12,13 +15,14 @@ export function probe(url) {
       v.onerror = v.onloadedmetadata = v.onseeked = null;
       v.removeAttribute('src'); // let go of the file
       v.load();
+      v.remove();
       f(x);
     };
     v.onerror = () => done(fail, new Error(v.error?.message || 'error'));
     v.onloadedmetadata = () => {
       // No picture = an audio-only file, or a video codec this PC lacks.
       if (!v.videoWidth || !Number.isFinite(v.duration) || !v.duration) return done(fail, new Error('no picture or length'));
-      v.currentTime = Math.min(1, v.duration / 10);
+      v.currentTime = v.duration / 10; // past the intro: many videos open on black
     };
     v.onseeked = () => {
       const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));

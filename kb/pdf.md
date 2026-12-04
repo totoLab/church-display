@@ -5,7 +5,11 @@ Goto, the slide list and the phone work as for songs. Design and decisions: PLAN
 
 ## Where things live
 - **Core** (`src-tauri/src/docs.rs`): `docs/` next to `assets/` in the app data folder, **never synced** (sync copies
-  `assets/` both ways, so a PDF there would reach every PC). `docs/<sha256>.pdf`, `docs/<sha256>/<page>.jpg`
+  `assets/` both ways). **Files are used where they are, never copied** (2026-12-04): `docs/index.json` keeps each
+  path. The id is SHA-256 of path + size + modification time, so an edited file is measured again (re-adding it
+  replaces the old entry). Paths enter only through the native dialog or a window drop, never from a request, and
+  `list` blanks them. A moved file is `missing`. Close (×) never touches the user's file. Entries from 0.6.0 have no
+  path and still use their copy `docs/<id>.pdf` (removed on Close). `docs/<id>/<page>.jpg`
   thumbnails (1-based), `docs/index.json` (name, pages, per-page ink boxes, fit, trim, last used). The core never parses
   PDF: pdf.js measures the file in the operator window and sends the results.
 - **Live state**: `pdf: { hash, fit, zoom, cx, cy, trim, crops }` (`docs::PdfView`). Always serialized, `null` included:
@@ -14,7 +18,7 @@ Goto, the slide list and the phone work as for songs. Design and decisions: PLAN
   (zoom 1, centred, or the top of the page in "width"); fit and trim are remembered per document.
 - **Frontend**: `src/pdfmath.js` (pure layout maths, shared by renderer and controls), `src/pdf.js` (pdf.js wrapper:
   `PageView`, `prerender`, `analyze`), `src/PdfPage.svelte`, `src/DocsPanel.svelte`. Thumbnails in `SlideList.svelte`.
-- **API**: `GET/POST /api/docs`, `POST /api/docs/file` (raw bytes; answers `{hash, doc}`, `doc` set when already known),
+- **API**: `GET/POST /api/docs`, `POST /api/docs/pick` (opens the file dialog; answers `{files: [{name, hash, doc}]}`),
   `GET /api/docs/{hash}/file`, `GET/POST /api/docs/{hash}/thumb/{page}`, `POST /api/docs/ready`, `POST /api/docs/{hash}/delete`.
 
 ## Preview and page list
@@ -38,13 +42,13 @@ The grid is `minmax(max(min(220px, 100%), 50% - 6px), 1fr)`: two columns at most
 ## Import
 `analyze()` renders each page at ≤640×640 for the thumbnail and finds the ink box on that render: the paper colour is the
 second-lowest of the four corners per channel (one inked corner doesn't fool it), ink = summed channel difference > 60,
-padded 2%. Less than 3% to gain on both axes → no trim for that page. Order: upload the file (the core dedups by hash) →
+padded 2%. Less than 3% to gain on both axes → no trim for that page. Order: the core takes note of the path →
 measure → `POST /api/docs` → thumbnails → `ready` (clients reload the list). If pdf.js can't read it (damaged,
-password), the stored file is deleted again (`delete` removes files even when the document never made the list).
+password), the core forgets the path (`delete`).
 
 ## Gotchas
-- **Tauri drag-and-drop**: Tauri 2 windows catch file drops natively by default, and the webview never sees HTML5
-  `drop` events. `"dragDropEnabled": false` on the main window in `tauri.conf.json`.
+- **Tauri drag-and-drop**: on by default and kept on, because only the native drop knows a file's path. The webview
+  gets no HTML5 `drop` events; `drag_drop` in `main.rs` sends `cd-drag` / `cd-drop` window events instead.
 - **pdf.js 6**: `PDFDocumentProxy` has no `destroy()` any more; destroy the loading task (`getDocument(...)`) instead.
 - **Svelte dev warning** `state_proxy_equality_mismatch` at startup comes from pdf.js's own feature detection calling
   `Array.prototype.includes` (Svelte's dev build patches it). Harmless; dev only.
@@ -55,5 +59,5 @@ password), the stored file is deleted again (`delete` removes files even when th
 ## Testing
 Synthetic PDFs: print an HTML file with the headless Chromium (`chrome-headless-shell --no-sandbox --print-to-pdf=x.pdf
 file:///…/doc.html`). Never use real documents in tests. On the throwaway instance (kb/debugging.md §2b), Playwright's
-`setInputFiles('input[type=file]', …)` drives the import; a drop can be faked with a `DataTransfer` built in the page and
-`dispatchEvent('…', 'drop', { dataTransfer })`.
+In a browser there is no file dialog or window drop (both are native): test the import by linking a file in the app, or
+fake the page side with `dispatchEvent(new CustomEvent('cd-drop', { detail: { files: [{ name, hash }] } }))`.
