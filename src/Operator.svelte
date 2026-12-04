@@ -282,6 +282,7 @@
             <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
           {/if}
         </div>
+        <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
         <div class="slides scrolls flush"><SlideList /></div>
         <div class="keys">
           <span><kbd>↑</kbd> <kbd>↓</kbd> {t('diapositiva')}</span>
@@ -372,6 +373,7 @@
   h1 { margin: 0; font-size: 1.5rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .head span { color: var(--muted); }
   .head .edit { min-height: 40px; padding: 0 14px; font-weight: 600; flex: none; }
+  section .progress { margin: -8px 0 -7px; }
   .slides { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 4px 4px; margin-left: -4px; }
   .head .edit { display: flex; align-items: center; gap: 8px; }
   .head .edit small, .sheet-head small, .gear small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }

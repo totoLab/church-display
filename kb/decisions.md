@@ -133,3 +133,4 @@ Newest first. One line of decision, one line of why.
   Why: user request; live-first stays the default for the untrained crew.
 - 2026-12-03: Dev server inlines component CSS in JS (`svelte({ emitCss: command === 'build' })`). Why: separate style modules could be served as raw `.svelte` source after a restart, leaking unscoped CSS (black screens, squashed nav).
 - 2026-12-04: Icons come from Lucide (`@lucide/svelte`), wrapped by `Icon.svelte` so callers keep `name=`. Why: user request; tree-shaken and bundled, so still offline.
+- 2026-12-04: Progress bar (a div scaled with a 0.3 s CSS transition, since WebKit doesn't animate native `<progress>` reliably; off with reduced motion) of slide index over slide count, in the operator window and phone only, not the projector; a 3 px line without a count (the first version with a `3 / 12` row took too much space). Why: songs are stored in sung order with choruses inline, so the slide position is the real progress.

@@ -28,6 +28,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 ### Workflow
 - Operator window: the three columns are resizable (drag, remembered).
 - Live-first: no service schedule. Everything is searched and shown live.
+- Progress bar, a hairline with no count to save space (operator window and phone, not the projector): how far through the whole song or Bible chapter the slide on air is.
 - Autosave is a per-PC choice in Settings → Generale, one switch each: Settings (default on; off = Salva / Ctrl S, asks before leaving) and the song editor (default off; on = saves ~2 s after typing stops).
 - Optional preview, per PC (Settings → Generale, default off): clicking a song or verse opens it in the middle column without going on air; a click on a slide or Enter puts it on air (no extra buttons), a double click on a song in the list sends it straight on air, Esc or «Torna al canto/versetto in onda» goes back to what is on air. The phone remote always goes on air directly.
 - Buttons carry an icon next to their text label wherever it helps recognition (never icon-only except obvious arrows).

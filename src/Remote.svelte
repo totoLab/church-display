@@ -20,12 +20,17 @@
       <span class="status"><i class="dot" class:ok={live.connected}></i>{t(live.connected ? 'Connesso' : 'Non connesso')}</span>
     </header>
     <main class="live">
-      <div class="scroll scrolls">
+      <div class="list">
         {#if live.slides.length}
-          <SlideList big />
-        {:else}
-          <p class="empty">{t('Scegli un canto o un versetto dalle schede qui sotto.')}</p>
+          <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
         {/if}
+        <div class="scroll scrolls">
+          {#if live.slides.length}
+            <SlideList big />
+          {:else}
+            <p class="empty">{t('Scegli un canto o un versetto dalle schede qui sotto.')}</p>
+          {/if}
+        </div>
       </div>
       <div class="controls">
         <div class="pair">
@@ -65,6 +70,7 @@
   .dot.ok { background: var(--ok); }
   main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   main.pad { padding: 14px 16px; }
+  .list { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; }
   .empty { color: var(--muted); text-align: center; margin-top: 3rem; }
   .controls { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; background: var(--panel); border-top: 1px solid var(--border); }

@@ -92,3 +92,9 @@ input[type='checkbox']:disabled { opacity: 0.45; cursor: default; }
 [data-search].flash { animation: search-flash 0.9s ease-out; }
 /* A button with an icon lays it out next to its label (components may override, e.g. icon above the label). */
 button:has(> .icon) { display: inline-flex; align-items: center; justify-content: center; gap: 0.45em; }
+
+/* How far through the song or chapter the slide on air is: a hairline, to cost the slide list no room. */
+.progress { flex: none; height: 3px; overflow: hidden; background: var(--chip); }
+/* A div, not <progress>: WebKit doesn't animate the native bar's value reliably. */
+.progress i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.3s cubic-bezier(0.23, 1, 0.32, 1); }
+@media (prefers-reduced-motion: reduce) { .progress i { transition: none; } }
