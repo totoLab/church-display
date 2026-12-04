@@ -205,6 +205,15 @@
   .colctl .pair button, .colctl .pair.small button { flex: 1; height: auto; min-height: 0; max-height: 88px; flex-direction: column; gap: 2px; font-size: 0.95rem; }
   .colctl .pair button.primary { flex: 2; max-height: 176px; }
   .colctl .pair.small button:first-child { margin-top: 10px; }
+  /* Sideways phone: the column is short, and with the PDF controls on top the buttons would be crushed. */
+  @media (max-height: 500px) {
+    .colctl .controls { gap: 6px; padding: 6px 10px; }
+    .colctl .zoom button, .colctl .fit { height: 36px; }
+    .colctl svg { width: 20px; height: 20px; flex: none; }
+    .colctl .pair.small button :global(.icon) { display: none; }
+    .colctl .pair button, .colctl .pair.small button { flex-direction: row; gap: 6px; line-height: 1.15; white-space: nowrap; }
+    .colctl .pair.small button:first-child { margin-top: 0; }
+  }
   .ctl-left main.live { flex-direction: row-reverse; }
   .ctl-left .controls { border-left: 0; border-right: 1px solid var(--border); }
   /* Phone or tablet held sideways: tabs in a left rail, live controls stacked on the right. PC windows (fine pointer) are spared. */
