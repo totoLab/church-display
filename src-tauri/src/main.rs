@@ -1154,6 +1154,12 @@ fn place_output(app: &tauri::AppHandle, wanted: &str) -> tauri::Result<()> {
 }
 
 fn main() {
+    // WebKitGTK's DMABUF renderer played video with sound but no picture (see kb/video.md). Set before any webview or
+    // thread exists; a value already in the environment wins, so `=0` turns it back on.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
