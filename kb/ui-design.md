@@ -130,6 +130,10 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
 - **Cronologia:** every version (date, title or "Eliminato", this PC / other PC); **Ripristina questa versione** appends it as
   a new version. Stacks vertically when the middle column is under 560 px (container query).
 - The phone never shows edit controls.
+- Sideways (landscape on a touch screen: phones and tablets, not PC windows; button heights are capped and sit at the bottom
+  of the column, within thumb reach on a tablet): tabs become a left rail, Indietro / Avanti (double height) /
+  Schermo vuoto / Logo a column on the right, title and subtitle share one line, Bible grids go to 10 numbers and 4 books per row.
+  CSS only. The rail is on the left so a thumb reaching for Avanti can't change tab.
 
 ## Phone remote (`src/Remote.svelte`)
 

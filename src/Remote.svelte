@@ -82,4 +82,22 @@
   nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 0; border-top: 3px solid transparent; background: transparent; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
   nav button :global(.icon) { width: 1.4em; height: 1.4em; }
   nav button.cur { border-top-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  /* Phone or tablet held sideways: tabs in a left rail, live controls stacked on the right. PC windows (fine pointer) are spared. */
+  @media (orientation: landscape) and (pointer: coarse) {
+    .app { display: grid; grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    header { grid-area: 1 / 2; padding: 6px 16px; }
+    .titles { flex-direction: row; align-items: baseline; gap: 10px; }
+    .titles b { min-width: 0; }
+    .titles small { min-width: 0; flex-shrink: 10; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    main { grid-area: 2 / 2; min-width: 0; }
+    main.live { flex-direction: row; }
+    nav { grid-area: 1 / 1 / 3 / 2; grid-template-columns: 1fr; height: auto; min-height: 0; border-top: 0; border-right: 1px solid var(--border); }
+    nav button { border-top: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; padding: 0; font-size: 0.8rem; }
+    nav button.cur { border-left-color: var(--accent); }
+    .controls { justify-content: flex-end; width: 140px; min-height: 0; padding: 10px; border-top: 0; border-left: 1px solid var(--border); }
+    .pair { display: contents; }
+    .pair button, .pair.small button { flex: 1; height: auto; min-height: 0; max-height: 88px; flex-direction: column; gap: 2px; font-size: 0.95rem; }
+    .pair button.primary { flex: 2; max-height: 176px; }
+    .pair.small button:first-child { margin-top: 10px; }
+  }
 </style>
