@@ -9,7 +9,7 @@ MP4 and WebM in the File tab. Same index as PDFs (never synced, see [pdf.md](pdf
 - `GET /api/docs/{hash}/file`: `tower-http` `ServeFile` (streaming + Range). A hand-rolled reply capped at a few MB was
   rejected: a player may take a short 206 for the end of the file.
 - `src/video.js`: at import the operator opens the stored file in a hidden `<video>`; no picture or an error = deleted
-  with «Formato video non supportato». Otherwise duration + a poster frame (`thumb/1.jpg`).
+  with «Formato video non supportato». Otherwise duration + a poster frame (`thumb/1.jpg`, taken at 10% of the length: 1 s in was often black).
 - `VideoView` (core) holds `playing, pos, duration, seq`. `VideoLayer.svelte` plays it, `VideoBar.svelte` controls it.
 
 ## Rules that are easy to break
@@ -22,6 +22,9 @@ MP4 and WebM in the File tab. Same index as PDFs (never synced, see [pdf.md](pdf
   event fires there), else the state stays "playing" forever.
 
 ## Codecs and platforms
+- **Linux: black poster** (webkit2gtk 2.54): `drawImage` of a `<video>` not in the document gives black, with or without
+  the DMABUF renderer. `probe()` appends it (2px, opacity 0). Test media in an *on-screen* WebKit window served by the
+  core (`:7788`, same origin); the offscreen `wk-shot.py` fires no media events.
 - WebView2 plays H.264/AAC MP4 and WebM. WebKitGTK needs GStreamer plugins (`gst-libav` for H.264).
 - **Linux: sound but no picture** (only the theme background showed). Seen on GNOME Wayland, AMD RX 5700 XT,
   webkit2gtk 2.54. `WEBKIT_DISABLE_DMABUF_RENDERER=1` fixes it; `main()` sets it on Linux unless already set. It turns
