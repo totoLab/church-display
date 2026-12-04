@@ -38,6 +38,7 @@ the icon helps them find the button again. Icon-only only for the editor's ↑/�
 `theme.css` lays out any `button:has(> .icon)` as an inline-flex row; components can stack it (Schermo vuoto / Logo, phone tabs).
 Not given icons: list rows, number grids, Bible step/testament toggles, Yes/No confirmations, "usa N" links.
 To add one: import the Lucide component in `Icon.svelte` and map a name to it in `I`; callers keep `<Icon name="…" />`.
+Sync status (`LiveStatus.svelte`): `cloud-sync` with only its arrows spinning while syncing, `cloud-check` when synced, cloud-off on error.
 
 ## PC operator (`src/Operator.svelte`)
 
