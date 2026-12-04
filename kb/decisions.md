@@ -2,6 +2,7 @@
 
 Newest first. One line of decision, one line of why.
 
+- 2026-12-04: PDFs get their own default theme (`pdf_theme`, "" = global), synced with the other defaults. Why: user asked; the theme still sets the background, logo and transition around a page.
 - 2026-12-04: The phone's «In onda» header has a theme picker (`set_theme`). Why: user could not change the theme from the phone.
 - 2026-12-04: PDFs follow the preview setting (click opens the pages off air, tap/Enter puts one on air, double click goes straight on air) and have the progress line. Why: user wants everything added on `main` while the PDF branch was idle to work with documents too.
 - 2026-12-04: PDF page list is two columns at most, one when two would be unreadable; thumbnails rendered up to 640 px (was 360). Documents imported earlier keep the small ones until deleted and added again.

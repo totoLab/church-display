@@ -81,12 +81,15 @@ pub struct Entry {
 pub struct Defaults {
     pub default_theme: String,
     pub bible_theme: String,
+    /// Missing in changes logged by older versions.
+    #[serde(default)]
+    pub pdf_theme: String,
     pub book_themes: std::collections::BTreeMap<String, String>,
 }
 
 impl Defaults {
     fn of(s: &Settings) -> Self {
-        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), book_themes: s.book_themes.clone() }
+        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone() }
     }
 }
 
@@ -466,7 +469,7 @@ impl Db {
         }
         if let Some(Some(json)) = self.latest("defaults", "defaults")? {
             let d: Defaults = serde_json::from_str(&json).map_err(json_err)?;
-            (s.default_theme, s.bible_theme, s.book_themes) = (d.default_theme, d.bible_theme, d.book_themes);
+            (s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (d.default_theme, d.bible_theme, d.pdf_theme, d.book_themes);
         }
         let Ok(s) = s.validated() else { return Ok(false) };
         let changed = s != self.settings()?;
