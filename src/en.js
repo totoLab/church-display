@@ -291,8 +291,8 @@ export const EN = {
   'altro PC': 'other PC',
   'attuale': 'current',
   'Questo tema non è ancora stato modificato.': 'This theme has not been changed yet.',
-  'Quando un canto, un versetto o un PDF va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.':
-    'A song, verse or PDF going on air uses this theme. You can switch it on the fly from the main screen.',
+  'Quando un canto, un versetto o un file va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.':
+    'A song, verse or file going on air uses this theme. You can switch it on the fly from the main screen.',
   'Tutto il resto (predefinito)': 'Everything else (default)',
   'Come il predefinito': 'Same as the default',
   'Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC. Lo schermo del proiettore resta una scelta di ogni PC.':

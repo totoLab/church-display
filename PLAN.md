@@ -44,7 +44,7 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
   Content without its own default uses the global default theme. The operator can still switch theme live; that changes what is on air
   but not the defaults.
   Image effects are light CSS-filter ones: blur, darken/brighten, colour tint (exact set to settle when built).
-- **Settings:** output monitor, themes and their defaults (global, per songbook, Bible, PDF), and more still to define (see Open decisions).
+- **Settings:** output monitor, themes and their defaults (global, per songbook, Bible, Files = PDF and video), and more still to define (see Open decisions).
 
 ## Sync (shared folder, over the internet)
 The user picks a folder that some other tool keeps in sync (Google Drive for desktop, NAS, Dropbox, Syncthing).
