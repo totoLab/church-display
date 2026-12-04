@@ -357,6 +357,7 @@
     {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')]] as [id, icon, label], i (id)}
       <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
+    <small class="app-version">ChurchDisplay {__APP_VERSION__}</small>
   </nav>
 
   <div class="content">
@@ -657,6 +658,7 @@
   .body { flex: 1; min-height: 0; display: flex; }
   /* Tabs down the side: six Italian labels never fit across a 960px header, and a column costs only ~200px. */
   nav { flex: none; width: 268px; overflow-y: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--panel); border-right: 1px solid var(--border); }
+  .app-version { margin-top: auto; padding: 8px 12px 0; color: var(--muted); font-size: 0.75rem; user-select: text; }
   nav button { position: relative; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 0; background: transparent; font-weight: 600; text-align: left; white-space: nowrap; }
   nav button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   nav button small { opacity: .5; font-weight: 400; font-size: 0.75rem; }

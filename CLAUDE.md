@@ -14,6 +14,9 @@ The Requirements section below is the source of truth.
 - If code you're writing would conflict with a requirement, stop and ask; don't silently diverge.
 - Record decisions, not discussion. One line per item.
 
+## Version bump (rule for Claude)
+Before opening a PR, ask the user whether it should bump the app version (patch, minor, major or none). If yes, run `npm version X.Y.Z --no-git-tag-version` and include the change in the PR.
+
 ## Keyboard shortcuts (rule for Claude)
 Whenever you add or change an operator feature, ask whether it needs a keyboard shortcut (anything used live, repeatedly, or mid-service). If it does, add it through the existing handlers (`liveKey` in `src/live.svelte.js` for on-air keys, `onkey` in `src/Operator.svelte` for the rest), list it in the help sheet (`KEYS` in `Operator.svelte`, opened with ?), show the key on the button (`<small>`/`<kbd>`), and update the shortcut list in `kb/ui-design.md`. Never bind a bare letter while the user is typing in a field, and never bind Ctrl-letter combos the webview needs (Ctrl C/V/X/Z/A).
 
@@ -31,6 +34,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Progress bar, a hairline with no count to save space (operator window and phone, not the projector): how far through the whole song or Bible chapter the slide on air is.
 - Autosave is a per-PC choice in Settings → Generale, one switch each: Settings (default on; off = Salva / Ctrl S, asks before leaving) and the song editor (default off; on = saves ~2 s after typing stops).
 - Optional preview, per PC (Settings → Generale, default off): clicking a song or verse opens it in the middle column without going on air; a click on a slide or Enter puts it on air (no extra buttons), a double click on a song in the list sends it straight on air, Esc or «Torna al canto/versetto in onda» goes back to what is on air. Phones follow the PC's setting: a pick opens in the «In onda» tab off air, a tap on a slide puts it on air.
+- The app version is shown in the bottom-left corner of Settings, under the tabs.
 - Buttons carry an icon next to their text label wherever it helps recognition (never icon-only except obvious arrows).
 
 ### Content
