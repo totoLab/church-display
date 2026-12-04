@@ -24,8 +24,10 @@
     while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
     if (!sc) return;
     const r = el.getBoundingClientRect(), b = sc.getBoundingClientRect();
+    // Going down, keep the next slide in view too (never pushing the current one off the top).
+    const nb = (els[shownItem.index + 1] ?? el).getBoundingClientRect().bottom;
     const delta = fresh ? r.top - b.top - (sc.clientHeight - r.height) / 2
-      : r.top < b.top ? r.top - b.top - 8 : r.bottom > b.bottom ? r.bottom - b.bottom + 8 : 0;
+      : r.top < b.top ? r.top - b.top - 8 : Math.max(0, Math.min(nb - b.bottom + 8, r.top - b.top - 8));
     if (!delta) return;
     const top = sc.scrollTop + delta;
     if (Math.abs(delta) > GLIDE) sc.scrollTop = top - Math.sign(delta) * GLIDE;

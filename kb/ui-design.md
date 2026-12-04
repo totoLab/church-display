@@ -132,7 +132,7 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
 ## Phone remote (`src/Remote.svelte`)
 
 Bottom tabs: **In onda | Canti | Bibbia**.
-- In onda: whole song (or chapter) as a scrollable list following the slide on air; tap a card to put it on air;
+- In onda: whole song (or chapter) as a scrollable list following the slide on air (the next slide stays in view below it); tap a card to put it on air;
   Indietro / Avanti and Schermo vuoto / Logo pinned at the bottom.
 - Canti: same songbook toggles as the PC, bigger rows. Choosing a song jumps back to In onda.
 - Bibbia: Bible picker on top (when more than one is saved), reference box + red **Mostra** button, then Libro → Capitolo → Versetto one step at a time.
