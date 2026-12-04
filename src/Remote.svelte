@@ -200,6 +200,7 @@
   /* Live controls as a side column: always when sideways, by choice on a tablet held upright (header layout menu). */
   .colctl main.live { flex-direction: row; }
   .colctl .controls { justify-content: flex-end; width: 140px; min-height: 0; padding: 10px; border-top: 0; border-left: 1px solid var(--border); }
+  .colctl .pz { grid-template-columns: 1fr; }
   .colctl .pair { display: contents; }
   .colctl .pair button, .colctl .pair.small button { flex: 1; height: auto; min-height: 0; max-height: 88px; flex-direction: column; gap: 2px; font-size: 0.95rem; }
   .colctl .pair button.primary { flex: 2; max-height: 176px; }
