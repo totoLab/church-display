@@ -9,7 +9,8 @@
   // While the editor is open, `onpick` replaces "show live" (clicking a song opens it in the editor) and
   // `current` is the song being edited.
   // `onpreview(id)`: PC with preview on (Settings → Generale): a click shows the song in the middle column, not on air.
-  let { big = false, onshown = () => {}, onedit = null, onpick = null, onpreview = null, current = '' } = $props();
+  // `onlive(id)`: double click with preview on puts the song straight on air.
+  let { big = false, onshown = () => {}, onedit = null, onpick = null, onpreview = null, onlive = null, current = '' } = $props();
   let q = $state('');
   let books = $state([]); // [{ name, count }]
   let loaded = $state(false); // songbook list arrived (an empty library is not "loading")
@@ -139,7 +140,7 @@
             {#if g.songs}
               {#each g.songs as s (s.id)}
                 <li>
-                  <button class="song" class:cur={s.id === current} class:hi={results && hits[hi] === s} onclick={() => show(s.id)}>{#if w}<span class="num">{s.number || ''}</span>{/if}<span>{s.title}</span></button>
+                  <button class="song" class:cur={s.id === current} class:hi={results && hits[hi] === s} onclick={() => show(s.id)} ondblclick={() => !onpick && onpreview && onlive?.(s.id)}>{#if w}<span class="num">{s.number || ''}</span>{/if}<span>{s.title}</span></button>
                 </li>
               {/each}
             {:else}

@@ -48,6 +48,12 @@
   }
   const previewSong = (id) => openPreview({ song: id });
   const previewVerse = (book, chapter, verse) => openPreview({ book, chapter, verse });
+  /** Double click on a song with preview on: straight on air; drops any preview still loading from the two clicks. */
+  function songLive(id) {
+    previewSeq++;
+    preview = null;
+    send({ cmd: 'show_song', id });
+  }
   /** Put the preview on air at slide `i` (default: the one picked), then follow it in the on-air list. */
   function goLive(i = preview.index) {
     const p = preview;
@@ -233,7 +239,7 @@
   <div class="cols" style="grid-template-columns: minmax(200px, {widths.left}px) 6px minmax(340px, 1fr) 6px minmax(200px, {widths.right}px)">
     <section class="left">
       <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
-      <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={prefs.preview ? previewSong : null} current={editing?.id ?? preview?.song_id ?? ''} /></div>
+      <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={prefs.preview ? previewSong : null} onlive={songLive} current={editing?.id ?? preview?.song_id ?? ''} /></div>
       <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={prefs.preview ? previewVerse : null} /></div>
     </section>
 

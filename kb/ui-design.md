@@ -74,7 +74,8 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
    are enough; the hint under the slides says so), slides with the picked one in a blue (accent) border, never the on-air red. A click on a slide puts the item on air
    at that slide; then the column shows the on-air list again. The preview comes from `GET /api/preview` (core lays it
    out with the same `load_song`/`load_chapter` as on air) and is local to that operator window. Picking the item that
-   is already on air shows the on-air list, not a preview. The phone never previews.
+   is already on air shows the on-air list, not a preview. A double click on a song in the left panel skips the
+   preview and puts it on air. The phone never previews.
    Without preview: title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
    Keyboard hints under it (see "Keyboard shortcuts" below) and a **Tutti i tasti ?** button for the help sheet.
