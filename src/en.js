@@ -165,6 +165,7 @@ export const EN = {
   'Destra': 'Right',
   'Schede': 'Tabs',
   'Comandi': 'Controls',
+  'Sotto': 'Below',
 
   // Settings
   'Versione ripristinata': 'Version restored',

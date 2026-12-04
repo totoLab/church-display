@@ -137,6 +137,9 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
   The header's layout button (columns icon, sideways only) puts each column on the left or right, both on one side
   allowed; stored per device in prefs (`railSide`, `controlsSide`), e.g. for left-handed readers. A tap outside closes it
   (`<details>` doesn't by itself; window `pointerdown`, because iOS doesn't bubble clicks on plain areas).
+  A tablet held upright (portrait, coarse pointer, ≥600 px wide, so not phones) gets the same button with one row,
+  Comandi: Sotto / Sinistra / Destra (`uprightControls`, default Sotto). The column look is the `.colctl` class, set
+  from JS (`MediaQuery` from `svelte/reactivity`) so both orientations share one set of rules.
 
 ## Phone remote (`src/Remote.svelte`)
 
