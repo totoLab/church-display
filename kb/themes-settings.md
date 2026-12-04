@@ -39,6 +39,8 @@ thumbnails and the editor's measuring copy cut instantly.
 - Each layer is its own `{#key}`: background (colour + image + tint), text-or-logo, reference, blank overlay. Only what
   changed animates, so a song's reference stays still from verse to verse; old and new copies overlap (absolute layers) =
   crossfade. Blank is a black overlay that fades in, not a background swap.
+  Nothing is drawn under it (content and reference are removed, `logo_plain` stays black), or Blank ↔ Logo shows
+  the stale slide through the fading overlay.
 - **Gotcha (Svelte local transitions):** a `transition:` only plays when its *own* block is created/destroyed. Elements inside
   an `{#if}` inside the `{#key}` need `|global`, or a key change destroys them with no animation.
 - **Gotcha (auto-fit during a crossfade):** two `.fit` copies exist at once, so the fit loop is an `{@attach}` per element,

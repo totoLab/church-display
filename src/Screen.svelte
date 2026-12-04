@@ -29,7 +29,8 @@
     condensed: '"Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", "Nimbus Sans Narrow", sans-serif',
   };
   const t = $derived({ ...DEFAULT, ...(theme ?? {}) });
-  const plain = $derived(logo && t.logo_plain);
+  // Stays plain under blank, so Blank → Logo never flashes the theme background.
+  const plain = $derived((logo || blank) && t.logo_plain);
 
   const WEIGHTS = { light: 300, normal: 400, bold: 650 };
   const rgba = (hex, pct) => {
@@ -115,8 +116,10 @@
     </div>
   {/key}
   <!-- A new page fades like a new verse; zoom and pan of the same page don't (they redraw in place). -->
-  {#key logo ? `logo ${t.logo}` : pdf ? `pdf ${pdf.hash} ${pdf.page}` : text}
-    {#if logo}
+  <!-- Nothing is drawn under blank: while the black fades, Blank ↔ Logo must not let the slide show through. -->
+  {#key blank ? '' : logo ? `logo ${t.logo}` : pdf ? `pdf ${pdf.hash} ${pdf.page}` : text}
+    {#if blank}
+    {:else if logo}
       {#if t.logo}
         <img class="logo" class:full={t.logo_full} src={assetUrl(t.logo)} alt="Logo" transition:fadeT|global />
       {:else}
@@ -132,8 +135,8 @@
       </div>
     {/if}
   {/key}
-  {#key showRef && !logo && text ? reference : ''}
-    {#if showRef && !logo && text}
+  {#key showRef && !blank && !logo && text ? reference : ''}
+    {#if showRef && !blank && !logo && text}
       <div class="ref" class:top={refTop} style:font-size="{refSize}cqh" style:text-align={t.ref_align ?? 'center'} style={lookCss} transition:fadeT|global>{@render layers(reference)}</div>
     {/if}
   {/key}
