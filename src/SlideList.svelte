@@ -76,9 +76,8 @@
   .text { white-space: pre-line; }
   .cur .text { font-weight: 600; }
   .big { gap: 8px; }
-  /* Pages: as many columns as fit at ~150px, the page on air framed like a card on air. */
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .grid.big { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  /* Pages: two columns at most, one when two would be too small to read; the page on air framed like a card on air. */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(220px, 100%), 50% - 6px), 1fr)); gap: 12px; }
   .page { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; }
   .page.cur { border: 3px solid var(--live); background: var(--live-bg); padding: 6px; }
   /* The slot's size lives on the <img> itself: a box sized by aspect-ratio with an img at max-height: 100% inside was

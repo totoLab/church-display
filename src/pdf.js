@@ -173,8 +173,8 @@ export async function analyze(bytes, onpage) {
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const vp1 = page.getViewport({ scale: 1 });
-      // 360 px wide (a phone's two-column grid at 2–3× density), never taller than 640.
-      const scale = Math.min(360 / vp1.width, 640 / vp1.height);
+      // 640 px wide so the text of a page stays readable in the page list (2–3× phone screens), never taller than 640.
+      const scale = Math.min(640 / vp1.width, 640 / vp1.height);
       const viewport = page.getViewport({ scale });
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(viewport.width);

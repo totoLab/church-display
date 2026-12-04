@@ -501,11 +501,12 @@
   .preview.pan { cursor: grab; touch-action: none; }
   .preview.pan.dragging { cursor: grabbing; }
   .theme { display: flex; flex-direction: column; gap: 6px; }
-  .pdfbar { display: flex; gap: 8px; }
-  .fits { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
+  /* Narrow column: Margini drops to its own line rather than squeezing the layout names. */
+  .pdfbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fits { flex: 100 1 auto; display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .fits button { border: 0; background: transparent; min-height: 36px; padding: 0 6px; font-weight: 600; }
   .fits button.primary { background: var(--accent); color: #fff; }
-  .trim { display: flex; align-items: center; gap: 6px; padding: 0 12px; font-weight: 600; }
+  .trim { flex: 1 0 auto; justify-content: center; min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-weight: 600; }
   .trim.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
   /* Floating over the preview, bottom right, like a map's zoom. */
   .zoom { position: absolute; right: 8px; bottom: 8px; display: flex; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }

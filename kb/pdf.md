@@ -31,7 +31,7 @@ Goto, the slide list and the phone work as for songs. Design and decisions: PLAN
   ICC profiles are served from `/pdfjs/` (copied by the `pdfjs-data` plugin in `vite.config.js`): never a CDN.
 
 ## Import
-`analyze()` renders each page at ≤360×640 for the thumbnail and finds the ink box on that render: the paper colour is the
+`analyze()` renders each page at ≤640×640 for the thumbnail and finds the ink box on that render: the paper colour is the
 second-lowest of the four corners per channel (one inked corner doesn't fool it), ink = summed channel difference > 60,
 padded 2%. Less than 3% to gain on both axes → no trim for that page. Order: upload the file (the core dedups by hash) →
 measure → `POST /api/docs` → thumbnails → `ready` (clients reload the list). If pdf.js can't read it (damaged,

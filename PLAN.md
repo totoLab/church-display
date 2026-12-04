@@ -94,7 +94,7 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
 - **Storage, per PC, never synced:** `docs/<sha256>.pdf` next to the database, **not** in `assets/` (sync copies that folder both ways).
   An index `docs/index.json` (name, hash, pages, per-page ink boxes, fit, trim, last used), outside the change log. Import by "Apri PDF…" or by
   dropping files on the Documenti tab: the operator's pdf.js reads the page count and page sizes and renders thumbnails
-  (JPEG, ≤360×640 px) that it uploads to the core (`docs/<hash>/<page>.jpg`). Delete from the list removes the files.
+  (JPEG, ≤640×640 px) that it uploads to the core (`docs/<hash>/<page>.jpg`). Delete from the list removes the files.
 - **Projector (`Screen.svelte`):** PDF layer in place of the text; background colour from the theme; text effects and the
   on-screen reference ignored; the theme's transition plays on page change, zoom/pan cut.
 - **Operator:** left column gets a third tab **Documenti** (drop zone, "Apri PDF…", recent list, search by name). Middle column:
