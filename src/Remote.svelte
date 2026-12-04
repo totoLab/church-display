@@ -111,6 +111,8 @@
             <p class="empty">{t('Scegli un canto, un versetto o un documento dalle schede.')}</p>
           {/if}
         </div>
+        <!-- With a side column the video bar goes here, where the seek bar can be long. -->
+        {#if live.video && ctl !== 'bottom'}<div class="vbar"><VideoBar touch /></div>{/if}
       </div>
       <div class="controls">
         {#if pdf}
@@ -124,9 +126,9 @@
             <button class="fit" onclick={pdfNextFit}><Icon name="monitor" />{FIT_NAMES[pdf.fit]}</button>
           </div>
         {/if}
+        <!-- A video is one slide: play/pause and seek take the place of previous/next. -->
         {#if live.video}
-          <!-- A video is one slide: play/pause and seek take the place of previous/next. -->
-          <VideoBar />
+          {#if ctl === 'bottom'}<VideoBar touch />{/if}
         {:else}
         <div class="pair">
           <button aria-label={t('Diapositiva precedente')} onclick={() => send({ cmd: 'prev' })}>
@@ -207,10 +209,6 @@
   .colctl main.live { flex-direction: row; }
   .colctl .controls { justify-content: flex-end; width: 140px; min-height: 0; padding: 10px; border-top: 0; border-left: 1px solid var(--border); }
   .colctl .pz { grid-template-columns: 1fr; }
-  /* Side column: the seek bar over its time, the two buttons stacked. */
-  .colctl .controls :global(.seek) { flex-direction: column; gap: 0; }
-  .colctl .controls :global(.seek input) { flex: none; width: 100%; }
-  .colctl .controls :global(.btns) { flex-direction: column; }
   .colctl .pair { display: contents; }
   .colctl .pair button, .colctl .pair.small button { flex: 1; height: auto; min-height: 0; max-height: 88px; flex-direction: column; gap: 2px; font-size: 0.95rem; }
   .colctl .pair button.primary { flex: 2; max-height: 176px; }
@@ -223,6 +221,18 @@
     .colctl .pair.small button :global(.icon) { display: none; }
     .colctl .pair button, .colctl .pair.small button { flex-direction: row; gap: 6px; line-height: 1.15; white-space: nowrap; }
     .colctl .pair.small button:first-child { margin-top: 0; }
+  }
+  .vbar { flex: none; padding: 8px 16px 10px; background: var(--panel); border-top: 1px solid var(--border); }
+  /* The video's poster as large as the room above its bar allows. */
+  .colctl .list:has(.vbar) .scroll { display: flex; flex-direction: column; }
+  .colctl .list:has(.vbar) :global(.grid) { flex: 1; min-height: 0; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+  .colctl .list:has(.vbar) :global(.page) { min-height: 0; }
+  .colctl .list:has(.vbar) :global(.thumb) { flex: 1; min-height: 0; aspect-ratio: auto; }
+  /* Short screen: every point goes to the poster (the header already names the video). */
+  @media (max-height: 500px) {
+    .vbar { padding: 4px 16px 6px; }
+    .colctl .list:has(.vbar) .scroll { padding-block: 6px; }
+    .colctl .list:has(.vbar) :global(.tags) { display: none; }
   }
   .ctl-left main.live { flex-direction: row-reverse; }
   .ctl-left .controls { border-left: 0; border-right: 1px solid var(--border); }

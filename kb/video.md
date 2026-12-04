@@ -34,5 +34,8 @@ MP4 and WebM in the File tab. Same index as PDFs (never synced, see [pdf.md](pdf
 - `tools/wk-shot.py` can't test video: in its offscreen window no media event fired at all, not even `loadstart`.
 
 ## Seek bar
+On the phone (`touch`) it is 48px thick, with ±10 s buttons; with a side column it sits under the preview, not in the column: a vertical bar there
+worked on iOS but was ~125pt for a 40 min video (about 20 s per point).
+
 Drawn with CSS (`appearance: none`, gradient fill from `--p`), not the native range with `accent-color`: in the Linux
 app the native fill stopped short of the knob. Cause not confirmed (WebKitGTK repaint is the guess).

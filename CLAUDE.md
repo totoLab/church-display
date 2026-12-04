@@ -69,7 +69,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Bible tab: phone held sideways puts the search and steps in a left column and the picker on the right; tablets (either way round) show book, chapter and verse side by side, no steps.
 - Tablet held upright (not phones): the live controls can stay below (default) or form a side column on the left or right, per device, from the same layout menu.
 - PDF (post-MVP): pick a document, next/previous page, zoom, fit mode; the live screen shows page thumbnails in place of the lyrics/verses list.
-- Video: play/pause and seek; the live screen shows the video's poster frame and its position.
+- Video: play/pause, a large seek bar and ±10 s (under the preview when the controls are a side column); the live screen shows the video's poster frame and its position.
 
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.

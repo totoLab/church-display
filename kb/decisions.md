@@ -167,3 +167,4 @@ Newest first. One line of decision, one line of why.
 - 2026-12-04: Document files are served by `tower-http` `ServeFile` (feature `fs`), not a hand-written Range reply. Why: already in the dependency tree; it streams and handles Range correctly.
 - 2026-12-04: Document uploads stream to disk and file downloads answer HTTP Range. Why: videos are too big for memory, and webviews need 206 responses to seek.
 - 2026-12-04: PowerPoint support dropped; PowerPoint decks are exported to PDF by hand. Why: user's call after weighing LibreOffice (extra install) against a young bundled converter (`office2pdf`) of uncertain fidelity.
+- 2026-12-04: Phone video controls: thick seek bar and ±10 s; with a side column they go under the preview. A vertical bar in the column was tried and dropped (too short on a real phone).
