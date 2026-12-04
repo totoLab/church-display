@@ -260,6 +260,10 @@
     .stepped > * { grid-column: 1; }
     .stepped > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .stepped .or { display: none; }
+    /* Mostra sits under the reference it found, so the box gets the column's whole width. */
+    .stepped .row { display: contents; }
+    .stepped .go { order: 1; height: 44px; justify-content: center; }
+    .stepped .steps { order: 2; }
     /* No examples line: no room, and the box's placeholder already shows one. min-height 0 let iOS shrink the row under its text. */
     .stepped .say { min-height: auto; }
     .stepped .say .hint { display: none; }
