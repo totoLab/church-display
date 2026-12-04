@@ -6,7 +6,9 @@
 
   // PDFs on this PC (never synced). PC: drop files here or "Apri PDF…", click one to put it on air, delete with the
   // bin. Phone (`big`): the list only; `onshown` takes the phone back to "In onda".
-  let { big = false, onshown = () => {} } = $props();
+  // `onpreview(hash)`: PC with preview on: a click opens the pages off air. `onlive(hash)`: double click, straight on air.
+  // `ondocs(list)`: the list was (re)loaded, so a preview of a deleted document can be closed.
+  let { big = false, onshown = () => {}, onpreview = null, onlive = null, ondocs = () => {} } = $props();
   let docs = $state(null); // [{ hash, name, pages, … }], most recently used first
   let q = $state('');
   let jobs = $state([]); // imports in progress or failed: { id, name, step, n, total, error }
@@ -14,7 +16,7 @@
   let confirm = $state(''); // hash whose delete awaits "Elimina"
   let input = $state();
 
-  const load = () => api('/api/docs').then((r) => Array.isArray(r) && (docs = r));
+  const load = () => api('/api/docs').then((r) => Array.isArray(r) && ondocs((docs = r)));
   load();
   let seen = live.docs;
   $effect(() => {
@@ -26,6 +28,7 @@
   let shown = $derived(docs && q.trim() ? docs.filter((d) => fold(d.name).includes(fold(q.trim()))) : docs);
 
   function show(d) {
+    if (onpreview) return onpreview(d.hash);
     send({ cmd: 'show_doc', hash: d.hash });
     onshown();
   }
@@ -78,7 +81,7 @@
   async function remove(d) {
     confirm = '';
     const r = await post(`/api/docs/${d.hash}/delete`, {});
-    if (!r.error) docs = docs.filter((x) => x.hash !== d.hash);
+    if (!r.error) ondocs((docs = docs.filter((x) => x.hash !== d.hash)));
   }
 
   // Drag and drop. Only files count (dragging text from a field must not light the panel up).
@@ -144,7 +147,7 @@
   <div class="list scrolls flush">
     {#each shown ?? [] as d (d.hash)}
       <div class="doc" class:cur={live.pdf?.hash === d.hash}>
-        <button class="pick" onclick={() => show(d)}>
+        <button class="pick" onclick={() => show(d)} ondblclick={() => onpreview && onlive?.(d.hash)}>
           <img src={thumbUrl(d.hash, 1)} alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
           <span class="name">{d.name}</span>
           <span class="meta">{plural(d.pages, '{n} pagina', '{n} pagine')}</span>

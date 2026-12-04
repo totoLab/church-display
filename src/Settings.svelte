@@ -561,7 +561,7 @@
       <p class="hint sub">{t('Salva un paio di secondi dopo che smetti di scrivere. Ogni salvataggio è una versione nella cronologia del canto.')}</p>
       <h3>{t('Anteprima')}</h3>
       <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
-      <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto o un versetto lo apre in anteprima, non in onda')}</label>
+      <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
       <p class="hint sub">{t('Lo vedi nella colonna centrale (sul telefono, nella scheda In onda); lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
     </div>
   {:else if tab === 'import'}

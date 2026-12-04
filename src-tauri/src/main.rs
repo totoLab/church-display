@@ -672,9 +672,10 @@ struct PreviewQuery {
     book: Option<u8>,
     chapter: Option<u16>,
     verse: Option<u16>,
+    doc: Option<String>,
 }
 
-/// A song or a Bible chapter laid out as slides, like it would go on air, without touching what is on air
+/// A song, a Bible chapter or a PDF laid out as slides, like it would go on air, without touching what is on air
 /// (the operator's preview, Settings → Generale).
 async fn preview(State(core): State<Shared>, Query(q): Query<PreviewQuery>) -> Response {
     let mut l = Live::default();
@@ -686,10 +687,13 @@ async fn preview(State(core): State<Shared>, Query(q): Query<PreviewQuery>) -> R
         if !core.load_chapter(&mut l, book, chapter, Some(at)) {
             return err(StatusCode::NOT_FOUND, "capitolo non trovato");
         }
+    } else if let Some(hash) = &q.doc {
+        let Some(d) = core.docs.lock().unwrap().get(hash).cloned() else { return err(StatusCode::NOT_FOUND, "documento non trovato") };
+        core.load_doc(&mut l, &d);
     } else {
         return err(StatusCode::BAD_REQUEST, "manca il canto o il capitolo");
     }
-    Json(serde_json::json!({ "kind": l.kind, "title": l.title, "subtitle": l.subtitle, "slides": l.slides, "index": l.index, "song_id": l.song_id, "book": q.book, "chapter": q.chapter })).into_response()
+    Json(serde_json::json!({ "kind": l.kind, "title": l.title, "subtitle": l.subtitle, "slides": l.slides, "index": l.index, "song_id": l.song_id, "book": q.book, "chapter": q.chapter, "hash": q.doc })).into_response()
 }
 
 /// Biggest PDF accepted (a scanned booklet can be large).

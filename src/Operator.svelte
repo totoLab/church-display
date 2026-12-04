@@ -4,7 +4,7 @@
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, liveKey, loadPreview, showPreview, isOnAir, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim } from './live.svelte.js';
+  import { live, send, api, liveKey, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim } from './live.svelte.js';
   import { panned } from './pdfmath.js';
   import DocsPanel from './DocsPanel.svelte';
   import SongsPanel from './SongsPanel.svelte';
@@ -35,8 +35,8 @@
     editing = next;
   }
 
-  // Preview (Settings → Generale, per PC): a song or verse picked on the left opens here first, off air.
-  // { kind, title, subtitle, slides, index, song_id, book, chapter }, or null = the middle column shows what is on air.
+  // Preview (Settings → Generale, per PC): a song, verse or PDF picked on the left opens here first, off air.
+  // { kind, title, subtitle, slides, index, song_id, book, chapter, hash }, or null = the middle column shows what is on air.
   let preview = $state(null);
   let previewSeq = 0;
   async function openPreview(params) {
@@ -61,6 +61,15 @@
     preview = null;
     send({ cmd: 'show_verse', book, chapter, verse });
   }
+  const previewDoc = (hash) => openPreview({ doc: hash });
+  /** Double click on a document with preview on: straight on air, like songLive. */
+  function docLive(hash) {
+    previewSeq++;
+    preview = null;
+    send({ cmd: 'show_doc', hash });
+  }
+  /** A previewed document that was deleted has nothing left to show. */
+  const docsLoaded = (docs) => preview?.kind === 'pdf' && !docs.some((d) => d.hash === preview.hash) && (preview = null);
   /** Put the preview on air at slide `i` (default: the one picked), then follow it in the on-air list. */
   function goLive(i = preview.index) {
     going = preview;
@@ -233,6 +242,7 @@
   // Keys in KEYS are separated by two spaces; these words go between the chips, not in them.
   const JOIN = [t('oppure'), '/', '…'];
 
+  const pages = (p) => `PDF · ${plural(p.slides.length, '{n} pagina', '{n} pagine')}`;
   let slide = $derived(live.slides[live.index]);
   let pdf = $derived(livePdf());
   let pannable = $derived(!!pdf && pdfPannable());
@@ -313,7 +323,7 @@
       <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
       <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={live.preview ? previewSong : null} onlive={songLive} current={editing?.id ?? preview?.song_id ?? ''} /></div>
       <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={live.preview ? previewVerse : null} onlive={verseLive} /></div>
-      <div class="pane" hidden={tab !== 'docs'}><DocsPanel bind:this={docsPanel} onshown={() => (previewSeq++, (preview = null))} /></div>
+      <div class="pane" hidden={tab !== 'docs'}><DocsPanel bind:this={docsPanel} onshown={() => (previewSeq++, (preview = null))} onpreview={live.preview ? previewDoc : null} onlive={docLive} ondocs={docsLoaded} /></div>
     </section>
 
     <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
@@ -336,19 +346,19 @@
             <div class="titles">
               <!-- Back to what is on air (song or chapter) = the same as Esc; just the badge when nothing is on air. -->
               {#if live.slides.length}
-                <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}<small>Esc</small></button></div>
+                <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{backText()}<small>Esc</small></button></div>
               {:else}
                 <span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span>
               {/if}
-              <h1 title={preview.title}>{preview.title}</h1><span>{preview.subtitle}</span></div>
+              <h1 title={preview.title}>{preview.title}</h1><span>{preview.kind === 'pdf' ? pages(preview) : preview.subtitle}</span></div>
           {:else}
-            <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.kind === 'pdf' ? `PDF · ${plural(live.slides.length, '{n} pagina', '{n} pagine')}` : live.subtitle}</span></div>
+            <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.kind === 'pdf' ? pages(live) : live.subtitle}</span></div>
           {/if}
           {#if preview ? preview.kind === 'song' : live.kind === 'song' && live.song_id}
             <button class="edit" onclick={() => edit(preview ? preview.song_id : live.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
           {/if}
         </div>
-        {#if !preview && live.kind !== 'pdf'}
+        {#if !preview}
           <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
         {/if}
         <div class="slides scrolls flush"><SlideList item={preview} onpick={preview ? goLive : null} /></div>
@@ -364,7 +374,7 @@
           <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />{t('Tutti i tasti')} <kbd>?</kbd></button>
         </div>
       {:else}
-        <div class="empty">{live.preview ? t('Scegli un canto o un versetto: lo vedrai qui in anteprima, prima di mandarlo in onda.') : t('Scegli un canto, un versetto o un documento: andrà in onda qui.')}</div>
+        <div class="empty">{live.preview ? t('Scegli un canto, un versetto o un documento: lo vedrai qui in anteprima, prima di mandarlo in onda.') : t('Scegli un canto, un versetto o un documento: andrà in onda qui.')}</div>
       {/if}
     </section>
 

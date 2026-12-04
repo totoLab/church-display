@@ -116,7 +116,7 @@ The phone's On air header has a theme picker (the "Connesso" word is hidden unde
 
 ## Documents (PDF)
 
-See [pdf.md](pdf.md) for how it works. UI: a third operator tab **Documenti** (icon `file`): search box (Ctrl K works,
+See [pdf.md](pdf.md) for how it works. Preview, double click and the progress line work as for songs. UI: a third operator tab **Documenti** (icon `file`): search box (Ctrl K works,
 Enter shows the first hit), **Apri PDF… Ctrl O**, then the documents, most recently used first (first-page thumbnail,
 name, page count, a bin with an inline Elimina / Annulla). Empty: a dashed drop zone that also opens the picker.
 Dragging a file anywhere over the window switches to Documenti; the panel shows a dashed "Rilascia per aggiungere" veil.

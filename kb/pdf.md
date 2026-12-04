@@ -17,6 +17,11 @@ Goto, the slide list and the phone work as for songs. Design and decisions: PLAN
 - **API**: `GET/POST /api/docs`, `POST /api/docs/file` (raw bytes; answers `{hash, doc}`, `doc` set when already known),
   `GET /api/docs/{hash}/file`, `GET/POST /api/docs/{hash}/thumb/{page}`, `POST /api/docs/ready`, `POST /api/docs/{hash}/delete`.
 
+## Preview and page list
+`GET /api/preview?doc=<hash>` lays a document out off air (it doesn't touch "last used"). `SlideList` draws the thumbnail
+grid for it (`item.hash`) as for the PDF on air. Each panel closes the preview if its document disappears (`ondocs`).
+The grid is `minmax(max(min(220px, 100%), 50% - 6px), 1fr)`: two columns at most, one when the list is under ~450 px.
+
 ## How a page is drawn
 - (`cx`, `cy`) is the centre of the view as fractions of the shown box (the trimmed box when trim is on). Each screen
   computes its own layout from it (`layout()` in `pdfmath.js`), clamping so page edges never come into view when the

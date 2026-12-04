@@ -98,7 +98,7 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
 - **Projector (`Screen.svelte`):** PDF layer in place of the text; background colour from the theme; text effects and the
   on-screen reference ignored; the theme's transition plays on page change, zoom/pan cut.
 - **Operator:** left column gets a third tab **Documenti** (drop zone, "Apri PDF…", recent list, search by name). Middle column:
-  page thumbnail grid, click = on air. Live column, when a PDF is on air: a floating −/%/+ on the preview (% = whole page),
+  page thumbnail grid (two columns at most), click = on air; with preview on, a document opens off air first, as songs do. Live column, when a PDF is on air: a floating −/%/+ on the preview (% = whole page),
   one row of Adatta/Riempi/Larghezza + Margini; drag on the preview pans (grab cursor only when there is something to
   move), wheel zooms. No hint text.
 - **Keys:** ←/→ PgUp/PgDn pages (presenter clickers send these); `+`/`-` zoom; `0` back to 1×; `F` cycles the fit mode;

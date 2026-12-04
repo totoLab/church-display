@@ -46,19 +46,22 @@ export function syncText(s) {
 
 // ---- preview (Settings → Generale, per PC; the phones follow the PC) ----
 /**
- * A song ({ song }) or Bible chapter ({ book, chapter, verse }) laid out off air:
- * { kind, title, subtitle, slides, index, song_id, book, chapter }; null if it is already on air or not found.
+ * A song ({ song }), Bible chapter ({ book, chapter, verse }) or PDF ({ doc }) laid out off air:
+ * { kind, title, subtitle, slides, index, song_id, book, chapter, hash }; null if it is already on air or not found.
  */
 export async function loadPreview(params) {
   const r = await api('/api/preview', params);
   if (r.error) return null;
   return isOnAir(r) ? null : r;
 }
-/** Whether the song or chapter of preview `p` is the one on air. */
-export const isOnAir = (p) => live.kind === p.kind && (p.kind === 'song' ? live.song_id === p.song_id : live.title === p.title && live.subtitle === p.subtitle);
+/** Whether the song, chapter or PDF of preview `p` is the one on air. */
+export const isOnAir = (p) => live.kind === p.kind && (p.kind === 'song' ? live.song_id === p.song_id : p.kind === 'pdf' ? live.pdf?.hash === p.hash : live.title === p.title && live.subtitle === p.subtitle);
+/** Label of the button that closes a preview, by what is on air. */
+export const backText = () => (live.kind === 'bible' ? t('Torna al versetto in onda') : live.kind === 'pdf' ? t('Torna al documento in onda') : t('Torna al canto in onda'));
 /** Put preview `p` on air at slide `i` (default: the one picked). */
 export function showPreview(p, i = p.index) {
   if (p.kind === 'song') send({ cmd: 'show_song', id: p.song_id, index: i });
+  else if (p.kind === 'pdf') send({ cmd: 'show_doc', hash: p.hash, page: i });
   else send({ cmd: 'show_verse', book: p.book, chapter: p.chapter, verse: i + 1 });
 }
 

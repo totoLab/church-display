@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, loadPreview, showPreview, isOnAir, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api } from './live.svelte.js';
+  import { live, send, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -96,10 +96,10 @@
       <div class="list">
         {#if preview}
           <div class="pvbar">
-            {#if live.slides.length}<button onclick={closePreview}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}</button>{/if}
+            {#if live.slides.length}<button onclick={closePreview}><Icon name="arrow-left" />{backText()}</button>{/if}
             <span>{t('Tocca una diapositiva per mandarla in onda.')}</span>
           </div>
-        {:else if live.slides.length && !pdf}
+        {:else if live.slides.length}
           <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
         {/if}
         <!-- Preview and on air share one slide list, so going live doesn't move it. -->
@@ -141,7 +141,7 @@
   <!-- Canti and Bibbia stay mounted, so going back to them finds the search where it was. -->
   <main class="pad" hidden={tab !== 'songs'}><SongsPanel big onshown={() => (tab = 'live')} onpreview={live.preview ? (id) => openPreview({ song: id }) : null} /></main>
   <main class="pad" hidden={tab !== 'bible'}><BiblePanel compact onshown={() => (tab = 'live')} onpreview={live.preview ? (book, chapter, verse) => openPreview({ book, chapter, verse }) : null} /></main>
-  <main class="pad" hidden={tab !== 'docs'}><DocsPanel big onshown={() => (closePreview(), (tab = 'live'))} /></main>
+  <main class="pad" hidden={tab !== 'docs'}><DocsPanel big onshown={() => (closePreview(), (tab = 'live'))} onpreview={live.preview ? (doc) => openPreview({ doc }) : null} ondocs={(docs) => preview?.kind === 'pdf' && !docs.some((d) => d.hash === preview.hash) && closePreview()} /></main>
 
   <nav>
     {#each tabs as [id, name, icon]}
