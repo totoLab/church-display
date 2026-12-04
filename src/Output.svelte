@@ -26,7 +26,7 @@
 <svelte:window onkeydown={liveKey} />
 
 <main>
-  <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} {pdf} report animate />
+  <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} {pdf} video={live.video} report animate />
 </main>
 
 <style>

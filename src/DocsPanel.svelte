@@ -1,11 +1,12 @@
 <script>
   import { untrack } from 'svelte';
-  import { live, send, api, post, thumbUrl } from './live.svelte.js';
+  import { live, send, api, post, thumbUrl, docFileUrl, clock } from './live.svelte.js';
+  import { probe } from './video.js';
   import Icon from './Icon.svelte';
-  import { t, plural } from './i18n.js';
+  import { t, tError, plural } from './i18n.js';
 
-  // PDFs on this PC (never synced). PC: drop files here or "Apri PDF…" (in the header), click one to put it on air, delete with the
-  // bin. Phone (`big`): the list only; `onshown` takes the phone back to "In onda".
+  // PDFs and videos on this PC (used where they are, never synced). PC: drop files on the window or "Apri file…" (in the header), click one to put it on air, close with the
+  // ×. Phone (`big`): the list only; `onshown` takes the phone back to "In onda".
   // `onpreview(hash)`: PC with preview on: a click opens the pages off air. `onlive(hash)`: double click, straight on air.
   // `ondocs(list)`: the list was (re)loaded, so a preview of a deleted document can be closed.
   let { big = false, onshown = () => {}, onpreview = null, onlive = null, ondocs = () => {} } = $props();
@@ -13,8 +14,7 @@
   let q = $state('');
   let jobs = $state([]); // imports in progress or failed: { id, name, step, n, total, error }
   let over = $state(false); // a file is being dragged over the panel
-  let confirm = $state(''); // hash whose delete awaits "Elimina"
-  let input = $state();
+  let confirm = $state(''); // hash whose closing awaits "Chiudi"
 
   const load = () => api('/api/docs').then((r) => Array.isArray(r) && ondocs((docs = r)));
   load();
@@ -33,46 +33,64 @@
     onshown();
   }
 
-  /** Open the system file picker (the header's "Apri PDF…" button and Ctrl O). */
-  export function pick() {
-    input?.click();
+  /** Open the system file picker (the header's "Apri file…" button and Ctrl O). */
+  export async function pick() {
+    add(await post('/api/docs/pick', {}));
   }
 
   let seq = 0;
-  async function add(files) {
-    const pdfs = [...files].filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
-    if (!pdfs.length && files.length) jobs.push({ id: ++seq, name: files[0].name, error: t('Non è un PDF: si possono aggiungere solo file PDF.') });
-    for (const f of pdfs) await importOne(f); // one at a time: measuring pages is the slow part
+  async function add({ files = [], error }) {
+    if (error) jobs.push({ id: ++seq, name: t('Apri file…'), error });
+    for (const f of files) await importOne(f); // one at a time: measuring pages is the slow part
   }
 
-  // Store the file, measure it with pdf.js (pages, margins, thumbnails), then send what was measured.
+  // The core took note of the file where it is; measure it (pdf.js: pages, margins, thumbnails; a video: duration,
+  // poster), then send what was measured.
   async function importOne(file) {
-    const job = { id: ++seq, name: file.name.replace(/\.pdf$/i, ''), step: 'upload', n: 0, total: 0, error: '' };
+    const job = { id: ++seq, name: file.name.replace(/\.(pdf|mp4|m4v|webm)$/i, ''), step: 'pages', n: 0, total: 0, error: '' };
     jobs.push(job);
     const j = jobs.find((x) => x.id === job.id); // the reactive copy
     const fail = (msg) => (j.error = msg);
-    const up = await post('/api/docs/file', file);
-    if (up.error) return fail(up.error);
-    if (up.doc) return done(j); // already here: it moved to the top of the list
-    j.step = 'pages';
+    if (file.error) return fail(tError(file.error));
+    if (file.doc) return done(j); // already here: it moved to the top of the list
+    if (/\.(mp4|m4v|webm)$/i.test(file.name)) return importVideo(j, file);
     const thumbs = [];
     let measured;
     try {
       const { analyze } = await import('./pdf.js'); // pdf.js loads only when needed
-      measured = await analyze(await file.arrayBuffer(), (n, jpeg, total) => {
+      const bytes = await (await fetch(docFileUrl(file.hash))).arrayBuffer();
+      measured = await analyze(bytes, (n, jpeg, total) => {
         thumbs.push(jpeg);
         j.n = n;
         j.total = total;
       });
     } catch (e) {
       console.warn('pdf import:', e);
-      post(`/api/docs/${up.hash}/delete`, {}); // the stored file is no use
+      post(`/api/docs/${file.hash}/delete`, {}); // not added: forget the file
       return fail(e?.name === 'PasswordException' ? t('Il PDF è protetto da password: toglila e riprova.') : t('Il PDF non si legge: il file potrebbe essere danneggiato.'));
     }
-    const d = await post('/api/docs', { hash: up.hash, name: file.name, pages: measured.pages, crops: measured.crops });
+    const d = await post('/api/docs', { hash: file.hash, name: file.name, pages: measured.pages, crops: measured.crops });
     if (d.error) return fail(d.error);
     j.step = 'thumbs';
-    for (let n = 1; n <= thumbs.length; n++) await post(`/api/docs/${up.hash}/thumb/${n}`, thumbs[n - 1]);
+    for (let n = 1; n <= thumbs.length; n++) await post(`/api/docs/${file.hash}/thumb/${n}`, thumbs[n - 1]);
+    await post('/api/docs/ready', {});
+    done(j);
+  }
+
+  // This PC's webview decides what it can play: a file it can't is not added.
+  async function importVideo(j, { hash, name }) {
+    j.step = 'video';
+    let v;
+    try {
+      v = await probe(docFileUrl(hash));
+    } catch (e) {
+      console.warn('video import:', e);
+      post(`/api/docs/${hash}/delete`, {});
+      return (j.error = t('Formato video non supportato: converti il file in MP4 (H.264) o WebM.'));
+    }
+    const d = await post('/api/docs', { hash, name, duration: v.duration });
+    if (d.error) return (j.error = d.error);
+    if (v.poster) await post(`/api/docs/${hash}/thumb/1`, v.poster);
     await post('/api/docs/ready', {});
     done(j);
   }
@@ -84,20 +102,15 @@
     if (!r.error) ondocs((docs = docs.filter((x) => x.hash !== d.hash)));
   }
 
-  // Drag and drop. Only files count (dragging text from a field must not light the panel up).
-  const files = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
-  function ondragover(e) {
-    if (big || !files(e)) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-    over = true;
-  }
-  function ondrop(e) {
-    if (big || !files(e)) return;
-    e.preventDefault();
-    over = false;
-    add(e.dataTransfer.files);
-  }
+  // Drag and drop arrives from the core (see `drag_drop` in main.rs); only the PC's list takes it.
+  $effect(() => {
+    if (big) return;
+    const drag = (e) => (over = e.detail);
+    const drop = (e) => ((over = false), add(e.detail));
+    addEventListener('cd-drag', drag);
+    addEventListener('cd-drop', drop);
+    return () => (removeEventListener('cd-drag', drag), removeEventListener('cd-drop', drop));
+  });
 
   function onkey(e) {
     if (e.key === 'Enter' && shown?.length) {
@@ -111,21 +124,16 @@
     }
   }
 
-  const STEP = { upload: 'Copia del file…', pages: 'Preparazione pagine {n} di {total}…', thumbs: 'Quasi fatto…' }; // i18n-keys
+  const STEP = { pages: 'Preparazione pagine {n} di {total}…', thumbs: 'Quasi fatto…', video: 'Controllo del video…' }; // i18n-keys
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="panel" class:big class:over {ondragover} ondragleave={(e) => !e.currentTarget.contains(e.relatedTarget) && (over = false)} {ondrop}>
+<div class="panel" class:big class:over>
   <label for="doc-q">{t('Cerca documento')}</label>
   <div class="search">
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
     <input id="doc-q" data-search aria-label={t('Cerca documento per nome')} placeholder={t('Cerca per nome…')} bind:value={q} onkeydown={onkey} autocomplete="off" />
     {#if q}<button class="clear" aria-label={t('Cancella ricerca')} onclick={(e) => { q = ''; e.currentTarget.previousElementSibling.focus(); }}><Icon name="x" /></button>{/if}
   </div>
-
-  {#if !big}
-    <input class="file" type="file" accept="application/pdf,.pdf" multiple bind:this={input} onchange={(e) => (add(e.currentTarget.files), (e.currentTarget.value = ''))} />
-  {/if}
 
   {#each jobs as j (j.id)}
     <div class="job" class:err={j.error} role="status">
@@ -136,7 +144,8 @@
           <span>{j.error}</span>
         {:else}
           <span>{t(STEP[j.step], { n: j.n, total: j.total || '…' })}</span>
-          <progress max={j.total || 1} value={j.step === 'pages' ? j.n : j.step === 'thumbs' ? j.total : 0}></progress>
+          <!-- No value = busy: opening a file and checking a video have no count. -->
+          <progress max={j.total || 1} value={j.step === 'pages' ? j.n || undefined : j.step === 'thumbs' ? j.total : undefined}></progress>
         {/if}
       </div>
       {#if j.error}<button class="icon-btn" aria-label={t('Chiudi')} onclick={() => done(j)}><Icon name="x" /></button>{/if}
@@ -145,20 +154,20 @@
 
   <div class="list scrolls flush">
     {#each shown ?? [] as d (d.hash)}
-      <div class="doc" class:cur={live.pdf?.hash === d.hash}>
-        <button class="pick" onclick={() => show(d)} ondblclick={() => onpreview && onlive?.(d.hash)}>
+      <div class="doc" class:cur={(live.pdf ?? live.video)?.hash === d.hash}>
+        <button class="pick" disabled={d.missing} onclick={() => show(d)} ondblclick={() => onpreview && onlive?.(d.hash)}>
           <img src={thumbUrl(d.hash, 1)} alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
           <span class="name">{d.name}</span>
-          <span class="meta">{plural(d.pages, '{n} pagina', '{n} pagine')}</span>
+          <span class="meta">{#if d.missing}{t('File non trovato')}{:else if d.kind === 'video'}<Icon name="film" /> {clock(d.duration)}{:else}{plural(d.pages, '{n} pagina', '{n} pagine')}{/if}</span>
         </button>
         {#if !big}
           {#if confirm === d.hash}
             <div class="sure">
-              <button class="danger" onclick={() => remove(d)}><Icon name="trash" />{t('Elimina')}</button>
+              <button class="danger" onclick={() => remove(d)}><Icon name="x" />{t('Chiudi')}</button>
               <button onclick={() => (confirm = '')}>{t('Annulla')}</button>
             </div>
           {:else}
-            <button class="icon-btn" aria-label={t('Elimina {name} da questo PC', { name: d.name })} title={t('Elimina da questo PC')} onclick={() => (confirm = d.hash)}><Icon name="trash" /></button>
+            <button class="icon-btn" aria-label={t('Chiudi {name}', { name: d.name })} title={t('Chiudi (il file resta sul computer)')} onclick={() => (confirm = d.hash)}><Icon name="x" /></button>
           {/if}
         {/if}
       </div>
@@ -170,8 +179,8 @@
       {:else if docs}
         <button class="drop" onclick={pick}>
           <Icon name="file" />
-          <b>{t('Trascina qui un PDF')}</b>
-          <span>{t('oppure fai clic per sceglierlo. Resta su questo computer: non viene sincronizzato.')}</span>
+          <b>{t('Trascina qui un PDF o un video')}</b>
+          <span>{t('oppure fai clic per sceglierlo. Il file resta dov’è: non viene copiato né sincronizzato.')}</span>
         </button>
       {:else}
         <p class="empty">{t('Caricamento…')}</p>
@@ -185,7 +194,6 @@
 <style>
   .panel { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }
   label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  .file { display: none; }
   .job { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); }
   .job.err { background: var(--live-bg); color: var(--live-ink); }
   .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
@@ -196,6 +204,7 @@
   .doc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .pick { flex: 1; min-width: 0; display: grid; grid-template-columns: 56px 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; padding: 6px 10px 6px 6px; border: 0; background: transparent; text-align: left; border-radius: 10px; }
   .pick:hover { background: var(--accent-soft); }
+  .pick:disabled { opacity: 0.55; }
   .cur .pick { box-shadow: inset 0 0 0 2px var(--live); }
   /* Thumbnail: the first page, letterboxed in a fixed slot so names line up. */
   .pick img { grid-row: 1 / 3; width: 56px; height: 56px; object-fit: contain; background: var(--chip); border-radius: 6px; }

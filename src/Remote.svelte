@@ -1,7 +1,8 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api } from './live.svelte.js';
+  import { live, send, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
+  import VideoBar from './VideoBar.svelte';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -100,7 +101,7 @@
             <span>{t('Tocca una diapositiva per mandarla in onda.')}</span>
           </div>
         {:else if live.slides.length}
-          <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
+          <div class="progress" role="progressbar" aria-valuenow={Math.round(progress() * 100)} aria-valuemin="0" aria-valuemax="100"><i style:transform="scaleX({progress()})"></i></div>
         {/if}
         <!-- Preview and on air share one slide list, so going live doesn't move it. -->
         <div class="scroll scrolls">
@@ -123,6 +124,10 @@
             <button class="fit" onclick={pdfNextFit}><Icon name="monitor" />{FIT_NAMES[pdf.fit]}</button>
           </div>
         {/if}
+        {#if live.video}
+          <!-- A video is one slide: play/pause and seek take the place of previous/next. -->
+          <VideoBar />
+        {:else}
         <div class="pair">
           <button aria-label={t('Diapositiva precedente')} onclick={() => send({ cmd: 'prev' })}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>{t('Indietro')}
@@ -131,6 +136,7 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" /></svg>{t('Avanti')}
           </button>
         </div>
+        {/if}
         <div class="pair small">
           <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />{t('Schermo vuoto')}</button>
           <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo</button>
@@ -141,7 +147,7 @@
   <!-- Canti and Bibbia stay mounted, so going back to them finds the search where it was. -->
   <main class="pad" hidden={tab !== 'songs'}><SongsPanel big onshown={() => (tab = 'live')} onpreview={live.preview ? (id) => openPreview({ song: id }) : null} /></main>
   <main class="pad" hidden={tab !== 'bible'}><BiblePanel compact onshown={() => (tab = 'live')} onpreview={live.preview ? (book, chapter, verse) => openPreview({ book, chapter, verse }) : null} /></main>
-  <main class="pad" hidden={tab !== 'docs'}><DocsPanel big onshown={() => (closePreview(), (tab = 'live'))} onpreview={live.preview ? (doc) => openPreview({ doc }) : null} ondocs={(docs) => preview?.kind === 'pdf' && !docs.some((d) => d.hash === preview.hash) && closePreview()} /></main>
+  <main class="pad" hidden={tab !== 'docs'}><DocsPanel big onshown={() => (closePreview(), (tab = 'live'))} onpreview={live.preview ? (doc) => openPreview({ doc }) : null} ondocs={(docs) => preview?.hash && !docs.some((d) => d.hash === preview.hash) && closePreview()} /></main>
 
   <nav>
     {#each tabs as [id, name, icon]}
@@ -201,6 +207,10 @@
   .colctl main.live { flex-direction: row; }
   .colctl .controls { justify-content: flex-end; width: 140px; min-height: 0; padding: 10px; border-top: 0; border-left: 1px solid var(--border); }
   .colctl .pz { grid-template-columns: 1fr; }
+  /* Side column: the seek bar over its time, the two buttons stacked. */
+  .colctl .controls :global(.seek) { flex-direction: column; gap: 0; }
+  .colctl .controls :global(.seek input) { flex: none; width: 100%; }
+  .colctl .controls :global(.btns) { flex-direction: column; }
   .colctl .pair { display: contents; }
   .colctl .pair button, .colctl .pair.small button { flex: 1; height: auto; min-height: 0; max-height: 88px; flex-direction: column; gap: 2px; font-size: 0.95rem; }
   .colctl .pair button.primary { flex: 2; max-height: 176px; }

@@ -8,8 +8,9 @@
   let els = $state([]);
   let shownItem = $derived(item ?? live);
   let onAir = $derived(!item && !live.blank && !live.logo);
-  // The PDF whose pages are listed ('' for songs and verses).
-  let doc = $derived(item ? (item.hash ?? '') : live.kind === 'pdf' ? (live.pdf?.hash ?? '') : '');
+  // The document whose pages (or video poster) are listed ('' for songs and verses).
+  let doc = $derived(item ? (item.hash ?? '') : ((live.pdf ?? live.video)?.hash ?? ''));
+  let video = $derived(shownItem.kind === 'video');
 
   // Keep the slide that is on air in view as the singer moves through the song.
   // A new song or chapter centres its slide; otherwise the list moves only as far as needed.
@@ -41,7 +42,7 @@
 {#if doc}
   <div class="grid">
     {#each shownItem.slides as s, i (doc + i)}
-      <button bind:this={els[i]} class="page" class:cur={i === live.index && onAir} class:sel={item && i === item.index} aria-label={t('Pagina {n}', { n: s.label })} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
+      <button bind:this={els[i]} class="page" class:cur={i === live.index && onAir} class:sel={item && i === item.index} aria-label={video ? s.label : t('Pagina {n}', { n: s.label })} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
         <img class="thumb" src={thumbUrl(doc, i + 1)} alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
         <span class="tags">
           <span class="tag">{s.label}</span>

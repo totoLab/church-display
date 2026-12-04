@@ -4,7 +4,8 @@
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, liveKey, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim } from './live.svelte.js';
+  import { live, send, api, liveKey, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
+  import VideoBar from './VideoBar.svelte';
   import { panned } from './pdfmath.js';
   import DocsPanel from './DocsPanel.svelte';
   import SongsPanel from './SongsPanel.svelte';
@@ -69,7 +70,7 @@
     send({ cmd: 'show_doc', hash });
   }
   /** A previewed document that was deleted has nothing left to show. */
-  const docsLoaded = (docs) => preview?.kind === 'pdf' && !docs.some((d) => d.hash === preview.hash) && (preview = null);
+  const docsLoaded = (docs) => preview?.hash && !docs.some((d) => d.hash === preview.hash) && (preview = null);
   /** Put the preview on air at slide `i` (default: the one picked), then follow it in the on-air list. */
   function goLive(i = preview.index) {
     going = preview;
@@ -218,7 +219,12 @@
       ['F', t('cambia adattamento: adatta, riempi, larghezza')],
       ['M', t('ritaglia i margini bianchi (di nuovo: li rimette)')],
       [t('Maiusc + frecce'), t('sposta la pagina ingrandita')],
-      ['Ctrl O', t('apri un PDF')],
+      ['Ctrl O', t('apri un PDF o un video')],
+    ]],
+    ['Video', [
+      [t('Spazio'), t('riproduci / pausa')],
+      ['←  /  →', t('indietro / avanti di 5 secondi')],
+      [t('Inizio'), t('torna al principio')],
     ]],
     [t('Cercare'), [
       ['Ctrl K', t('vai alla casella di ricerca')],
@@ -247,13 +253,8 @@
   let pdf = $derived(livePdf());
   let pannable = $derived(!!pdf && pdfPannable());
 
-  // Dragging a file over the window opens the Documenti tab, where it can be dropped. A file dropped anywhere else
-  // is ignored (the webview would otherwise open it in place of the app).
-  function ondragover(e) {
-    if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return;
-    e.preventDefault();
-    if (tab !== 'docs' && !settingsOpen) tab = 'docs';
-  }
+  // Dragging a file over the window opens the File tab, which takes the drop (events from the core).
+  const ondrag = (e) => e.detail && !settingsOpen && (tab = 'docs');
 
   // The preview of a PDF on air: drag moves the page, the wheel zooms about the pointer, a double click shows the
   // whole page again. Moves are sent at most once a frame.
@@ -294,7 +295,7 @@
   const FIT_NAMES = [['fit', t('Adatta')], ['fill', t('Riempi')], ['width', t('Larghezza')]];
 </script>
 
-<svelte:window onkeydown={onkey} {ondragover} ondrop={(e) => e.preventDefault()} onpointerdown={(e) => newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
+<svelte:window onkeydown={onkey} oncd-drag={ondrag} onpointerdown={(e) => newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
 
 <div class="app">
   <header>
@@ -313,7 +314,7 @@
         </div>
       </details>
     {:else if tab === 'docs'}
-      <button class="open" onclick={() => docsPanel.pick()}><Icon name="folder" />{t('Apri PDF…')}<small>Ctrl O</small></button>
+      <button class="open" onclick={() => docsPanel.pick()}><Icon name="folder" />{t('Apri file…')}<small>Ctrl O</small></button>
     {/if}
     <span class="grow"></span>
     <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />{t('Impostazioni')}<small>Ctrl ,</small></button>
@@ -361,7 +362,7 @@
           {/if}
         </div>
         {#if !preview}
-          <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
+          <div class="progress" role="progressbar" aria-valuenow={Math.round(progress() * 100)} aria-valuemin="0" aria-valuemax="100"><i style:transform="scaleX({progress()})"></i></div>
         {/if}
         <div class="slides scrolls flush"><SlideList item={preview} onpick={preview ? goLive : null} /></div>
         <div class="keys">
@@ -370,6 +371,9 @@
           {:else if live.kind === 'pdf'}
             <span><kbd>←</kbd> <kbd>→</kbd> {t('pagina')}</span>
             <span><kbd>+</kbd> <kbd>-</kbd> {t('zoom')}</span>
+          {:else if live.kind === 'video'}
+            <span><kbd>{t('Spazio')}</kbd> {t('riproduci / pausa')}</span>
+            <span><kbd>←</kbd> <kbd>→</kbd> {t('5 secondi')}</span>
           {:else}
             <span><kbd>↑</kbd> <kbd>↓</kbd> {t('diapositiva')}</span>
           {/if}
@@ -388,7 +392,7 @@
       <div class="cap air">{t('IN ONDA')}</div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="preview" class:on={!live.blank} class:pan={pannable && !live.blank && !live.logo} class:dragging onpointerdown={grab} ondblclick={(e) => pdf && !e.target.closest('button') && pdfReset()} {@attach wheel}>
-        <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} {pdf} report />
+        <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} {pdf} video={live.video} report />
         {#if pdf}
           <!-- Map-style zoom on the page itself; the % shows the whole page again. Drag (when zoomed) and wheel work too. -->
           <div class="zoom">
@@ -408,6 +412,7 @@
           <button class="trim" class:on={pdf.trim} aria-pressed={pdf.trim} title="{t('Ritaglia margini')} (M)" onclick={pdfTrim}><Icon name="crop" />{t('Margini')}</button>
         </div>
       {/if}
+      <VideoBar keys />
       <label class="theme">
         <span class="cap">{t('Tema')}</span>
         <select value={live.theme?.id ?? ''} onchange={(e) => send({ cmd: 'set_theme', id: e.currentTarget.value })}>
