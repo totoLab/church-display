@@ -165,7 +165,7 @@
             <div class="sec-name"><i></i>{g.name}</div>
             <div class="grid books">
               {#each g.books as b (b.no)}
-                <button class:primary={sel.book === b.no} class:long={b.name.length > 14} title={b.name} onclick={() => pickBook(b.no)}>{b.name}</button>
+                <button class:primary={sel.book === b.no} title={b.name} onclick={() => pickBook(b.no)}>{b.name}</button>
               {/each}
             </div>
           </div>
@@ -208,7 +208,6 @@
   .section { display: flex; flex-direction: column; gap: 4px; }
   .sec-name { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 700; color: var(--c); }
   .sec-name i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
-  .books .long { grid-column: span 2; }
   .section .books button:not(.primary) { border-left: 5px solid var(--c); background: color-mix(in srgb, var(--c) 9%, var(--panel)); }
   .section .books button:not(.primary):hover { background: color-mix(in srgb, var(--c) 18%, var(--panel)); }
   .panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; overflow-y: auto; }
@@ -233,7 +232,7 @@
   .books { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nums { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .grid button { height: 36px; padding: 0 8px; border-radius: 8px; font-size: 0.9rem; font-weight: 500; }
-  .books button { text-align: left; font-size: 0.85rem; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .books button { text-align: left; font-size: 0.85rem; padding: 0 8px; line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; }
   .nums button { padding: 0; }
   .testament { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .testament button { height: 40px; border: 0; background: transparent; font-weight: 600; font-size: 0.9rem; padding: 0 6px; }
@@ -246,7 +245,7 @@
   .compact .pickers { grid-template-columns: 1fr; }
   .compact .grid button { height: 48px; font-size: 1rem; }
   .compact .nums { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-  .compact .books { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .compact .books { gap: 6px; }
   /* Tablet: search on top, then book | chapter | verse, each column scrolling on its own (a long book's chapters can't push the verses away). */
   .sidebyside .pickers { flex: 1; min-height: 300px; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); align-items: stretch; }
   .sidebyside .pickers > .col:first-child { grid-area: 1 / 1 / 3 / 2; overflow-y: auto; }
@@ -255,10 +254,9 @@
   .sidebyside .vers { grid-column: 3; }
   .sidebyside .grid.chap, .sidebyside .grid.vers { grid-row: 2; overflow-y: auto; align-content: start; }
   .sidebyside .nums { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
-  .sidebyside .books { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   /* Phone held sideways (too short for a stack): search and steps in a left column, the picker filling the right one and scrolling alone. */
   @media (orientation: landscape) and (pointer: coarse) {
-    .stepped { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: repeat(6, auto) minmax(0, 1fr); column-gap: 16px; row-gap: 10px; overflow: hidden; }
+    .stepped { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: repeat(6, auto) minmax(0, 1fr); column-gap: 16px; row-gap: 10px; }
     .stepped > * { grid-column: 1; }
     .stepped > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .stepped .or { display: none; }
@@ -269,6 +267,5 @@
     .stepped .steps button { height: 44px; }
     .stepped .pickers { grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow-y: auto; }
     .stepped .nums { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-    .stepped .books { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 </style>

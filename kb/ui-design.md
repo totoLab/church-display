@@ -67,8 +67,8 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
      deliberate choice); switching re-shows the verse on air in the new translation.
      Books are grouped by section, each with a coloured heading and a colour stripe/tint on its buttons (AT: Pentateuco,
      Libri storici, Libri poetici, Profeti maggiori, Profeti minori; NT: Vangeli, Atti, Lettere di Paolo, Lettere generali,
-     Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Names over 16
-     characters take a full row. Clicking a verse sends it live.
+     Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Always two columns;
+     long names wrap. Clicking a verse sends it live.
 2. **Middle: the item on air** (`SlideList.svelte`), or the **preview** when Settings → Generale → Anteprima is on
    and a song/verse was picked that isn't on air: top row **Torna al canto / al versetto in onda** (Esc; a quiet muted text button, breadcrumb-like, title of what is on air on hover) when something
    is on air, else a blue «ANTEPRIMA» badge; no Go live / Close buttons (user asked: the slide click, Invio and Esc
@@ -135,7 +135,7 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
 - Sideways (landscape on a touch screen: phones and tablets, not PC windows; button heights are capped and sit at the bottom
   of the column, within thumb reach on a tablet): tabs become a left rail, Indietro / Avanti (double height) /
   Schermo vuoto / Logo a column on the right, title and subtitle share one line. The Bible tab on a sideways phone splits in two: Bible picker, reference + Mostra and the
-  Libro / Capitolo / Versetto steps stacked in a 250 px left column, the active grid (10 numbers or 4 books per row) filling the right
+  Libro / Capitolo / Versetto steps stacked in a 250 px left column, the active grid (10 numbers or 2 books per row) filling the right
   one and scrolling alone (stacked, the search block alone was ~340 px, so the first book started below the edge).
   CSS only. The rail is on the left so a thumb reaching for Avanti can't change tab.
   The header's layout button (columns icon, sideways only) puts each column on the left or right, both on one side

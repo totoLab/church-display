@@ -2,6 +2,7 @@
 
 Newest first. One line of decision, one line of why.
 
+- 2026-12-04: Bible books are always two equal columns (PC, phone, tablet); long names wrap instead of spanning both. Why: the user found the grid looked scattered, as spanning names left gaps.
 ## 2026-11-25
 
 - **A theme picked live lasts until new content goes on air**, then the song's songbook default (or the Bible's, or the global
