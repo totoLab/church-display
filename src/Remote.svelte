@@ -19,6 +19,7 @@
     ? [['railSide', t('Schede'), sides], ['controlsSide', t('Comandi'), sides]]
     : [['uprightControls', t('Comandi'), [['bottom', t('Sotto')], ...sides]]]);
   let layout = $state(); // the header's layout menu
+  let recenter = $state(0); // bumped to remount the slide list, which centres the slide on air
 </script>
 
 <!-- pointerdown, not click: iOS doesn't bubble taps on plain areas up to window. -->
@@ -53,7 +54,7 @@
         {/if}
         <div class="scroll scrolls">
           {#if live.slides.length}
-            <SlideList big />
+            {#key recenter}<SlideList big />{/key}
           {:else}
             <p class="empty">{t('Scegli un canto o un versetto dalle schede.')}</p>
           {/if}
@@ -81,7 +82,7 @@
 
   <nav>
     {#each tabs as [id, name, icon]}
-      <button class:cur={tab === id} onclick={() => (tab = id)}><Icon name={icon} />{name}</button>
+      <button class:cur={tab === id} onclick={() => { if (id === 'live') recenter++; tab = id; }}><Icon name={icon} />{name}</button>
     {/each}
   </nav>
 </div>
