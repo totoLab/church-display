@@ -48,9 +48,10 @@ export function syncText(s) {
 export async function loadPreview(params) {
   const r = await api('/api/preview', params);
   if (r.error) return null;
-  const onAir = live.kind === r.kind && (r.kind === 'song' ? live.song_id === r.song_id : live.title === r.title && live.subtitle === r.subtitle);
-  return onAir ? null : r;
+  return isOnAir(r) ? null : r;
 }
+/** Whether the song or chapter of preview `p` is the one on air. */
+export const isOnAir = (p) => live.kind === p.kind && (p.kind === 'song' ? live.song_id === p.song_id : live.title === p.title && live.subtitle === p.subtitle);
 /** Put preview `p` on air at slide `i` (default: the one picked). */
 export function showPreview(p, i = p.index) {
   if (p.kind === 'song') send({ cmd: 'show_song', id: p.song_id, index: i });

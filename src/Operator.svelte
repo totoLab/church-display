@@ -4,7 +4,7 @@
   import { t } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, liveKey, loadPreview, showPreview } from './live.svelte.js';
+  import { live, send, api, liveKey, loadPreview, showPreview, isOnAir } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -59,9 +59,14 @@
   }
   /** Put the preview on air at slide `i` (default: the one picked), then follow it in the on-air list. */
   function goLive(i = preview.index) {
+    going = preview;
     showPreview(preview, i);
-    preview = null;
   }
+  // Going live keeps the preview up until the core says it is on air, so the same list stays (no jump, no flash of the old one).
+  let going = $state.raw(null);
+  $effect(() => {
+    if (preview && going === preview && isOnAir(preview)) preview = null;
+  });
   $effect(() => {
     if (!live.preview) preview = null;
   });
@@ -257,36 +262,35 @@
           ondiscard={() => ((editorDirty = false), (editing = pending), (pending = null))}
           onkeep={() => (pending = null)}
         />
-      {:else if preview}
+      {:else if preview || live.slides.length}
+        <!-- Preview and on air share one slide list, so going live doesn't move it. -->
         <div class="head">
-          <div class="titles">
-            <!-- Back to what is on air (song or chapter) = the same as Esc; just the badge when nothing is on air. -->
-            {#if live.slides.length}
-              <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}<small>Esc</small></button></div>
-            {:else}
-              <span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span>
-            {/if}
-            <h1 title={preview.title}>{preview.title}</h1><span>{preview.subtitle}</span></div>
-          {#if preview.kind === 'song'}
-            <button class="edit" onclick={() => edit(preview.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
+          {#if preview}
+            <div class="titles">
+              <!-- Back to what is on air (song or chapter) = the same as Esc; just the badge when nothing is on air. -->
+              {#if live.slides.length}
+                <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}<small>Esc</small></button></div>
+              {:else}
+                <span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span>
+              {/if}
+              <h1 title={preview.title}>{preview.title}</h1><span>{preview.subtitle}</span></div>
+          {:else}
+            <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.subtitle}</span></div>
+          {/if}
+          {#if preview ? preview.kind === 'song' : live.kind === 'song' && live.song_id}
+            <button class="edit" onclick={() => edit(preview ? preview.song_id : live.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
           {/if}
         </div>
-        <div class="slides scrolls flush"><SlideList item={preview} onpick={goLive} /></div>
+        {#if !preview}
+          <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
+        {/if}
+        <div class="slides scrolls flush"><SlideList item={preview} onpick={preview ? goLive : null} /></div>
         <div class="keys">
-          <span>{t('Non è in onda: clic su una diapositiva o')} <kbd>{t('Invio')}</kbd> {t('per mandarla in onda')} · <kbd>Esc</kbd> {t('chiude')}</span>
-          <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />{t('Tutti i tasti')} <kbd>?</kbd></button>
-        </div>
-      {:else if live.slides.length}
-        <div class="head">
-          <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.subtitle}</span></div>
-          {#if live.kind === 'song' && live.song_id}
-            <button class="edit" onclick={() => edit(live.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
+          {#if preview}
+            <span>{t('Non è in onda: clic su una diapositiva o')} <kbd>{t('Invio')}</kbd> {t('per mandarla in onda')} · <kbd>Esc</kbd> {t('chiude')}</span>
+          {:else}
+            <span><kbd>↑</kbd> <kbd>↓</kbd> {t('diapositiva')}</span>
           {/if}
-        </div>
-        <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
-        <div class="slides scrolls flush"><SlideList /></div>
-        <div class="keys">
-          <span><kbd>↑</kbd> <kbd>↓</kbd> {t('diapositiva')}</span>
           <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />{t('Tutti i tasti')} <kbd>?</kbd></button>
         </div>
       {:else}

@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, loadPreview, showPreview } from './live.svelte.js';
+  import { live, send, loadPreview, showPreview, isOnAir } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -32,6 +32,11 @@
     preview = r;
     if (!r) recenter++; // already on air: show it, centred
   }
+  // Going live keeps the preview up until the core says it is on air, so the same list stays (no jump, no flash of the old one).
+  let going = $state.raw(null);
+  $effect(() => {
+    if (preview && going === preview && isOnAir(preview)) preview = null;
+  });
   function closePreview() {
     previewSeq++;
     preview = null;
@@ -79,19 +84,17 @@
             {#if live.slides.length}<button onclick={closePreview}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}</button>{/if}
             <span>{t('Tocca una diapositiva per mandarla in onda.')}</span>
           </div>
-          <div class="scroll scrolls"><SlideList big item={preview} onpick={(i) => { showPreview(preview, i); closePreview(); }} /></div>
-        {:else}
-        {#if live.slides.length}
+        {:else if live.slides.length}
           <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
         {/if}
+        <!-- Preview and on air share one slide list, so going live doesn't move it. -->
         <div class="scroll scrolls">
-          {#if live.slides.length}
-            {#key recenter}<SlideList big />{/key}
+          {#if preview || live.slides.length}
+            {#key recenter}<SlideList big item={preview} onpick={preview ? (i) => { going = preview; showPreview(preview, i); } : null} />{/key}
           {:else}
             <p class="empty">{t('Scegli un canto o un versetto dalle schede.')}</p>
           {/if}
         </div>
-        {/if}
       </div>
       <div class="controls">
         <div class="pair">
