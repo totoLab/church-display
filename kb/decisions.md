@@ -90,7 +90,7 @@ Newest first. One line of decision, one line of why.
 - 2026-11-26: Keyboard shortcuts across the operator (help sheet on ?/F1). Number keys jump by verse label (S1…), not slide position, so "2" is the second verse even with choruses in between; R goes to the next chorus. Enter in a search leaves the box so the arrows go back to driving the slides. Rule in CLAUDE.md: every new feature is checked for a shortcut.
 - 2026-11-26: Ctrl ← / Ctrl → switch Canti / Bibbia (user's choice; Ctrl 1 / 2 kept). Live keys also work in the projector window.
 - 2026-11-26: Text effects are theme fields (never per slide). The shadow keeps its on/off switch so old themes keep their look.
-- 2026-11-26: Icons are hand-drawn inline SVGs in one `Icon.svelte`, always paired with the text label, instead of an icon library: no dependency, works offline, and the crew relies on words.
+- 2026-11-26 (superseded 2026-12-04): Icons are hand-drawn inline SVGs in one `Icon.svelte`, always paired with the text label, instead of an icon library: no dependency, works offline, and the crew relies on words.
 - 2026-11-26: Text outline is a second, stroked copy of the text behind the letters, not `paint-order`: WebKitGTK drops text-shadow with paint-order, which hid the shadow on Linux.
 - 2026-11-26: Slide transitions are a theme setting (fade / fade-from-below / none + duration, default 0.4 s fade), played only on the projector. Each layer (background, text, reference, blank) is keyed separately so unchanged parts never flicker. No keyboard shortcut: it is a setup choice, not a live action.
 - 2026-11-27: Decluttered labels without going icon-only: one "+ Nuovo" menu (Canto / Raccolta), Copia/Togli only on the hovered/focused slide, shortcut strip cut to ↑ ↓ + "?", blank button renamed "Schermo vuoto" everywhere. Shortcut keys stay visible on buttons (Ctrl , too), never only in tooltips.
@@ -132,3 +132,4 @@ Newest first. One line of decision, one line of why.
   on air (`show_song` gained `index`; Bible uses `show_verse` with verse = slide + 1). The phone remote stays direct.
   Why: user request; live-first stays the default for the untrained crew.
 - 2026-12-03: Dev server inlines component CSS in JS (`svelte({ emitCss: command === 'build' })`). Why: separate style modules could be served as raw `.svelte` source after a restart, leaking unscoped CSS (black screens, squashed nav).
+- 2026-12-04: Icons come from Lucide (`@lucide/svelte`), wrapped by `Icon.svelte` so callers keep `name=`. Why: user request; tree-shaken and bundled, so still offline.

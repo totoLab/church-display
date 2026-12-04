@@ -33,11 +33,11 @@ Visual review (2026-11-28):
 
 ## Icons (`src/Icon.svelte`)
 
-Inline stroke SVGs (no icon font, nothing downloaded), `aria-hidden`, always next to a text label: the crew reads words,
+Lucide icons via `@lucide/svelte` (bundled at build, nothing downloaded at runtime), `aria-hidden`, always next to a text label: the crew reads words,
 the icon helps them find the button again. Icon-only only for the editor's ↑/↓ (they have `aria-label`).
 `theme.css` lays out any `button:has(> .icon)` as an inline-flex row; components can stack it (Schermo vuoto / Logo, phone tabs).
 Not given icons: list rows, number grids, Bible step/testament toggles, Yes/No confirmations, "usa N" links.
-To add one: a path in the `P` table (24×24 viewBox, stroke 2).
+To add one: import the Lucide component in `Icon.svelte` and map a name to it in `I`; callers keep `<Icon name="…" />`.
 
 ## PC operator (`src/Operator.svelte`)
 
