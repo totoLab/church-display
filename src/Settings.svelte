@@ -557,9 +557,9 @@
       <label class="chk"><input type="checkbox" checked={prefs.songAutosave} onchange={(e) => setPref('songAutosave', e.currentTarget.checked)} />{t('Canti: salva da solo mentre scrivi')}</label>
       <p class="hint sub">{t('Salva un paio di secondi dopo che smetti di scrivere. Ogni salvataggio è una versione nella cronologia del canto.')}</p>
       <h3>{t('Anteprima')}</h3>
-      <p class="hint">{t('Vale solo per questo PC. Il telecomando del telefono manda sempre in onda subito.')}</p>
-      <label class="chk"><input type="checkbox" checked={prefs.preview} onchange={(e) => setPref('preview', e.currentTarget.checked)} />{t('Un clic su un canto o un versetto lo apre in anteprima, non in onda')}</label>
-      <p class="hint sub">{t('Lo vedi nella colonna centrale; lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
+      <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
+      <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto o un versetto lo apre in anteprima, non in onda')}</label>
+      <p class="hint sub">{t('Lo vedi nella colonna centrale (sul telefono, nella scheda In onda); lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
     </div>
   {:else if tab === 'import'}
     <!-- Import is below, always mounted: picked files and a running download survive a tab change. -->

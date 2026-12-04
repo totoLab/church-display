@@ -123,11 +123,13 @@ pub struct Settings {
     pub output_monitor: String,
     /// What the projector shows at startup: "blank" | "logo" | "theme" (theme background). Per PC, like the monitor.
     pub startup_screen: String,
+    /// A pick (operator window or phone) opens as a preview, off air, until a slide is chosen. Per PC, like the monitor.
+    pub preview: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { themes: vec![Theme::default()], default_theme: "default".into(), bible_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into() }
+        Settings { themes: vec![Theme::default()], default_theme: "default".into(), bible_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into(), preview: false }
     }
 }
 
@@ -230,6 +232,9 @@ impl Settings {
             if b != m {
                 *field = m.clone();
             }
+        }
+        if base.preview != mine.preview {
+            s.preview = mine.preview;
         }
         for k in base.book_themes.keys().chain(mine.book_themes.keys()) {
             match (base.book_themes.get(k), mine.book_themes.get(k)) {
