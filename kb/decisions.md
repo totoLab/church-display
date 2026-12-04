@@ -129,7 +129,7 @@ Newest first. One line of decision, one line of why.
   history version. Why: user request; each operator decides how their PC behaves.
 - **Preview before going live is optional, per PC** (2026-12-02), Settings → Generale → Anteprima, default off
   (`prefs.preview`). Picked songs/verses open in the middle column only; Enter or a slide click (no Go live / Close buttons, by request) puts them
-  on air (`show_song` gained `index`; Bible uses `show_verse` with verse = slide + 1). The phone remote stays direct.
+  on air (`show_song` gained `index`; Bible uses `show_verse` with verse = slide + 1).
   Why: user request; live-first stays the default for the untrained crew.
 - 2026-12-03: Dev server inlines component CSS in JS (`svelte({ emitCss: command === 'build' })`). Why: separate style modules could be served as raw `.svelte` source after a restart, leaking unscoped CSS (black screens, squashed nav).
 - 2026-12-04: Icons come from Lucide (`@lucide/svelte`), wrapped by `Icon.svelte` so callers keep `name=`. Why: user request; tree-shaken and bundled, so still offline.
@@ -137,3 +137,4 @@ Newest first. One line of decision, one line of why.
 - 2026-12-04: Phone or tablet held sideways (landscape + `pointer: coarse`): tabs move to a left rail, live controls stack in a right column (capped heights, bottom-aligned), CSS only. Why: the bottom tabs and button rows ate most of a short screen; the rail is on the left so a thumb reaching for Avanti can't change tab; the coarse-pointer test spares PC windows driven by a mouse.
 - 2026-12-04: Sideways remote: tab rail and controls column can each go left or right (per device, `prefs.railSide`/`controlsSide`, header layout menu). Why: the left-rail default suits right-handed thumbs; left-handed readers or a tablet on a lectern want the other side. No keyboard shortcut: phone only.
 - 2026-12-04: Tablet held upright can also put the live controls in a side column (`prefs.uprightControls`: bottom | left | right, default bottom). Phones excluded by a 600 px min width: a 140 px column leaves too little for the slide list there. The column styles became a `.colctl` class set from JS `MediaQuery` instead of living inside the landscape media query, so portrait and landscape share them.
+- 2026-12-04: Preview moved from `prefs.preview` (browser storage) to the PC's `Settings.preview` (per PC, not synced, like the monitor), sent to every client as `live.preview`; the phone remote now previews too. Why: preview now means "confirm before going on air", and a phone tap bypassing it defeated that. Old per-browser values are not migrated (default off again).

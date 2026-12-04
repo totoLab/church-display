@@ -28,7 +28,7 @@ export const assetUrl = (hash) => (hash ? `${base}/api/assets/${hash}` : '');
 
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, ip: '', connected: false,
-  theme: null, song_id: '', library: 0, sync: { folder: '', state: 'off', message: '', last: 0, progress: null },
+  theme: null, song_id: '', library: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null },
 });
 
 /** One line for the sync status (header and Settings). */
@@ -38,6 +38,23 @@ export function syncText(s) {
   if (s.state === 'error') return t('Non sincronizzato: {why}', { why: tError(s.message) });
   if (!s.last) return t('Sincronizzazione in corso…');
   return t('Sincronizzato alle {time}', { time: new Date(s.last).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
+}
+
+// ---- preview (Settings → Generale, per PC; the phones follow the PC) ----
+/**
+ * A song ({ song }) or Bible chapter ({ book, chapter, verse }) laid out off air:
+ * { kind, title, subtitle, slides, index, song_id, book, chapter }; null if it is already on air or not found.
+ */
+export async function loadPreview(params) {
+  const r = await api('/api/preview', params);
+  if (r.error) return null;
+  const onAir = live.kind === r.kind && (r.kind === 'song' ? live.song_id === r.song_id : live.title === r.title && live.subtitle === r.subtitle);
+  return onAir ? null : r;
+}
+/** Put preview `p` on air at slide `i` (default: the one picked). */
+export function showPreview(p, i = p.index) {
+  if (p.kind === 'song') send({ cmd: 'show_song', id: p.song_id, index: i });
+  else send({ cmd: 'show_verse', book: p.book, chapter: p.chapter, verse: i + 1 });
 }
 
 // The core counts phones by the role they announce.

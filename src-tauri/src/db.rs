@@ -914,6 +914,7 @@ mod tests {
         s.themes.push(Theme { id: "t2".into(), name: "Due".into(), ..Theme::default() });
         s.bible_theme = "t2".into();
         s.output_monitor = "HDMI-1".into();
+        s.preview = true;
         here.save_settings(&s).unwrap();
         let mut theirs = there.settings().unwrap();
         theirs.output_monitor = "DP-2".into();
@@ -923,6 +924,7 @@ mod tests {
         assert!(there.merge(&file(&here, "h1")).unwrap().settings);
         let got = there.settings().unwrap();
         assert_eq!((got.themes.len(), got.themes[0].size, got.bible_theme.as_str(), got.output_monitor.as_str()), (2, 150, "t2", "DP-2"));
+        assert!(!got.preview); // per PC, like the monitor
         assert_eq!(got.themes[0].id, "default"); // order kept, new theme last
 
         // Deleting a theme syncs; deleting every theme is refused rather than wiping the other PC.

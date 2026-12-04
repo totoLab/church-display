@@ -4,8 +4,7 @@
   import { t } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, liveKey } from './live.svelte.js';
-  import { prefs } from './prefs.svelte.js';
+  import { live, send, api, liveKey, loadPreview, showPreview } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -38,11 +37,9 @@
   let previewSeq = 0;
   async function openPreview(params) {
     const mine = ++previewSeq;
-    const r = await api('/api/preview', params);
-    if (mine !== previewSeq || r.error) return;
-    // Already on air: nothing to preview, the on-air list is the one to work with.
-    const onAir = live.kind === r.kind && (r.kind === 'song' ? live.song_id === r.song_id : live.title === r.title && live.subtitle === r.subtitle);
-    preview = onAir ? null : r;
+    const r = await loadPreview(params);
+    if (mine !== previewSeq) return;
+    preview = r;
     // A clicked song or verse button keeps focus; let Enter go to "Manda in onda" instead of clicking it again.
     if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
   }
@@ -56,13 +53,11 @@
   }
   /** Put the preview on air at slide `i` (default: the one picked), then follow it in the on-air list. */
   function goLive(i = preview.index) {
-    const p = preview;
-    if (p.kind === 'song') send({ cmd: 'show_song', id: p.song_id, index: i });
-    else send({ cmd: 'show_verse', book: p.book, chapter: p.chapter, verse: i + 1 });
+    showPreview(preview, i);
     preview = null;
   }
   $effect(() => {
-    if (!prefs.preview) preview = null;
+    if (!live.preview) preview = null;
   });
 
   // Themes for the live picker; reloaded when Settings closes and when sync brings in theme changes.
@@ -239,8 +234,8 @@
   <div class="cols" style="grid-template-columns: minmax(200px, {widths.left}px) 6px minmax(340px, 1fr) 6px minmax(200px, {widths.right}px)">
     <section class="left">
       <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
-      <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={prefs.preview ? previewSong : null} onlive={songLive} current={editing?.id ?? preview?.song_id ?? ''} /></div>
-      <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={prefs.preview ? previewVerse : null} /></div>
+      <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={live.preview ? previewSong : null} onlive={songLive} current={editing?.id ?? preview?.song_id ?? ''} /></div>
+      <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={live.preview ? previewVerse : null} /></div>
     </section>
 
     <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
@@ -289,7 +284,7 @@
           <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />{t('Tutti i tasti')} <kbd>?</kbd></button>
         </div>
       {:else}
-        <div class="empty">{prefs.preview ? t('Scegli un canto o un versetto: lo vedrai qui in anteprima, prima di mandarlo in onda.') : t('Scegli un canto o un versetto: andrà in onda qui.')}</div>
+        <div class="empty">{live.preview ? t('Scegli un canto o un versetto: lo vedrai qui in anteprima, prima di mandarlo in onda.') : t('Scegli un canto o un versetto: andrà in onda qui.')}</div>
       {/if}
     </section>
 

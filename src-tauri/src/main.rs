@@ -72,6 +72,8 @@ struct Live {
     chapter: Option<(u8, u16)>,
     /// The theme on air: the operator's live choice, else the content's default (see `Settings::theme_for`).
     theme: Theme,
+    /// This PC's preview setting: the operator window and the phones open a pick off air first.
+    preview: bool,
     /// Songbook of the song on air (picks its default theme).
     #[serde(skip)]
     book: String,
@@ -153,7 +155,9 @@ impl Core {
     }
 
     fn retheme(&self, l: &mut Live) {
-        l.theme = self.settings.lock().unwrap().theme_for(&l.kind, &l.book, l.chosen.as_deref());
+        let s = self.settings.lock().unwrap();
+        l.theme = s.theme_for(&l.kind, &l.book, l.chosen.as_deref());
+        l.preview = s.preview;
     }
 
     fn broadcast(&self) {
