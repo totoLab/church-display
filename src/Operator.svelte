@@ -312,6 +312,8 @@
           <button onclick={() => (newMenu.removeAttribute('open'), edit('', '', true))}><Icon name="folder-plus" />{t('Raccolta')}</button>
         </div>
       </details>
+    {:else if tab === 'docs'}
+      <button class="open" onclick={() => docsPanel.pick()}><Icon name="folder" />{t('Apri PDF…')}<small>Ctrl O</small></button>
     {/if}
     <span class="grow"></span>
     <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />{t('Impostazioni')}<small>Ctrl ,</small></button>
@@ -457,6 +459,9 @@
   .new summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .new .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 180px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
   .new .menu button { height: 44px; padding: 0 12px; justify-content: flex-start; font-weight: 600; border: 0; }
+  /* Same slot and look as "Nuovo". */
+  .open { height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 0.45em; font-weight: 600; white-space: nowrap; color: var(--accent-ink); border-color: var(--accent); }
+  .open small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 40px; padding: 0 20px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }

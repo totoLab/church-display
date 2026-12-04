@@ -4,7 +4,7 @@
   import Icon from './Icon.svelte';
   import { t, plural } from './i18n.js';
 
-  // PDFs on this PC (never synced). PC: drop files here or "Apri PDF…", click one to put it on air, delete with the
+  // PDFs on this PC (never synced). PC: drop files here or "Apri PDF…" (in the header), click one to put it on air, delete with the
   // bin. Phone (`big`): the list only; `onshown` takes the phone back to "In onda".
   // `onpreview(hash)`: PC with preview on: a click opens the pages off air. `onlive(hash)`: double click, straight on air.
   // `ondocs(list)`: the list was (re)loaded, so a preview of a deleted document can be closed.
@@ -33,7 +33,7 @@
     onshown();
   }
 
-  /** Open the system file picker (the "Apri PDF…" button and Ctrl O). */
+  /** Open the system file picker (the header's "Apri PDF…" button and Ctrl O). */
   export function pick() {
     input?.click();
   }
@@ -125,7 +125,6 @@
 
   {#if !big}
     <input class="file" type="file" accept="application/pdf,.pdf" multiple bind:this={input} onchange={(e) => (add(e.currentTarget.files), (e.currentTarget.value = ''))} />
-    <button class="open" onclick={pick}><Icon name="folder" />{t('Apri PDF…')}<small>Ctrl O</small></button>
   {/if}
 
   {#each jobs as j (j.id)}
@@ -187,8 +186,6 @@
   .panel { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }
   label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
   .file { display: none; }
-  .open { min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; }
-  .open small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .job { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); }
   .job.err { background: var(--live-bg); color: var(--live-ink); }
   .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
