@@ -130,6 +130,16 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
 - **Cronologia:** every version (date, title or "Eliminato", this PC / other PC); **Ripristina questa versione** appends it as
   a new version. Stacks vertically when the middle column is under 560 px (container query).
 - The phone never shows edit controls.
+- Sideways (landscape on a touch screen: phones and tablets, not PC windows; button heights are capped and sit at the bottom
+  of the column, within thumb reach on a tablet): tabs become a left rail, Indietro / Avanti (double height) /
+  Schermo vuoto / Logo a column on the right, title and subtitle share one line, Bible grids go to 10 numbers and 4 books per row.
+  CSS only. The rail is on the left so a thumb reaching for Avanti can't change tab.
+  The header's layout button (columns icon, sideways only) puts each column on the left or right, both on one side
+  allowed; stored per device in prefs (`railSide`, `controlsSide`), e.g. for left-handed readers. A tap outside closes it
+  (`<details>` doesn't by itself; window `pointerdown`, because iOS doesn't bubble clicks on plain areas).
+  A tablet held upright (portrait, coarse pointer, ≥600 px wide, so not phones) gets the same button with one row,
+  Comandi: Sotto / Sinistra / Destra (`uprightControls`, default Sotto). The column look is the `.colctl` class, set
+  from JS (`MediaQuery` from `svelte/reactivity`) so both orientations share one set of rules.
 
 ## Phone remote (`src/Remote.svelte`)
 

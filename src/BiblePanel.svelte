@@ -242,4 +242,8 @@
   .compact .grid button { height: 48px; font-size: 1rem; }
   .compact .nums { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   .compact .books { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  @media (orientation: landscape) and (pointer: coarse) {
+    .compact .nums { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+    .compact .books { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
 </style>
