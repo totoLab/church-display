@@ -1,10 +1,12 @@
 <script>
   import Icon from './Icon.svelte';
   import LiveStatus from './LiveStatus.svelte';
-  import { t } from './i18n.js';
+  import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, liveKey, loadPreview, showPreview, isOnAir } from './live.svelte.js';
+  import { live, send, api, liveKey, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim } from './live.svelte.js';
+  import { panned } from './pdfmath.js';
+  import DocsPanel from './DocsPanel.svelte';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -12,7 +14,9 @@
   import Settings from './Settings.svelte';
   import SongEditor from './SongEditor.svelte';
 
-  let tab = $state('songs'); // songs | bible
+  let tab = $state('songs'); // songs | bible | docs
+  const TABS = ['songs', 'bible', 'docs'];
+  let docsPanel = $state();
   // Reopened after a reload started from Settings (language change); Settings reads and clears the tab.
   let settingsOpen = $state(hasReopen());
   function hasReopen() {
@@ -31,8 +35,8 @@
     editing = next;
   }
 
-  // Preview (Settings → Generale, per PC): a song or verse picked on the left opens here first, off air.
-  // { kind, title, subtitle, slides, index, song_id, book, chapter }, or null = the middle column shows what is on air.
+  // Preview (Settings → Generale, per PC): a song, verse or PDF picked on the left opens here first, off air.
+  // { kind, title, subtitle, slides, index, song_id, book, chapter, hash }, or null = the middle column shows what is on air.
   let preview = $state(null);
   let previewSeq = 0;
   async function openPreview(params) {
@@ -57,6 +61,15 @@
     preview = null;
     send({ cmd: 'show_verse', book, chapter, verse });
   }
+  const previewDoc = (hash) => openPreview({ doc: hash });
+  /** Double click on a document with preview on: straight on air, like songLive. */
+  function docLive(hash) {
+    previewSeq++;
+    preview = null;
+    send({ cmd: 'show_doc', hash });
+  }
+  /** A previewed document that was deleted has nothing left to show. */
+  const docsLoaded = (docs) => preview?.kind === 'pdf' && !docs.some((d) => d.hash === preview.hash) && (preview = null);
   /** Put the preview on air at slide `i` (default: the one picked), then follow it in the on-air list. */
   function goLive(i = preview.index) {
     going = preview;
@@ -161,10 +174,15 @@
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && e.key === ',') return e.preventDefault(), (settingsOpen = true);
     if (ctrl && e.key.toLowerCase() === 'k') return e.preventDefault(), focusSearch();
-    if (ctrl && (e.key === '1' || e.key === '2')) return e.preventDefault(), showTab(e.key === '1' ? 'songs' : 'bible');
-    // Ctrl ← / → : Canti / Bibbia. Not in the editor's fields, where Ctrl ← → jumps by word.
+    if (ctrl && ['1', '2', '3'].includes(e.key)) return e.preventDefault(), showTab(TABS[e.key - 1]);
+    if (ctrl && e.key.toLowerCase() === 'o') return e.preventDefault(), (tab = 'docs'), docsPanel?.pick();
+    // Ctrl ← / → : previous / next tab. Not in the editor's fields, where Ctrl ← → jumps by word.
     const typing = ['TEXTAREA', 'SELECT'].includes(e.target.tagName) || (e.target.tagName === 'INPUT' && !e.target.matches('[data-search]'));
-    if (ctrl && !typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return e.preventDefault(), showTab(e.key === 'ArrowLeft' ? 'songs' : 'bible');
+    if (ctrl && !typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const i = TABS.indexOf(tab) + (e.key === 'ArrowLeft' ? -1 : 1);
+      return showTab(TABS[Math.min(TABS.length - 1, Math.max(0, i))]);
+    }
     const editId = preview ? preview.song_id : live.kind === 'song' && live.song_id;
     if (ctrl && e.key.toLowerCase() === 'e' && editId) {
       e.preventDefault();
@@ -194,9 +212,17 @@
       [t('B  oppure  .'), t('schermo vuoto (di nuovo: lo toglie)')],
       ['L', t('logo (di nuovo: lo toglie)')],
     ]],
+    ['PDF', [
+      ['+  /  -', t('ingrandisci / riduci')],
+      ['0', t('pagina intera')],
+      ['F', t('cambia adattamento: adatta, riempi, larghezza')],
+      ['M', t('ritaglia i margini bianchi (di nuovo: li rimette)')],
+      [t('Maiusc + frecce'), t('sposta la pagina ingrandita')],
+      ['Ctrl O', t('apri un PDF')],
+    ]],
     [t('Cercare'), [
       ['Ctrl K', t('vai alla casella di ricerca')],
-      ['Ctrl ←  /  Ctrl →', t('Canti / Bibbia (anche Ctrl 1 / Ctrl 2)')],
+      ['Ctrl ←  /  Ctrl →', t('scheda precedente / successiva: Canti, Bibbia, Documenti (anche Ctrl 1 … 3)')],
       ['↓  ↑', t('nei risultati: scegli il canto')],
       [t('Invio'), t('mostra il canto scelto o il versetto scritto')],
     ]],
@@ -216,16 +242,66 @@
   // Keys in KEYS are separated by two spaces; these words go between the chips, not in them.
   const JOIN = [t('oppure'), '/', '…'];
 
+  const pages = (p) => `PDF · ${plural(p.slides.length, '{n} pagina', '{n} pagine')}`;
   let slide = $derived(live.slides[live.index]);
+  let pdf = $derived(livePdf());
+  let pannable = $derived(!!pdf && pdfPannable());
+
+  // Dragging a file over the window opens the Documenti tab, where it can be dropped. A file dropped anywhere else
+  // is ignored (the webview would otherwise open it in place of the app).
+  function ondragover(e) {
+    if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return;
+    e.preventDefault();
+    if (tab !== 'docs' && !settingsOpen) tab = 'docs';
+  }
+
+  // The preview of a PDF on air: drag moves the page, the wheel zooms about the pointer, a double click shows the
+  // whole page again. Moves are sent at most once a frame.
+  let dragging = $state(false);
+  let queued = null;
+  const sendSoon = (fn) => {
+    if (!queued) requestAnimationFrame(() => (queued(), (queued = null)));
+    queued = fn;
+  };
+  function grab(e) {
+    if (!pannable || e.button !== 0 || e.target.closest('button')) return;
+    const el = e.currentTarget, start = pdfFrame.current, x0 = e.clientX, y0 = e.clientY;
+    el.setPointerCapture(e.pointerId);
+    dragging = true;
+    const move = (ev) => sendSoon(() => send({ cmd: 'pdf_view', ...panned(start, ev.clientX - x0, ev.clientY - y0) }));
+    const up = () => {
+      dragging = false;
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+  // Not an onwheel attribute: the listener must be able to preventDefault (no page scroll while zooming).
+  function wheel(el) {
+    const on = (e) => {
+      if (!pdf) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const k = Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) / 400); // a notch ≈ ×1.28
+      sendSoon(() => pdfZoom(k, e.clientX - r.left, e.clientY - r.top));
+    };
+    el.addEventListener('wheel', on, { passive: false });
+    return () => el.removeEventListener('wheel', on);
+  }
+  const FIT_NAMES = [['fit', t('Adatta')], ['fill', t('Riempi')], ['width', t('Larghezza')]];
 </script>
 
-<svelte:window onkeydown={onkey} onpointerdown={(e) => newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
+<svelte:window onkeydown={onkey} {ondragover} ondrop={(e) => e.preventDefault()} onpointerdown={(e) => newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
 
 <div class="app">
   <header>
     <div class="tabs">
-      <button class:primary={tab === 'songs'} title="Ctrl ←" onclick={() => (tab = 'songs')}><Icon name="music" />{t('Canti')}</button>
-      <button class:primary={tab === 'bible'} title="Ctrl →" onclick={() => (tab = 'bible')}><Icon name="book" />{t('Bibbia')}</button>
+      <button class:primary={tab === 'songs'} title="Ctrl 1" onclick={() => (tab = 'songs')}><Icon name="music" />{t('Canti')}</button>
+      <button class:primary={tab === 'bible'} title="Ctrl 2" onclick={() => (tab = 'bible')}><Icon name="book" />{t('Bibbia')}</button>
+      <button class:primary={tab === 'docs'} title="Ctrl 3" onclick={() => (tab = 'docs')}><Icon name="file" />{t('Documenti')}</button>
     </div>
     {#if tab === 'songs'}
       <!-- One "Nuovo" menu instead of two header buttons; picking an item closes it. -->
@@ -236,6 +312,8 @@
           <button onclick={() => (newMenu.removeAttribute('open'), edit('', '', true))}><Icon name="folder-plus" />{t('Raccolta')}</button>
         </div>
       </details>
+    {:else if tab === 'docs'}
+      <button class="open" onclick={() => docsPanel.pick()}><Icon name="folder" />{t('Apri PDF…')}<small>Ctrl O</small></button>
     {/if}
     <span class="grow"></span>
     <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />{t('Impostazioni')}<small>Ctrl ,</small></button>
@@ -247,6 +325,7 @@
       <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
       <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={live.preview ? previewSong : null} onlive={songLive} current={editing?.id ?? preview?.song_id ?? ''} /></div>
       <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={live.preview ? previewVerse : null} onlive={verseLive} /></div>
+      <div class="pane" hidden={tab !== 'docs'}><DocsPanel bind:this={docsPanel} onshown={() => (previewSeq++, (preview = null))} onpreview={live.preview ? previewDoc : null} onlive={docLive} ondocs={docsLoaded} /></div>
     </section>
 
     <!-- Focusable separator = the WAI-ARIA window splitter pattern; Svelte's lint doesn't know it. -->
@@ -269,13 +348,13 @@
             <div class="titles">
               <!-- Back to what is on air (song or chapter) = the same as Esc; just the badge when nothing is on air. -->
               {#if live.slides.length}
-                <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}<small>Esc</small></button></div>
+                <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{backText()}<small>Esc</small></button></div>
               {:else}
                 <span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span>
               {/if}
-              <h1 title={preview.title}>{preview.title}</h1><span>{preview.subtitle}</span></div>
+              <h1 title={preview.title}>{preview.title}</h1><span>{preview.kind === 'pdf' ? pages(preview) : preview.subtitle}</span></div>
           {:else}
-            <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.subtitle}</span></div>
+            <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.kind === 'pdf' ? pages(live) : live.subtitle}</span></div>
           {/if}
           {#if preview ? preview.kind === 'song' : live.kind === 'song' && live.song_id}
             <button class="edit" onclick={() => edit(preview ? preview.song_id : live.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
@@ -288,13 +367,16 @@
         <div class="keys">
           {#if preview}
             <span>{t('Non è in onda: clic su una diapositiva o')} <kbd>{t('Invio')}</kbd> {t('per mandarla in onda')} · <kbd>Esc</kbd> {t('chiude')}</span>
+          {:else if live.kind === 'pdf'}
+            <span><kbd>←</kbd> <kbd>→</kbd> {t('pagina')}</span>
+            <span><kbd>+</kbd> <kbd>-</kbd> {t('zoom')}</span>
           {:else}
             <span><kbd>↑</kbd> <kbd>↓</kbd> {t('diapositiva')}</span>
           {/if}
           <button class="all" onclick={() => (help = true)}><Icon name="keyboard" />{t('Tutti i tasti')} <kbd>?</kbd></button>
         </div>
       {:else}
-        <div class="empty">{live.preview ? t('Scegli un canto o un versetto: lo vedrai qui in anteprima, prima di mandarlo in onda.') : t('Scegli un canto o un versetto: andrà in onda qui.')}</div>
+        <div class="empty">{live.preview ? t('Scegli un canto, un versetto o un documento: lo vedrai qui in anteprima, prima di mandarlo in onda.') : t('Scegli un canto, un versetto o un documento: andrà in onda qui.')}</div>
       {/if}
     </section>
 
@@ -304,9 +386,28 @@
 
     <section class="right">
       <div class="cap air">{t('IN ONDA')}</div>
-      <div class="preview" class:on={!live.blank}>
-        <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} />
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="preview" class:on={!live.blank} class:pan={pannable && !live.blank && !live.logo} class:dragging onpointerdown={grab} ondblclick={(e) => pdf && !e.target.closest('button') && pdfReset()} {@attach wheel}>
+        <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} {pdf} report />
+        {#if pdf}
+          <!-- Map-style zoom on the page itself; the % shows the whole page again. Drag (when zoomed) and wheel work too. -->
+          <div class="zoom">
+            <button onclick={pdfZoomOut} disabled={pdf.zoom <= 1} title="{t('Riduci')} (-)" aria-label={t('Riduci')}>−</button>
+            <button class="pct" onclick={pdfReset} title="{t('Pagina intera')} (0)">{Math.round(pdf.zoom * 100)}%</button>
+            <button onclick={pdfZoomIn} disabled={pdf.zoom >= 5} title="{t('Ingrandisci')} (+)" aria-label={t('Ingrandisci')}>+</button>
+          </div>
+        {/if}
       </div>
+      {#if pdf}
+        <div class="pdfbar">
+          <div class="fits" role="radiogroup" aria-label={t('Adattamento della pagina')}>
+            {#each FIT_NAMES as [id, name] (id)}
+              <button role="radio" aria-checked={pdf.fit === id} class:primary={pdf.fit === id} title="F" onclick={() => pdfFit(id)}>{name}</button>
+            {/each}
+          </div>
+          <button class="trim" class:on={pdf.trim} aria-pressed={pdf.trim} title="{t('Ritaglia margini')} (M)" onclick={pdfTrim}><Icon name="crop" />{t('Margini')}</button>
+        </div>
+      {/if}
       <label class="theme">
         <span class="cap">{t('Tema')}</span>
         <select value={live.theme?.id ?? ''} onchange={(e) => send({ cmd: 'set_theme', id: e.currentTarget.value })}>
@@ -358,6 +459,9 @@
   .new summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .new .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 180px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
   .new .menu button { height: 44px; padding: 0 12px; justify-content: flex-start; font-weight: 600; border: 0; }
+  /* Same slot and look as "Nuovo". */
+  .open { height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 0.45em; font-weight: 600; white-space: nowrap; color: var(--accent-ink); border-color: var(--accent); }
+  .open small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .tabs button { height: 40px; padding: 0 20px; border: 0; background: transparent; font-weight: 600; }
   .tabs button.primary { background: var(--accent); color: #fff; }
@@ -408,7 +512,23 @@
   .cap.air { color: var(--live-ink); }
   .preview { aspect-ratio: 16 / 9; flex: none; border-radius: 10px; overflow: hidden; outline: 1px solid var(--border); }
   .preview.on { outline: 3px solid var(--live); }
+  .preview { position: relative; }
+  .preview.pan { cursor: grab; touch-action: none; }
+  .preview.pan.dragging { cursor: grabbing; }
   .theme { display: flex; flex-direction: column; gap: 6px; }
+  /* Narrow column: Margini drops to its own line rather than squeezing the layout names. */
+  .pdfbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fits { flex: 100 1 auto; display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
+  .fits button { border: 0; background: transparent; min-height: 36px; padding: 0 6px; font-weight: 600; }
+  .fits button.primary { background: var(--accent); color: #fff; }
+  .trim { flex: 1 0 auto; justify-content: center; min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-weight: 600; }
+  .trim.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+  /* Floating over the preview, bottom right, like a map's zoom. */
+  .zoom { position: absolute; right: 8px; bottom: 8px; display: flex; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
+  .zoom button { border: 0; border-radius: 0; min-width: 34px; height: 32px; padding: 0 6px; background: rgb(255 255 255 / 0.92); color: #111; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+  .zoom button + button { border-left: 1px solid rgb(0 0 0 / 0.12); }
+  .zoom .pct { font-size: 0.8rem; font-variant-numeric: tabular-nums; min-width: 52px; }
+  .zoom button:disabled { color: #999; cursor: default; }
   .gear { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   /* min-height, not height: in a very narrow column a label can still wrap, and the icon and key must fit. */

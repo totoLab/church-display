@@ -11,6 +11,7 @@
 
 <script>
   import { assetUrl } from './live.svelte.js';
+  import PdfPage from './PdfPage.svelte';
   import { cubicOut } from 'svelte/easing';
 
   // What the projector shows, drawn with a theme. Used full-size by the projector and scaled down by every preview:
@@ -18,7 +19,9 @@
   // The parent gives the box its size (the projector: the viewport; previews: a 16:9 box).
   // `fit` reports the font size the text ended up at (cqh), so the editor can flag slides too long for the screen.
   // `animate`: play the theme's transition when the content changes (the projector; previews cut, so they never lag).
-  let { theme = null, text = '', reference = '', blank = false, logo = false, animate = false, fit = $bindable() } = $props();
+  // `pdf`: a PDF page instead of text ({ hash, page (1-based), fit, zoom, cx, cy, trim, crops }, from the live state);
+  // the theme still gives the background around it. `report`: this is the live view on this device (see PdfPage).
+  let { theme = null, text = '', reference = '', blank = false, logo = false, animate = false, fit = $bindable(), pdf = null, report = false } = $props();
 
   const FONTS = {
     sans: '"Inter Variable", Inter, system-ui, "Segoe UI", Arial, sans-serif',
@@ -111,13 +114,18 @@
       {#if t.tint_strength && !plain}<div class="tint" style:background={t.tint} style:opacity={t.tint_strength / 100}></div>{/if}
     </div>
   {/key}
-  {#key logo ? `logo ${t.logo}` : text}
+  <!-- A new page fades like a new verse; zoom and pan of the same page don't (they redraw in place). -->
+  {#key logo ? `logo ${t.logo}` : pdf ? `pdf ${pdf.hash} ${pdf.page}` : text}
     {#if logo}
       {#if t.logo}
         <img class="logo" class:full={t.logo_full} src={assetUrl(t.logo)} alt="Logo" transition:fadeT|global />
       {:else}
         <div class="fit" style={lookCss} transition:fadeT|global><div class="text" style={textCss}>{@render layers('ChurchDisplay')}</div></div>
       {/if}
+    {:else if pdf}
+      <div class="layer-full" in:riseIn|global out:riseOut|global>
+        <PdfPage hash={pdf.hash} page={pdf.page} view={pdf} crop={pdf.crops?.[pdf.page - 1]} {report} />
+      </div>
     {:else if text}
       <div class="fit" {@attach fitter} style={lookCss} style:inset style:align-items={ALIGN[t.align]} style:justify-content={VALIGN[t.valign]} in:riseIn|global out:riseOut|global>
         <div class="text" style={textCss}>{@render layers(text)}</div>

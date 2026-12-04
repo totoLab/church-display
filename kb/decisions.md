@@ -2,7 +2,10 @@
 
 Newest first. One line of decision, one line of why.
 
+- 2026-12-04: PDFs get their own default theme (`pdf_theme`, "" = global), synced with the other defaults. Why: user asked; the theme still sets the background, logo and transition around a page.
 - 2026-12-04: The phone's «In onda» header has a theme picker (`set_theme`). Why: user could not change the theme from the phone.
+- 2026-12-04: PDFs follow the preview setting (click opens the pages off air, tap/Enter puts one on air, double click goes straight on air) and have the progress line. Why: user wants everything added on `main` while the PDF branch was idle to work with documents too.
+- 2026-12-04: PDF page list is two columns at most, one when two would be unreadable; thumbnails rendered up to 640 px (was 360). Documents imported earlier keep the small ones until deleted and added again.
 - 2026-12-04: Full-screen logo is a per-theme switch (`logo_full`) using `contain`, not `cover`. Why: it belongs with the logo image, which is per theme, and a logo must never be cropped.
 - 2026-12-04: Bible books are always two equal columns (PC, phone, tablet); long names wrap instead of spanning both. Why: the user found the grid looked scattered, as spanning names left gaps.
 ## 2026-11-25
@@ -146,3 +149,13 @@ Newest first. One line of decision, one line of why.
 - 2026-12-04: Preview moved from `prefs.preview` (browser storage) to the PC's `Settings.preview` (per PC, not synced, like the monitor), sent to every client as `live.preview`; the phone remote now previews too. Why: preview now means "confirm before going on air", and a phone tap bypassing it defeated that. Old per-browser values are not migrated (default off again).
 - 2026-12-04: App version has one source, `package.json`: `tauri.conf.json` points at it and Vite injects `__APP_VERSION__` (shown bottom-left in Settings, under the tabs; restart the dev server after changing it). `Cargo.toml`'s version is unused by installers. To release: bump `package.json` (`npm version X.Y.Z --no-git-tag-version` also updates the lockfile).
 - 2026-12-04: MSI versions must be numeric: a prerelease like `1.0.0-beta` would break the Windows build unless `bundle.windows.wix.version` is set in `tauri.conf.json`.
+- 2026-11-30: PDFs are per PC and never synced; stored in `docs/`, not `assets/`. Loaded by picker or drag-and-drop in a Documenti tab. Why: user's call; `assets/` is copied by sync.
+- 2026-11-30: PDF rendered by pdf.js in the webviews, not pdfium in Rust. Why: no native lib per platform, vector zoom stays sharp, same code on WebView2 and WebKitGTK.
+- 2026-11-30: PDF layout modes fit, fill, fit width plus a trim-margins toggle; no stretch. Why: user asked for the three; trim is cheap and helps A4 on 16:9; stretch distorts text.
+- 2026-11-30: PDF zoom/pan live in the core's live state as normalised page coordinates. Why: one live state, so previews and phones frame exactly like the projector.
+- 2026-11-30: Phone remote shows PDF page thumbnails (JPEGs rendered by the operator) in place of the lyrics list, never the PDF itself. Why: user wants the preview; thumbnails keep big PDFs off the Wi-Fi.
+- 2026-11-30: PDF pages: only the visible part is drawn, into a canvas that size. Why: pdf.js paints the whole canvas white (letterbox would turn white) and a 5× zoom stays as cheap as 1×.
+- 2026-11-30: A page change resets the PDF view (zoom 1; top of the page in "width"); fit and trim are remembered per document. Why: after zooming into a detail the next page is wanted whole; the layout suits the document, not the page.
+- 2026-11-30: Deleting the PDF on air clears the screen content (nothing on air). Why: its file is gone, the projector can't draw it.
+- 2026-11-30: Operator Ctrl ← / → step through the three tabs without wrapping. Why: same feel as the old two-tab switch.
+- 2026-12-03: PDF live controls cut to a floating − % + on the preview plus one row (layout, Margini); "Pagina intera" became a click on the %, the drag hint was dropped. Why: user found four rows plus a hint cluttered and disliked the label; a map-style cluster and a grab cursor shown only when there is something to drag make dragging self-evident.

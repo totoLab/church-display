@@ -92,11 +92,15 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   projector or a presenter clicker still works): → ↓ PgDn Space next · ← ↑ PgUp previous · Home/End first/last ·
   1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo. Ignored with
   Ctrl/Alt/Cmd held (Ctrl L must not show the logo) and while typing in a field, except PgUp/PgDn in a search box.
+  PDF on air (checked first): + or = zoom in · - zoom out · 0 whole page · F next layout (adatta → riempi → larghezza) ·
+  M trim margins on/off · Shift + arrows move the zoomed page a fifth of the screen, Shift + PgUp/PgDn a whole screen
+  (plain arrows and PgUp/PgDn still change page, so presenter clickers work).
 - **Settings:** Ctrl , opens them (not while the help sheet is open); Esc or Ctrl , again closes.
   Inside, Ctrl S saves when autosave is off (Settings' handler is `onkeydowncapture` and `preventDefault`s, so the song
   editor underneath ignores the same Esc / Ctrl S). Ctrl 1…6 picks a tab in nav order (1 = Generale, 2 = Temi … 6 = Importa) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
 - **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
-  Ctrl ← / Ctrl → (also Ctrl 1 / 2) switch Canti / Bibbia and focus that search; not in the editor's fields (word jump).
+  Ctrl ← / Ctrl → step through Canti / Bibbia / Documenti (no wrap; also Ctrl 1 / 2 / 3) and focus that search; not in
+  the editor's fields (word jump). Ctrl O opens the file picker in Documenti.
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);
   in the Bible box Enter shows the typed reference. Enter then leaves the box, so the arrows drive the slides at once;
   Esc clears the box and leaves it.
@@ -109,6 +113,23 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
 ## Phone theme picker
 
 The phone's On air header has a theme picker (the "Connesso" word is hidden under 500 px to make room).
+
+## Documents (PDF)
+
+See [pdf.md](pdf.md) for how it works. Preview, double click and the progress line work as for songs. UI: a third operator tab **Documenti** (icon `file`): search box (Ctrl K works,
+Enter shows the first hit), then the documents, most recently used first (first-page thumbnail,
+name, page count, a bin with an inline Elimina / Annulla). Empty: a dashed drop zone that also opens the picker.
+**Apri PDF… Ctrl O** is in the header, where "Nuovo" sits on the Canti tab.
+Dragging a file anywhere over the window switches to Documenti; the panel shows a dashed "Rilascia per aggiungere" veil.
+Import progress sits above the list ("Preparazione pagine 3 di 12…", a thin bar); failures stay there with an ×.
+Middle column: the pages as a thumbnail grid (~150px columns), the page on air framed like a card on air.
+Live column: a map-style − / % / + cluster floats in the preview's bottom-right corner (the % shows the whole page
+again), and one row under it: a segmented Adatta | Riempi | Larghezza and a Margini toggle (pressed look when on). No
+hint text: the floating zoom says "this is a viewer", and the preview shows the grab cursor only when the page is
+bigger than it (dragging then moves the page). Wheel zooms about the pointer, double click shows the whole page.
+Phone: a fourth tab Documenti (list only), the live tab shows the page grid in
+two columns, and one slim row above Indietro/Avanti: a − / % / + group (tap the % = whole page) and the current layout
+(tap = next layout).
 
 ## Song editor (`src/SongEditor.svelte`, PC only)
 

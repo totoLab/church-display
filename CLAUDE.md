@@ -31,9 +31,9 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 ### Workflow
 - Operator window: the three columns are resizable (drag, remembered).
 - Live-first: no service schedule. Everything is searched and shown live.
-- Progress bar, a hairline with no count to save space (operator window and phone, not the projector): how far through the whole song or Bible chapter the slide on air is.
+- Progress bar, a hairline with no count to save space (operator window and phone, not the projector): how far through the whole song, Bible chapter or PDF the slide on air is.
 - Autosave is a per-PC choice in Settings → Generale, one switch each: Settings (default on; off = Salva / Ctrl S, asks before leaving) and the song editor (default off; on = saves ~2 s after typing stops).
-- Optional preview, per PC (Settings → Generale, default off): clicking a song or verse opens it in the middle column without going on air; a click on a slide or Enter puts it on air (no extra buttons), a double click on a song in the list sends it straight on air, Esc or «Torna al canto/versetto in onda» goes back to what is on air. Phones follow the PC's setting: a pick opens in the «In onda» tab off air, a tap on a slide puts it on air.
+- Optional preview, per PC (Settings → Generale, default off): clicking a song, verse or PDF opens it in the middle column without going on air; a click on a slide or Enter puts it on air (no extra buttons), a double click on a song or document in the list sends it straight on air, Esc or «Torna al canto/versetto/documento in onda» goes back to what is on air. Phones follow the PC's setting: a pick opens in the «In onda» tab off air, a tap on a slide puts it on air.
 - The app version is shown in the bottom-left corner of Settings, under the tabs.
 - Buttons carry an icon next to their text label wherever it helps recognition (never icon-only except obvious arrows).
 
@@ -48,7 +48,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - A per-theme switch drops the background behind the logo (plain black); default off.
 - Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse with its translation, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
-- PowerPoint and PDF display (post-MVP).
+- PowerPoint and PDF display (post-MVP). PDF: loaded by file picker or drag-and-drop in a new Documenti tab; next/previous page; zoom in/out and pan; layout modes fit, fill, fit width, plus a per-document "trim white margins" toggle.
 
 ### Import
 - VideoPsalm: songs + Bibles. The user's Bible sample (`samples/bible.json`) is a plain JSON verse list, not VideoPsalm format; support that format too.
@@ -66,10 +66,11 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Phone or tablet held sideways: the tabs form a rail and the live controls (previous/next, blank, logo) a vertical column; each can be put on the left or right (both on one side allowed), per device, from a layout menu in the header. Default: tabs left, controls right.
 - Bible tab: phone held sideways puts the search and steps in a left column and the picker on the right; tablets (either way round) show book, chapter and verse side by side, no steps.
 - Tablet held upright (not phones): the live controls can stay below (default) or form a side column on the left or right, per device, from the same layout menu.
+- PDF (post-MVP): pick a document, next/previous page, zoom, fit mode; the live screen shows page thumbnails in place of the lyrics/verses list.
 
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
-- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible). Per PC: the output monitor and the startup screen.
+- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, PDF). Per PC: the output monitor, the startup screen and PDF documents (never synced).
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 
 - Later (post-MVP): integration with the innari.it sync system. Scope and access still to be defined (see PLAN.md).

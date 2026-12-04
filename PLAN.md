@@ -44,7 +44,7 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
   Content without its own default uses the global default theme. The operator can still switch theme live; that changes what is on air
   but not the defaults.
   Image effects are light CSS-filter ones: blur, darken/brighten, colour tint (exact set to settle when built).
-- **Settings:** output monitor, themes and their defaults (global, per songbook, Bible), and more still to define (see Open decisions).
+- **Settings:** output monitor, themes and their defaults (global, per songbook, Bible, PDF), and more still to define (see Open decisions).
 
 ## Sync (shared folder, over the internet)
 The user picks a folder that some other tool keeps in sync (Google Drive for desktop, NAS, Dropbox, Syncthing).
@@ -78,6 +78,34 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - Bible.com-style pickers: Book → Chapter grid → Verse grid.
 - One verse per slide, never split: a long verse shrinks to fit. Next/previous verse continues
   past the selected range (preachers go off-script).
+
+## PDF display (M2)
+A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, the slide list and the remote work unchanged.
+- **Rendering:** pdf.js (`pdfjs-dist` legacy build, worker, standard fonts and cMaps bundled: no CDN during a service) in the
+  projector and operator webviews. Vector, so zoom stays sharp; the canvas draws only the visible area at screen resolution.
+  The projector pre-renders the next page. Zoom/pan answers at once with a CSS transform, then redraws sharp after ~150 ms.
+- **Live state:** `kind: "pdf"`, `slides` = one per page (label = page number), plus `pdf: {doc, pages, fit, zoom, cx, cy, trim}`.
+  `fit` = `fit` (whole page, letterbox in the theme's bg colour; default) | `fill` (cover, crop) | `width`. No stretch (distorts text).
+  `zoom` 1×–5× in ×1.25 steps on top of the fit mode; `cx, cy` = view centre in page coordinates 0–1, so every client frames the
+  same at its own resolution. Pan is clamped to the page. A page change resets zoom to 1× and keeps the fit mode.
+  Commands: `ShowDoc {hash, page?}`, `PdfView {fit?, zoom?, cx?, cy?, trim?}`.
+- **Trim margins** (per-document toggle): the white border found on a low-res render of each page is cropped before fitting.
+  Handy for A4 handouts on a 16:9 screen.
+- **Storage, per PC, never synced:** `docs/<sha256>.pdf` next to the database, **not** in `assets/` (sync copies that folder both ways).
+  An index `docs/index.json` (name, hash, pages, per-page ink boxes, fit, trim, last used), outside the change log. Import by "Apri PDF…" or by
+  dropping files on the Documenti tab: the operator's pdf.js reads the page count and page sizes and renders thumbnails
+  (JPEG, ≤640×640 px) that it uploads to the core (`docs/<hash>/<page>.jpg`). Delete from the list removes the files.
+- **Projector (`Screen.svelte`):** PDF layer in place of the text; background colour from the theme; text effects and the
+  on-screen reference ignored; the theme's transition plays on page change, zoom/pan cut.
+- **Operator:** left column gets a third tab **Documenti** (drop zone, recent list, search by name; "Apri PDF…" in the header, in "Nuovo"'s slot). Middle column:
+  page thumbnail grid (two columns at most), click = on air; with preview on, a document opens off air first, as songs do. Live column, when a PDF is on air: a floating −/%/+ on the preview (% = whole page),
+  one row of Adatta/Riempi/Larghezza + Margini; drag on the preview pans (grab cursor only when there is something to
+  move), wheel zooms. No hint text.
+- **Keys:** ←/→ PgUp/PgDn pages (presenter clickers send these); `+`/`-` zoom; `0` back to 1×; `F` cycles the fit mode;
+  Shift+arrows pan when zoomed; Ctrl+O opens a PDF.
+- **Phone:** Documenti tab (recent list, tap = on air), next/prev, one row of −/%/+ (% = whole page) and the fit mode. The live screen shows the page
+  thumbnails (from the core, never the PDF itself) in place of the lyrics/verses list, page on air highlighted and followed.
+- **PowerPoint (M3)** converts to PDF and reuses all of this.
 
 ## Operator UI (one screen)
 ```
@@ -131,7 +159,7 @@ Its public pages document **no API, SDK or import/export format**, so the design
 **M2**
 - Confidence monitor (current + next slide, clock).
 - OpenLP import.
-- PDF display (pdf.js → one page per slide).
+- PDF display ✔ built (see "PDF display" above and kb/pdf.md); checked in Chromium, still to check on WebKitGTK (Linux) and on the church PC.
 
 **Later**
 - innari.it integration (see "Later: innari.it integration").
@@ -141,12 +169,16 @@ Its public pages document **no API, SDK or import/export format**, so the design
 
 ## Backlog
 Small issues raised during use, not yet scheduled.
-- (empty)
+- Phone can't move (pan) a zoomed PDF: zoom keeps the centre, so a corner is out of reach from the phone; only the
+  operator can drag the preview or use Shift+arrows. Preferred fix: drag the on-air page thumbnail, with a frame showing
+  the part on screen. Alternatives: an arrow pad shown only when zoomed, or leave framing to the operator.
 
 ## Risks
 - **VideoPsalm format is undocumented**: verify in M0 with real files.
 - **Folder sync tools**: they upload files late or half-written. Write to a temp name and rename; skip unreadable files and retry next round.
 - **Output monitor on Wayland**: GNOME reports no primary monitor and ignores app-set window positions. Pick the monitor the operator window is *not* on, and use `set_fullscreen_on_monitor`, never `position()`. GNOME (Mutter 51) also ignores the monitor in fullscreen requests, so the chosen monitor only works there by luck; Super+Shift+arrow moves it by hand. On Windows, verified with two monitors (see kb/windows.md).
+- **pdf.js on WebKitGTK**: the modern build needs recent JS (e.g. `Promise.withResolvers`); use the legacy build and check on Linux.
+  Large or scanned PDFs render slowly: pre-render the next page, cap the canvas size.
 - **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
 
 ## Open decisions

@@ -106,3 +106,10 @@ Always check the song count after a parser change (expected 1,306).
   subject to CORS, still connected). Dev never showed it because Vite proxies the calls. Fix: `app_cors` in `main.rs`.
   To inspect a release build's webview on Windows, set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`
   before launching it, then open `http://127.0.0.1:9333/json` (DevTools protocol). Close any other copy first (port 7777).
+
+## Images that vanish on iPhone / get cropped in WebKit
+
+Don't size an `<img>` with `max-width/max-height: 100%` inside a box whose height comes from `aspect-ratio`: Safari
+(iOS) can resolve the loop to a zero-high box, WebKitGTK to an overflowing image. Put the ratio on the `<img>`
+(`width: 100%; aspect-ratio: 4 / 3; object-fit: contain`). Check phone layouts with `wk-shot.py` at phone width, not
+only Chromium.

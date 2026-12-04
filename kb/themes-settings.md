@@ -8,7 +8,7 @@ Code: `src-tauri/src/settings.rs` (model, validation, which theme applies), `mai
 - `Theme`: font (sans/serif/condensed), size %, text colour, text effects (below), shadow, background colour, background image (asset hash),
   blur, brightness, tint colour + strength, logo image (asset hash). All values are validated in the core
   (`Settings::validated`): colours must be `#rrggbb` and asset refs 64 hex chars, because they end up in CSS/URLs on every screen.
-- `Settings`: themes, `default_theme`, `bible_theme` ("" = global default), `book_themes` (songbook name → theme id),
+- `Settings`: themes, `default_theme`, `bible_theme`, `pdf_theme` ("" = global default), `book_themes` (songbook name → theme id),
   `output_monitor` ("" = automatic). Saved whole as JSON under `meta.key = 'settings'`. Unreadable saved settings fall back to
   defaults instead of failing startup.
 - Which theme is on air: live pick → songbook/Bible default → global default → first theme (`Settings::theme_for`).

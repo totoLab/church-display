@@ -1,6 +1,6 @@
 //! Settings: global themes, which theme each kind of content uses by default, and the output monitor.
 //!
-//! Themes are global (they style whole content, never one slide or one song). A songbook or the Bible can have its own
+//! Themes are global (they style whole content, never one slide or one song). A songbook, the Bible or PDFs can have their own
 //! default theme; everything else uses the global default. Saved as one JSON value in the library's `meta` table.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -123,6 +123,8 @@ pub struct Settings {
     pub default_theme: String,
     /// "" = use the global default.
     pub bible_theme: String,
+    /// "" = use the global default.
+    pub pdf_theme: String,
     /// Songbook name → theme id.
     pub book_themes: BTreeMap<String, String>,
     /// Monitor name for the projector; "" = automatic (first monitor the operator window is not on).
@@ -135,7 +137,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { themes: vec![Theme::default()], default_theme: "default".into(), bible_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into(), preview: false }
+        Settings { themes: vec![Theme::default()], default_theme: "default".into(), bible_theme: String::new(), pdf_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into(), preview: false }
     }
 }
 
@@ -209,6 +211,9 @@ impl Settings {
         if !exists(&self.bible_theme) {
             self.bible_theme.clear();
         }
+        if !exists(&self.pdf_theme) {
+            self.pdf_theme.clear();
+        }
         let ids: Vec<String> = self.themes.iter().map(|t| t.id.clone()).collect();
         self.book_themes.retain(|_, id| ids.contains(id));
         Ok(self)
@@ -234,7 +239,7 @@ impl Settings {
                 None => s.themes.retain(|x| x.id != id),
             }
         }
-        for (field, b, m) in [(&mut s.default_theme, &base.default_theme, &mine.default_theme), (&mut s.bible_theme, &base.bible_theme, &mine.bible_theme), (&mut s.output_monitor, &base.output_monitor, &mine.output_monitor), (&mut s.startup_screen, &base.startup_screen, &mine.startup_screen)] {
+        for (field, b, m) in [(&mut s.default_theme, &base.default_theme, &mine.default_theme), (&mut s.bible_theme, &base.bible_theme, &mine.bible_theme), (&mut s.pdf_theme, &base.pdf_theme, &mine.pdf_theme), (&mut s.output_monitor, &base.output_monitor, &mine.output_monitor), (&mut s.startup_screen, &base.startup_screen, &mine.startup_screen)] {
             if b != m {
                 *field = m.clone();
             }
@@ -256,11 +261,12 @@ impl Settings {
         self.themes.iter().find(|t| t.id == id)
     }
 
-    /// The theme for content: an explicit live choice, else the songbook's or Bible's default, else the global default.
+    /// The theme for content: an explicit live choice, else the songbook's, Bible's or PDF default, else the global default.
     pub fn theme_for(&self, kind: &str, book: &str, chosen: Option<&str>) -> Theme {
         let own = match kind {
             "song" => self.book_themes.get(book).map(String::as_str),
             "bible" => Some(self.bible_theme.as_str()),
+            "pdf" => Some(self.pdf_theme.as_str()),
             _ => None,
         };
         [chosen, own, Some(self.default_theme.as_str())]
@@ -279,6 +285,14 @@ mod tests {
 
     fn theme(id: &str) -> Theme {
         Theme { id: id.into(), name: id.into(), ..Theme::default() }
+    }
+
+    #[test]
+    fn pdf_theme_falls_back_to_default() {
+        let mut s = Settings { themes: vec![theme("a"), theme("b")], default_theme: "a".into(), ..Settings::default() };
+        assert_eq!(s.theme_for("pdf", "", None).id, "a");
+        s.pdf_theme = "b".into();
+        assert_eq!(s.theme_for("pdf", "", None).id, "b");
     }
 
     #[test]

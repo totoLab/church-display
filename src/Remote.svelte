@@ -1,15 +1,16 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, loadPreview, showPreview, isOnAir, api } from './live.svelte.js';
+  import { live, send, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
+  import DocsPanel from './DocsPanel.svelte';
   import { prefs, setPref } from './prefs.svelte.js';
   import { MediaQuery } from 'svelte/reactivity';
 
-  let tab = $state('live'); // live | songs | bible
-  const tabs = [['live', t('In onda'), 'monitor'], ['songs', t('Canti'), 'music'], ['bible', t('Bibbia'), 'book']];
+  let tab = $state('live'); // live | songs | bible | docs
+  const tabs = [['live', t('In onda'), 'monitor'], ['songs', t('Canti'), 'music'], ['bible', t('Bibbia'), 'book'], ['docs', t('Documenti'), 'file']];
   const sides = [['left', t('Sinistra')], ['right', t('Destra')]];
   // Same tests as the CSS below: phone/tablet held sideways, or a tablet (not a phone) held upright.
   const sideways = new MediaQuery('(orientation: landscape) and (pointer: coarse)');
@@ -51,6 +52,8 @@
     live.library;
     api('/api/settings').then((r) => (themes = r.settings?.themes ?? []));
   });
+  const FIT_NAMES = { fit: t('Adatta'), fill: t('Riempi'), width: t('Larghezza') };
+  let pdf = $derived(live.kind === 'pdf' ? live.pdf : null);
 </script>
 
 <!-- pointerdown, not click: iOS doesn't bubble taps on plain areas up to window. -->
@@ -93,7 +96,7 @@
       <div class="list">
         {#if preview}
           <div class="pvbar">
-            {#if live.slides.length}<button onclick={closePreview}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}</button>{/if}
+            {#if live.slides.length}<button onclick={closePreview}><Icon name="arrow-left" />{backText()}</button>{/if}
             <span>{t('Tocca una diapositiva per mandarla in onda.')}</span>
           </div>
         {:else if live.slides.length}
@@ -104,11 +107,22 @@
           {#if preview || live.slides.length}
             {#key recenter}<SlideList big item={preview} onpick={preview ? (i) => { going = preview; showPreview(preview, i); } : null} />{/key}
           {:else}
-            <p class="empty">{t('Scegli un canto o un versetto dalle schede.')}</p>
+            <p class="empty">{t('Scegli un canto, un versetto o un documento dalle schede.')}</p>
           {/if}
         </div>
       </div>
       <div class="controls">
+        {#if pdf}
+          <!-- PDF on air: zoom keeps the centre; the layout button cycles adatta → riempi → larghezza. -->
+          <div class="pz">
+            <div class="zoom">
+              <button onclick={pdfZoomOut} disabled={pdf.zoom <= 1} aria-label={t('Riduci')}>−</button>
+              <button class="pct" onclick={pdfReset} aria-label={t('Pagina intera')}>{Math.round(pdf.zoom * 100)}%</button>
+              <button onclick={pdfZoomIn} disabled={pdf.zoom >= 5} aria-label={t('Ingrandisci')}>+</button>
+            </div>
+            <button class="fit" onclick={pdfNextFit}><Icon name="monitor" />{FIT_NAMES[pdf.fit]}</button>
+          </div>
+        {/if}
         <div class="pair">
           <button aria-label={t('Diapositiva precedente')} onclick={() => send({ cmd: 'prev' })}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>{t('Indietro')}
@@ -127,6 +141,7 @@
   <!-- Canti and Bibbia stay mounted, so going back to them finds the search where it was. -->
   <main class="pad" hidden={tab !== 'songs'}><SongsPanel big onshown={() => (tab = 'live')} onpreview={live.preview ? (id) => openPreview({ song: id }) : null} /></main>
   <main class="pad" hidden={tab !== 'bible'}><BiblePanel compact onshown={() => (tab = 'live')} onpreview={live.preview ? (book, chapter, verse) => openPreview({ book, chapter, verse }) : null} /></main>
+  <main class="pad" hidden={tab !== 'docs'}><DocsPanel big onshown={() => (closePreview(), (tab = 'live'))} onpreview={live.preview ? (doc) => openPreview({ doc }) : null} ondocs={(docs) => preview?.kind === 'pdf' && !docs.some((d) => d.hash === preview.hash) && closePreview()} /></main>
 
   <nav>
     {#each tabs as [id, name, icon]}
@@ -159,7 +174,15 @@
   .pair button { height: 72px; border-radius: 16px; font-weight: 600; font-size: 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
   .pair.small button { flex-direction: row; gap: 8px; height: 52px; border-radius: 14px; font-size: 1.05rem; font-weight: 700; border-width: 2px; }
   svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-  nav { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 64px; background: var(--panel); border-top: 1px solid var(--border); }
+  /* PDF on air: − % + (the % = whole page) and the layout button (tap = next layout), one slim row. */
+  .pz { display: grid; grid-template-columns: 3fr 2fr; gap: 6px; }
+  .zoom { display: grid; grid-template-columns: 1fr 1.3fr 1fr; border: 1px solid var(--control-border); border-radius: 12px; overflow: hidden; }
+  .zoom button { height: 48px; border: 0; border-radius: 0; font-size: 1.3rem; font-weight: 700; }
+  .zoom button + button { border-left: 1px solid var(--control-border); }
+  .zoom .pct { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+  .zoom button:disabled { opacity: 0.4; }
+  .fit { height: 50px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; }
+  nav { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 64px; background: var(--panel); border-top: 1px solid var(--border); }
   nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 0; border-top: 3px solid transparent; background: transparent; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
   nav button :global(.icon) { width: 1.4em; height: 1.4em; }
   nav button.cur { border-top-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
@@ -177,10 +200,20 @@
   /* Live controls as a side column: always when sideways, by choice on a tablet held upright (header layout menu). */
   .colctl main.live { flex-direction: row; }
   .colctl .controls { justify-content: flex-end; width: 140px; min-height: 0; padding: 10px; border-top: 0; border-left: 1px solid var(--border); }
+  .colctl .pz { grid-template-columns: 1fr; }
   .colctl .pair { display: contents; }
   .colctl .pair button, .colctl .pair.small button { flex: 1; height: auto; min-height: 0; max-height: 88px; flex-direction: column; gap: 2px; font-size: 0.95rem; }
   .colctl .pair button.primary { flex: 2; max-height: 176px; }
   .colctl .pair.small button:first-child { margin-top: 10px; }
+  /* Sideways phone: the column is short, and with the PDF controls on top the buttons would be crushed. */
+  @media (max-height: 500px) {
+    .colctl .controls { gap: 6px; padding: 6px 10px; }
+    .colctl .zoom button, .colctl .fit { height: 36px; }
+    .colctl svg { width: 20px; height: 20px; flex: none; }
+    .colctl .pair.small button :global(.icon) { display: none; }
+    .colctl .pair button, .colctl .pair.small button { flex-direction: row; gap: 6px; line-height: 1.15; white-space: nowrap; }
+    .colctl .pair.small button:first-child { margin-top: 0; }
+  }
   .ctl-left main.live { flex-direction: row-reverse; }
   .ctl-left .controls { border-left: 0; border-right: 1px solid var(--border); }
   /* Phone or tablet held sideways: tabs in a left rail, live controls stacked on the right. PC windows (fine pointer) are spared. */

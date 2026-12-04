@@ -1,5 +1,5 @@
 <script>
-  import { live, send } from './live.svelte.js';
+  import { live, send, thumbUrl } from './live.svelte.js';
   import { t } from './i18n.js';
 
   // `big`: phone sizing. Slides always stack in one column.
@@ -8,6 +8,8 @@
   let els = $state([]);
   let shownItem = $derived(item ?? live);
   let onAir = $derived(!item && !live.blank && !live.logo);
+  // The PDF whose pages are listed ('' for songs and verses).
+  let doc = $derived(item ? (item.hash ?? '') : live.kind === 'pdf' ? (live.pdf?.hash ?? '') : '');
 
   // Keep the slide that is on air in view as the singer moves through the song.
   // A new song or chapter centres its slide; otherwise the list moves only as far as needed.
@@ -35,6 +37,20 @@
   });
 </script>
 
+<!-- A PDF shows its pages as thumbnails in a grid; songs and verses as text cards in one column. -->
+{#if doc}
+  <div class="grid">
+    {#each shownItem.slides as s, i (doc + i)}
+      <button bind:this={els[i]} class="page" class:cur={i === live.index && onAir} class:sel={item && i === item.index} aria-label={t('Pagina {n}', { n: s.label })} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
+        <img class="thumb" src={thumbUrl(doc, i + 1)} alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+        <span class="tags">
+          <span class="tag">{s.label}</span>
+          {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{/if}
+        </span>
+      </button>
+    {/each}
+  </div>
+{:else}
 <div class="list" class:big>
   {#each shownItem.slides as s, i (shownItem.title + i)}
     <button bind:this={els[i]} class="card" class:cur={i === live.index && onAir} class:sel={item && i === item.index} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
@@ -46,6 +62,7 @@
     </button>
   {/each}
 </div>
+{/if}
 
 <style>
   .list { display: flex; flex-direction: column; gap: 12px; }
@@ -56,10 +73,18 @@
   .cur .tag { background: var(--live); color: #fff; }
   /* Preview: the slide picked (e.g. the verse typed) is marked, in the accent colour, never the on-air red. */
   .card.sel { border: 3px solid var(--accent); padding: 12px; }
+  .page.sel { border: 3px solid var(--accent); padding: 6px; }
   .sel .tag { background: var(--accent); color: #fff; }
   .air { font-size: 0.75rem; font-weight: 700; color: var(--live-ink); letter-spacing: 0.04em; }
   .text { white-space: pre-line; }
   .cur .text { font-weight: 600; }
   .big { gap: 8px; }
+  /* Pages: two columns at most, one when two would be too small to read; the page on air framed like a card on air. */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(220px, 100%), 50% - 6px), 1fr)); gap: 12px; }
+  .page { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; }
+  .page.cur { border: 3px solid var(--live); background: var(--live-bg); padding: 6px; }
+  /* The slot's size lives on the <img> itself: a box sized by aspect-ratio with an img at max-height: 100% inside was
+     a size loop that iOS Safari solved as zero height (no thumbnails) and WebKitGTK as overflow (cropped page). */
+  .thumb { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--chip); border-radius: 6px; }
   .big .card { font-size: 1.1rem; padding: 12px 14px; }
 </style>

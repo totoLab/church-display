@@ -244,7 +244,7 @@
   }
 
   const usage = (id) =>
-    [id === s.default_theme && t('predefinito'), id === s.bible_theme && t('Bibbia'), ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
+    [id === s.default_theme && t('predefinito'), id === s.bible_theme && t('Bibbia'), id === s.pdf_theme && 'PDF', ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
       .filter(Boolean)
       .join(', ');
 
@@ -522,7 +522,7 @@
     {/if}
   {:else if tab === 'defaults'}
     <div class="page">
-      <p class="hint">{t('Quando un canto o un versetto va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
+      <p class="hint">{t('Quando un canto, un versetto o un PDF va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
       <div class="grid">
         <span>{t('Tutto il resto (predefinito)')}</span>
         <select bind:value={s.default_theme} onchange={save}>
@@ -530,6 +530,11 @@
         </select>
         <span>{t('Bibbia')}</span>
         <select bind:value={s.bible_theme} onchange={save}>
+          <option value="">{t('Come il predefinito')}</option>
+          {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
+        </select>
+        <span>PDF</span>
+        <select bind:value={s.pdf_theme} onchange={save}>
           <option value="">{t('Come il predefinito')}</option>
           {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
         </select>
@@ -561,7 +566,7 @@
       <p class="hint sub">{t('Salva un paio di secondi dopo che smetti di scrivere. Ogni salvataggio è una versione nella cronologia del canto.')}</p>
       <h3>{t('Anteprima')}</h3>
       <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
-      <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto o un versetto lo apre in anteprima, non in onda')}</label>
+      <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
       <p class="hint sub">{t('Lo vedi nella colonna centrale (sul telefono, nella scheda In onda); lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
     </div>
   {:else if tab === 'import'}
