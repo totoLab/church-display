@@ -44,6 +44,8 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Backgrounds: solid colour and image.
 - Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
 - Blank screen and logo screen. At startup the projector shows a blank screen by default; Settings → Schermo picks blank, logo or theme background (per PC).
+- The logo image sits inside a margin by default; a per-theme switch shows it full screen (whole image, never cropped).
+- A per-theme switch drops the background behind the logo (plain black); default off.
 - Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse with its translation, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
 - PowerPoint and PDF display (post-MVP).

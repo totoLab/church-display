@@ -4,7 +4,7 @@
     font: 'sans', size: 100, color: '#ffffff', weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000',
     shadow: true, shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4,
     align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50,
-    bg_color: '#000000', bg_image: '', blur: 0, brightness: 100, tint: '#000000', tint_strength: 0, logo: '',
+    bg_color: '#000000', bg_image: '', blur: 0, brightness: 100, tint: '#000000', tint_strength: 0, logo: '', logo_full: false, logo_plain: false,
     ref_show: true, ref_position: 'bottom', ref_align: 'center', ref_size: 100, transition: 'fade', transition_ms: 400,
   };
 </script>
@@ -26,6 +26,7 @@
     condensed: '"Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", "Nimbus Sans Narrow", sans-serif',
   };
   const t = $derived({ ...DEFAULT, ...(theme ?? {}) });
+  const plain = $derived(logo && t.logo_plain);
 
   const WEIGHTS = { light: 300, normal: 400, bold: 650 };
   const rgba = (hex, pct) => {
@@ -104,16 +105,16 @@
 {/snippet}
 
 <div class="screen">
-  {#key `${t.bg_color} ${bg} ${filter} ${t.blur} ${t.tint} ${t.tint_strength}`}
-    <div class="layer-full" style:background={t.bg_color} transition:fadeT>
-      {#if bg}<img class="bg" src={bg} alt="" style:filter={filter} style:transform={t.blur ? 'scale(1.06)' : ''} />{/if}
-      {#if t.tint_strength}<div class="tint" style:background={t.tint} style:opacity={t.tint_strength / 100}></div>{/if}
+  {#key `${plain} ${t.bg_color} ${bg} ${filter} ${t.blur} ${t.tint} ${t.tint_strength}`}
+    <div class="layer-full" style:background={plain ? '#000' : t.bg_color} transition:fadeT>
+      {#if bg && !plain}<img class="bg" src={bg} alt="" style:filter={filter} style:transform={t.blur ? 'scale(1.06)' : ''} />{/if}
+      {#if t.tint_strength && !plain}<div class="tint" style:background={t.tint} style:opacity={t.tint_strength / 100}></div>{/if}
     </div>
   {/key}
   {#key logo ? `logo ${t.logo}` : text}
     {#if logo}
       {#if t.logo}
-        <img class="logo" src={assetUrl(t.logo)} alt="Logo" transition:fadeT|global />
+        <img class="logo" class:full={t.logo_full} src={assetUrl(t.logo)} alt="Logo" transition:fadeT|global />
       {:else}
         <div class="fit" style={lookCss} transition:fadeT|global><div class="text" style={textCss}>{@render layers('ChurchDisplay')}</div></div>
       {/if}
@@ -138,6 +139,7 @@
   .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .tint { position: absolute; inset: 0; }
   .logo { position: absolute; inset: 15%; width: 70%; height: 70%; object-fit: contain; }
+  .logo.full { inset: 0; width: 100%; height: 100%; }
   .fit {
     position: absolute; inset: 6cqh 6cqw; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 0.35em; text-align: center; overflow: hidden; font-size: 10cqh;

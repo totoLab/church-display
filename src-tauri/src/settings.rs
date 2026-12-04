@@ -53,6 +53,10 @@ pub struct Theme {
     pub tint_strength: u8,
     /// Asset hash of the logo shown by the Logo button; "" = the app name as text.
     pub logo: String,
+    /// The logo image fills the screen (never cropped) instead of sitting inside a margin.
+    pub logo_full: bool,
+    /// The Logo screen drops the background (colour, image, tint): plain black behind the logo.
+    pub logo_plain: bool,
     /// Show the reference (Bible verse, or song number, title and songbook) on screen.
     pub ref_show: bool,
     /// Reference strip, fixed at an edge of the screen: "bottom" | "top".
@@ -99,6 +103,8 @@ impl Default for Theme {
             tint: "#000000".into(),
             tint_strength: 0,
             logo: String::new(),
+            logo_full: false,
+            logo_plain: false,
             ref_show: true,
             ref_position: "bottom".into(),
             ref_align: "center".into(),

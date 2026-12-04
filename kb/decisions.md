@@ -2,6 +2,7 @@
 
 Newest first. One line of decision, one line of why.
 
+- 2026-12-04: Full-screen logo is a per-theme switch (`logo_full`) using `contain`, not `cover`. Why: it belongs with the logo image, which is per theme, and a logo must never be cropped.
 - 2026-12-04: Bible books are always two equal columns (PC, phone, tablet); long names wrap instead of spanning both. Why: the user found the grid looked scattered, as spanning names left gaps.
 ## 2026-11-25
 
