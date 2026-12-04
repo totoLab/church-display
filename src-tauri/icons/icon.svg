@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5fe6"/><stop offset="1" stop-color="#1e3a8a"/></linearGradient>
+    <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="395" y1="72" x2="256" y2="384"><stop offset="0" stop-color="#fff3c4" stop-opacity="0.95"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0.1"/></linearGradient>
+    <clipPath id="scr"><rect x="24" y="72" width="464" height="312" rx="40"/></clipPath>
+  </defs>
+  <rect x="236" y="380" width="40" height="64" fill="#1e3a8a"/>
+  <rect x="156" y="432" width="200" height="36" rx="18" fill="#1e3a8a"/>
+  <rect x="24" y="72" width="464" height="312" rx="40" fill="url(#bg)"/>
+  <!-- spotlight beam from the top edge at 4/5 of the width, aimed at the bottom middle -->
+  <g clip-path="url(#scr)"><path d="M372 72 L418 72 L398 384 L114 384 Z" fill="url(#beam)"/></g>
+  <!-- on-air light -->
+  <circle cx="84" cy="132" r="22" fill="#ef4444"/>
+</svg>
