@@ -156,7 +156,7 @@ export const EN = {
   'Niente in onda': 'Nothing on air',
   'Connesso': 'Connected',
   'Non connesso': 'Not connected',
-  'Scegli un canto o un versetto dalle schede qui sotto.': 'Pick a song or a verse from the tabs below.',
+  'Scegli un canto o un versetto dalle schede.': 'Pick a song or a verse from the tabs.',
   'Diapositiva precedente': 'Previous slide',
   'Indietro': 'Back',
   'Diapositiva successiva': 'Next slide',

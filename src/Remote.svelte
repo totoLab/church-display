@@ -28,7 +28,7 @@
           {#if live.slides.length}
             <SlideList big />
           {:else}
-            <p class="empty">{t('Scegli un canto o un versetto dalle schede qui sotto.')}</p>
+            <p class="empty">{t('Scegli un canto o un versetto dalle schede.')}</p>
           {/if}
         </div>
       </div>
