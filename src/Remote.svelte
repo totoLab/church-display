@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send } from './live.svelte.js';
+  import { live, send, loadPreview, showPreview } from './live.svelte.js';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -20,6 +20,26 @@
     : [['uprightControls', t('Comandi'), [['bottom', t('Sotto')], ...sides]]]);
   let layout = $state(); // the header's layout menu
   let recenter = $state(0); // bumped to remount the slide list, which centres the slide on air
+
+  // Preview follows the PC's setting (Settings → Generale): a pick opens in the In onda tab, off air, until a slide is tapped.
+  let preview = $state(null);
+  let previewSeq = 0;
+  async function openPreview(params) {
+    const mine = ++previewSeq;
+    tab = 'live';
+    const r = await loadPreview(params);
+    if (mine !== previewSeq) return;
+    preview = r;
+    if (!r) recenter++; // already on air: show it, centred
+  }
+  function closePreview() {
+    previewSeq++;
+    preview = null;
+    recenter++;
+  }
+  $effect(() => {
+    if (!live.preview) preview = null;
+  });
 </script>
 
 <!-- pointerdown, not click: iOS doesn't bubble taps on plain areas up to window. -->
@@ -29,8 +49,13 @@
   {#if tab === 'live'}
     <header>
       <div class="titles">
-        <b>{live.title || t('Niente in onda')}</b>
-        <small>{live.subtitle}</small>
+        {#if preview}
+          <b><span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span> {preview.title}</b>
+          <small>{preview.subtitle}</small>
+        {:else}
+          <b>{live.title || t('Niente in onda')}</b>
+          <small>{live.subtitle}</small>
+        {/if}
       </div>
       <span class="status"><i class="dot" class:ok={live.connected}></i>{t(live.connected ? 'Connesso' : 'Non connesso')}</span>
       {#if sideways.current || tabletUpright.current}
@@ -49,6 +74,13 @@
     </header>
     <main class="live">
       <div class="list">
+        {#if preview}
+          <div class="pvbar">
+            {#if live.slides.length}<button onclick={closePreview}><Icon name="arrow-left" />{t(live.kind === 'bible' ? 'Torna al versetto in onda' : 'Torna al canto in onda')}</button>{/if}
+            <span>{t('Tocca una diapositiva per mandarla in onda.')}</span>
+          </div>
+          <div class="scroll scrolls"><SlideList big item={preview} onpick={(i) => { showPreview(preview, i); closePreview(); }} /></div>
+        {:else}
         {#if live.slides.length}
           <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
         {/if}
@@ -59,6 +91,7 @@
             <p class="empty">{t('Scegli un canto o un versetto dalle schede.')}</p>
           {/if}
         </div>
+        {/if}
       </div>
       <div class="controls">
         <div class="pair">
@@ -77,12 +110,12 @@
     </main>
   {/if}
   <!-- Canti and Bibbia stay mounted, so going back to them finds the search where it was. -->
-  <main class="pad" hidden={tab !== 'songs'}><SongsPanel big onshown={() => (tab = 'live')} /></main>
-  <main class="pad" hidden={tab !== 'bible'}><BiblePanel compact onshown={() => (tab = 'live')} /></main>
+  <main class="pad" hidden={tab !== 'songs'}><SongsPanel big onshown={() => (tab = 'live')} onpreview={live.preview ? (id) => openPreview({ song: id }) : null} /></main>
+  <main class="pad" hidden={tab !== 'bible'}><BiblePanel compact onshown={() => (tab = 'live')} onpreview={live.preview ? (book, chapter, verse) => openPreview({ book, chapter, verse }) : null} /></main>
 
   <nav>
     {#each tabs as [id, name, icon]}
-      <button class:cur={tab === id} onclick={() => { if (id === 'live') recenter++; tab = id; }}><Icon name={icon} />{name}</button>
+      <button class:cur={tab === id} onclick={() => { if (id === 'live') closePreview(); tab = id; }}><Icon name={icon} />{name}</button>
     {/each}
   </nav>
 </div>
@@ -100,6 +133,9 @@
   main.pad { padding: 14px 16px; }
   .list { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; margin-right: 4px; border-radius: 999px; font-size: 0.7rem; letter-spacing: 0.04em; vertical-align: middle; background: var(--accent); color: #fff; }
+  .pvbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 16px 0; font-size: 0.9rem; color: var(--muted); }
+  .pvbar button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; font-weight: 600; }
   .empty { color: var(--muted); text-align: center; margin-top: 3rem; }
   .controls { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; background: var(--panel); border-top: 1px solid var(--border); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

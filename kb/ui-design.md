@@ -74,9 +74,10 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
    is on air, else a blue «ANTEPRIMA» badge; no Go live / Close buttons (user asked: the slide click, Invio and Esc
    are enough; the hint under the slides says so), slides with the picked one in a blue (accent) border, never the on-air red. A click on a slide puts the item on air
    at that slide; then the column shows the on-air list again. The preview comes from `GET /api/preview` (core lays it
-   out with the same `load_song`/`load_chapter` as on air) and is local to that operator window. Picking the item that
+   out with the same `load_song`/`load_chapter` as on air) and is local to that operator window (or phone). Picking the item that
    is already on air shows the on-air list, not a preview. A double click on a song in the left panel skips the
-   preview and puts it on air. The phone never previews.
+   preview and puts it on air. The phone follows the PC's setting: a pick opens in its In onda tab (ANTEPRIMA badge in the
+   header, «Torna al … in onda» button), a tapped slide goes on air; the In onda tab button closes it.
    On air, a 3 px progress line sits above the list (`.progress` in `theme.css`; hidden in preview).
    Without preview: title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
