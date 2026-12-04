@@ -476,6 +476,8 @@
               {@render slider(t('Intensità velatura'), 'tint_strength', 0, 100, 5, '%')}
               <h4>{t('Logo (pulsante Logo)')}</h4>
               {@render image('logo', t('Scegli logo'), t('Cambia logo'), t('Togli logo'))}
+              <fieldset class="dep" disabled={!theme.logo}>{@render check(t('Logo a schermo intero'), 'logo_full')}</fieldset>
+              {@render check(t('Nessuno sfondo dietro il logo'), 'logo_plain')}
               {#if uploadError}<p class="error">{uploadError}</p>{/if}
             {:else if sub === 'ref'}
               {@render check(t('Mostra il riferimento'), 'ref_show')}

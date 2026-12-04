@@ -279,6 +279,8 @@ export const EN = {
   'Cambia logo': 'Change logo',
   'Scegli logo': 'Choose logo',
   'Togli logo': 'Remove logo',
+  'Logo a schermo intero': 'Full-screen logo',
+  'Nessuno sfondo dietro il logo': 'No background behind the logo',
   'Duplica': 'Duplicate',
   'Eliminare «{name}»?': 'Delete “{name}”?',
   'Cronologia': 'History',
