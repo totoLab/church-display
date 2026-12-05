@@ -622,17 +622,18 @@
       {#if bkError}<p class="error">{bkError}</p>{/if}
       {#if bkDone}<p class="hint">{bkDone}</p>{/if}
       <h3>{t('Copie')}</h3>
+      {#if live.sync.folder}<p class="hint">{t('Per ripristinare un backup spegni prima la sincronizzazione (scheda Sincronizza).')}</p>{/if}
       {#each bk.list as b (b.name)}
         <div class="round">
           <div class="round-head bk">
             <b>{stamp(b.at)}</b>
             <span>{t(KINDS[b.kind])} · {mb(b.size)}</span>
             {#if askRestore !== b.name}
-              <button class="plain" disabled={!!live.sync.busy} onclick={() => (askRestore = b.name)}><Icon name="history" />{t('Ripristina')}</button>
+              <button class="plain" disabled={!!live.sync.busy || !!live.sync.folder} onclick={() => (askRestore = b.name)}><Icon name="history" />{t('Ripristina')}</button>
             {/if}
           </div>
           {#if askRestore === b.name}
-            <p>{t('Ripristinare il backup del {date}? Canti, temi e Bibbie tornano come erano; le modifiche successive restano nella cronologia e arrivano anche agli altri PC. Prima si fa un backup di adesso.', { date: stamp(b.at) })}</p>
+            <p>{t('Ripristinare il backup del {date}? Canti, temi e Bibbie tornano come erano; le modifiche successive restano nella cronologia. Quando riaccendi la sincronizzazione, il ripristino arriva anche agli altri PC. Prima si fa un backup di adesso.', { date: stamp(b.at) })}</p>
             <div class="actions">
               <button class="primary" onclick={() => restoreBackup(b.name)}><Icon name="history" />{t('Ripristina')}</button>
               <button onclick={() => (askRestore = '')}>{t('No')}</button>

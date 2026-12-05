@@ -78,7 +78,7 @@ A copy of this PC's library, so a bad sync or a mistaken bulk edit can be undone
 - **Never together:** one `Mutex<()>` in the core, held by the sync loop for backup + round, by a manual backup and by a
   restore. A manual backup or restore during a round answers 409 "Sincronizzazione in corso"; buttons are disabled while
   the other job runs (`SyncState.busy`: `"sync" | "backup" | "restore" | null`, broadcast like `progress`).
-- **Restore:** copying an old file over `library.sqlite` would not work: its `sync_pushed`/`sync_seen` are old, so the
+- **Restore (only with sync off):** copying an old file over `library.sqlite` would not work: its `sync_pushed`/`sync_seen` are old, so the
   next sync merges every newer change again and they win. Instead, restore writes the backup's state as new edits:
   1. take a `-restore` backup of the current library (so the restore itself can be undone; fails = no restore);
   2. copy the chosen backup to a temp file and `Db::open` it (runs migrations, so older backups work; the original is not touched);
@@ -88,7 +88,8 @@ A copy of this PC's library, so a bad sync or a mistaken bulk edit can be undone
      only what differs); per-PC settings (output monitor, startup screen, autosave…) stay as they are;
   5. Bibles: add those in the backup and missing here (if their asset file exists), delete extras, switch to the backup's
      active one, all logged;
-  6. kick a sync, so the restore reaches the other PCs (newest edit, so it wins there too).
+  6. no sync is kicked: restore is **refused while sync is on** (409 "Per ripristinare un backup spegni prima la sincronizzazione";
+     the button is disabled with a hint). Turning sync back on pushes the restored edits (newest HLC, so they win unless someone edited later).
   Per-PC state is never restored: machine id, sync folder, `sync_pushed`/`sync_seen`, sync log, documents. What is on air
   does not change (same as a save). The UI asks first ("Ripristinare il backup del 5/12 11:02? Le modifiche successive
   vanno in cronologia e arrivano anche agli altri PC.").

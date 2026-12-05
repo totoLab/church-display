@@ -1172,9 +1172,12 @@ async fn backups_keep(State(core): State<Shared>, Json(b): Json<KeepBody>) -> Re
     backups_json(&core)
 }
 
-/// Bring a backup's songs, themes, defaults and Bibles back as new edits (see backup.rs). Syncs afterwards.
+/// Bring a backup's songs, themes, defaults and Bibles back as new edits (see backup.rs). Refused while sync is on.
 async fn backup_restore(State(core): State<Shared>, Path(name): Path<String>) -> Response {
     let r = exclusive(&core, "restore", || {
+        if !core.db.lock().unwrap().sync_folder().unwrap_or_default().is_empty() {
+            return Err("Per ripristinare un backup spegni prima la sincronizzazione".into());
+        }
         backup::make(&core.db, &core.backups, "restore")?;
         backup::restore(&mut core.db.lock().unwrap(), &core.backups, &name, &core.assets)
     });
@@ -1189,7 +1192,6 @@ async fn backup_restore(State(core): State<Shared>, Path(name): Path<String>) ->
     *core.settings.lock().unwrap() = s;
     core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, applied: vec![] }, bible, pushed: 0 });
     core.broadcast();
-    let _ = core.kick.send(true);
     Json(counts).into_response()
 }
 

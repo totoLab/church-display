@@ -172,3 +172,4 @@ Newest first. One line of decision, one line of why.
 - 2026-12-04: Video poster frame taken at 10% of the length (1 s in was often black).
 - 2026-12-05: Local backups (Settings → Backup): daily, first thing, even with sync off; a failed backup stops sync; manual and pre-restore backups count in the rotation of N (default 10). Why: user's call; one pool and one rule is easy for a rotating crew.
 - 2026-12-05: Restore saves the backup's songs, themes, defaults and Bibles as new edits instead of swapping the file. Why: an old file keeps old `sync_pushed`/`sync_seen`, so the next sync would merge every newer change from the folder back over it.
+- 2026-12-05: Restoring a backup is refused while sync is on. Why: user's call; a restore must not reach the other PCs by surprise (it rewrites and deletes songs, themes and Bibles there too).

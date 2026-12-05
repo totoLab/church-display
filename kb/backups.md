@@ -17,6 +17,6 @@ Settings → Backup (`Settings.svelte`). Requirements: CLAUDE.md → Backups.
 - **Restore:** `backup::restore` copies the file to `.restore.tmp`, opens it (migrates), then `save_song`/`delete_song` for the difference,
   `save_settings` with the backup's themes and defaults, and Bible add/switch/delete, all logged as new changes. Per-PC settings
   (monitor, startup screen, preview, autosave) and state (machine id, sync folder, sync progress, sync log) are untouched. The handler
-  takes a "restore" backup first (failure = no restore), then reloads settings and Bible and kicks a sync.
+  refuses while a sync folder is set, takes a "restore" backup first (failure = no restore), then reloads settings and Bible. No sync is kicked: turning sync back on pushes the restore. Why: user's call, so a restore can't spread to the other PCs by surprise.
 - **Test:** `backup::tests::rotate_daily_and_restore`. Checked headless 2026-12-05: backup, manual backup, keep, restore, unknown name.
 - Not covered: restoring a Bible whose file isn't in the backup's database (all Bibles are stored in the DB, so it always is).
