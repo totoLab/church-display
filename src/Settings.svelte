@@ -610,7 +610,7 @@
       <p class="hint">{t('Una copia della libreria su questo PC (canti, temi, Bibbie), fatta da sola una volta al giorno prima di tutto il resto, anche senza sincronizzazione. Se il backup non riesce, la sincronizzazione non parte. Le copie restano solo qui, mai nella cartella condivisa.')}</p>
       <div class="grid">
         <span>{t('Cartella')}</span>
-        <b class="path">{bk.dir}</b>
+        <b class="path">{#each bk.dir.split('/') as part, i}{i ? '/' : ''}<wbr />{part}{/each}</b>
         <span><label for="bk-keep">{t('Quanti tenerne')}</label></span>
         <span class="num"><input id="bk-keep" type="number" min="1" max="100" value={bk.keep} onchange={setKeep} /></span>
       </div>
