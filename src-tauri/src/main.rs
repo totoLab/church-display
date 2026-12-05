@@ -1038,10 +1038,9 @@ async fn sync_pick(State(core): State<Shared>) -> Response {
     let picked = tokio::task::spawn_blocking(move || app.dialog().file().set_title("Cartella condivisa per la sincronizzazione").blocking_pick_folder()).await;
     let Some(path) = picked.ok().flatten().and_then(|p| p.into_path().ok()) else { return Json(serde_json::json!({ "cancelled": true })).into_response() };
     let folder = path.to_string_lossy().to_string();
-    if let Err(e) = core.db.lock().unwrap().set_sync_folder(&folder) {
+    if let Err(e) = set_folder(core.clone(), folder.clone()).await {
         return err(StatusCode::INTERNAL_SERVER_ERROR, e);
     }
-    core.set_sync(|s| *s = SyncState { folder: folder.clone(), state: "ok".into(), ..Default::default() });
     let _ = core.kick.send(true);
     Json(serde_json::json!({ "folder": folder })).into_response()
 }
@@ -1096,11 +1095,23 @@ struct AwayAnswer {
 
 /// Stop syncing on this PC. The folder and the library are left as they are.
 async fn sync_stop(State(core): State<Shared>) -> Response {
-    if let Err(e) = core.db.lock().unwrap().set_sync_folder("") {
+    if let Err(e) = set_folder(core, String::new()).await {
         return err(StatusCode::INTERNAL_SERVER_ERROR, e);
     }
-    core.set_sync(|s| *s = SyncState { state: "off".into(), ..Default::default() });
     Json(serde_json::json!({ "ok": true })).into_response()
+}
+
+/// Change the sync folder ("" = stop). Waits for a running round: one still writing to the old folder would mark its
+/// push as done, so the new folder would never get this PC's library.
+async fn set_folder(core: Shared, folder: String) -> Result<(), String> {
+    let set = move || {
+        let _job = core.job.lock().unwrap();
+        core.db.lock().unwrap().set_sync_folder(&folder).map_err(|e| e.to_string())?;
+        let state = if folder.is_empty() { "off" } else { "ok" };
+        core.set_sync(|s| *s = SyncState { folder, state: state.into(), ..Default::default() });
+        Ok(())
+    };
+    tokio::task::spawn_blocking(set).await.map_err(|e| e.to_string())?
 }
 
 const BACKUP_FAILED: &str = "Backup non riuscito: ";
@@ -1110,8 +1121,8 @@ const BACKUP_FAILED: &str = "Backup non riuscito: ";
 fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
     use std::time::Duration;
     loop {
-        let folder = core.db.lock().unwrap().sync_folder().unwrap_or_default();
         let job = core.job.lock().unwrap();
+        let folder = core.db.lock().unwrap().sync_folder().unwrap_or_default(); // after the lock: never a folder just changed
         // First thing of the day: a backup, even with sync off. If it fails, no sync until it works.
         core.set_sync(|s| s.busy = "backup".into());
         let backed_up = backup::daily(&core.db, &core.backups);
