@@ -883,7 +883,7 @@
   .round small { color: var(--muted); }
   .tag { flex: none; font-size: 0.8rem; font-weight: 600; padding: 1px 8px; border-radius: 6px; background: var(--chip); }
   .round .error { margin: 6px 0 0; }
-  .grid { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 420px); gap: 10px 32px; align-items: center; }
+  .grid { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 640px); gap: 10px 32px; align-items: center; }
   .monitors { display: flex; flex-direction: column; gap: 10px; }
   .mon { flex-direction: row; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); cursor: pointer; }
   .mon.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 13px; }
