@@ -104,17 +104,21 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     // Count the work first, so the percentage only goes up.
     let up = missing(assets, &remote_assets)?;
     let down = missing(&remote_assets, assets)?;
-    let mut pending = vec![]; // files from other PCs not merged yet
+    let mut pending = vec![]; // files not merged yet
+    let mut listed = std::collections::HashSet::new();
     for e in fs::read_dir(&changes)?.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         let Some(stem) = name.strip_suffix(".jsonl") else { continue };
-        let Some((from, count)) = stem.split_once('-').zip(stem.rsplit_once('-')).map(|((m, _), (_, n))| (m, n)) else { continue };
+        let Some((_, count)) = stem.rsplit_once('-') else { continue };
         let Ok(count) = count.parse::<usize>() else { continue };
-        if name.starts_with('.') || from == machine || db.lock().unwrap().seen(&name).map_err(other)? {
+        listed.insert(name.clone());
+        // Own files are marked seen when written, so they are only read back after a reset.
+        if name.starts_with('.') || db.lock().unwrap().seen(&name).map_err(other)? {
             continue;
         }
         pending.push((name, count));
     }
+    db.lock().unwrap().retain_seen(&listed).map_err(other)?;
     let total = up.len() + down.len() + pending.len() + 2; // + push + merge
     let mut done = 0;
     let mut step = || {
@@ -158,8 +162,11 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
             serde_json::to_writer(&mut out, e).map_err(other)?;
             out.push(b'\n');
         }
-        write_atomic(&changes, &format!("{machine}-{}-{}.jsonl", last.hlc, mine.len()), &out)?;
-        db.lock().unwrap().set_pushed(&last.hlc).map_err(other)?;
+        let name = format!("{machine}-{}-{}.jsonl", last.hlc, mine.len());
+        write_atomic(&changes, &name, &out)?;
+        let db = db.lock().unwrap();
+        db.set_pushed(&last.hlc).map_err(other)?;
+        db.mark_seen(&name).map_err(other)?;
     }
     step();
 
@@ -206,7 +213,47 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
         out.bible = db.lock().unwrap().bible().map_err(other)?;
     }
     out.problems = problems;
+    if let Err(e) = compact(db, &changes, &machine) {
+        eprintln!("sync: compaction failed: {e}"); // only housekeeping: the round itself worked
+    }
     Ok(out)
+}
+
+/// Own files in `changes/` before this PC folds them into one.
+const COMPACT_AFTER: usize = 50;
+/// History kept in full in the compacted file; older changes keep only the latest version of each item.
+const KEEP_HISTORY_MS: u64 = 90 * 24 * 3600 * 1000;
+
+/// Fold this PC's own files into one: the latest version of every item plus the last 90 days. Only this PC touches its
+/// own files, so there is no race. Readers just see a new file whose changes they already have. The new file is written
+/// before the old ones go, so a crash in between only leaves duplicates (merging twice is harmless). The full history stays here.
+fn compact(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<()> {
+    let prefix = format!("{machine}-");
+    let mine: Vec<String> = fs::read_dir(changes)?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.starts_with(&prefix) && n.ends_with(".jsonl"))
+        .collect();
+    if mine.len() <= COMPACT_AFTER {
+        return Ok(());
+    }
+    let entries = db.lock().unwrap().snapshot(KEEP_HISTORY_MS).map_err(other)?;
+    let Some(last) = entries.last() else { return Ok(()) };
+    let name = format!("{machine}-{}-{}.jsonl", last.hlc, entries.len());
+    if mine.contains(&name) {
+        return Ok(()); // never rewrite a file
+    }
+    let mut out = Vec::new();
+    for e in &entries {
+        serde_json::to_writer(&mut out, e).map_err(other)?;
+        out.push(b'\n');
+    }
+    write_atomic(changes, &name, &out)?;
+    db.lock().unwrap().mark_seen(&name).map_err(other)?;
+    for n in &mine {
+        fs::remove_file(changes.join(n))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -306,6 +353,50 @@ mod tests {
         assert!(!b.lock().unwrap().seen("eeee-9999999999998.00000.eeee-1.jsonl").unwrap());
 
         assert!(run(&a, &folder.join("missing"), &a_assets, &|_| {}).is_err()); // NAS offline: an error, not a panic
+        for d in [folder, a_assets, b_assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    #[test]
+    fn compaction_and_reset() {
+        let folder = tmp("c-folder");
+        let (a_assets, b_assets) = (tmp("c-a"), tmp("c-b"));
+        let a = Mutex::new(Db::memory().unwrap());
+        let b = Mutex::new(Db::memory().unwrap());
+        let files = || fs::read_dir(folder.join("changes")).unwrap().count();
+
+        // A pushes one file per round; past the limit they fold into one, and the latest version survives.
+        for i in 0..=COMPACT_AFTER {
+            a.lock().unwrap().save_song(&song("s1", &format!("v{i}"))).unwrap();
+            run(&a, &folder, &a_assets, &|_| {}).unwrap();
+        }
+        assert_eq!(files(), 1);
+        assert!(run(&a, &folder, &a_assets, &|_| {}).unwrap().touched == Touched::default()); // own file isn't read back
+        assert_eq!(a.lock().unwrap().history("s1").unwrap().len(), COMPACT_AFTER + 1); // full history stays here
+        let got = run(&b, &folder, &b_assets, &|_| {}).unwrap();
+        assert!(got.touched.songs);
+        assert_eq!(b.lock().unwrap().song("s1").unwrap().unwrap().title, format!("v{COMPACT_AFTER}"));
+
+        // B has an unsent edit after a long time away: it is listed, and "discard" rebuilds from the folder.
+        b.lock().unwrap().save_song(&song("s2", "Sent")).unwrap();
+        run(&b, &folder, &b_assets, &|_| {}).unwrap();
+        b.lock().unwrap().save_song(&song("s3", "Unsent")).unwrap();
+        let mut st = b.lock().unwrap().settings().unwrap();
+        st.output_monitor = "HDMI-1".into();
+        b.lock().unwrap().save_settings(&st).unwrap();
+        assert!(b.lock().unwrap().away(30 * 24 * 3600 * 1000).unwrap().is_none()); // synced recently: no question
+        b.lock().unwrap().set_sync_ok(1).unwrap();
+        assert_eq!(b.lock().unwrap().away(30 * 24 * 3600 * 1000).unwrap().unwrap().len(), 1);
+        b.lock().unwrap().reset_synced().unwrap();
+        assert!(b.lock().unwrap().song("s1").unwrap().is_none() && b.lock().unwrap().away(0).unwrap().is_none());
+        run(&b, &folder, &b_assets, &|_| {}).unwrap();
+        let db = b.lock().unwrap();
+        assert_eq!(db.song("s1").unwrap().unwrap().title, format!("v{COMPACT_AFTER}"));
+        assert_eq!(db.song("s2").unwrap().unwrap().title, "Sent"); // its own earlier edits come back
+        assert!(db.song("s3").unwrap().is_none()); // the unsent one is gone
+        assert_eq!(db.settings().unwrap().output_monitor, "HDMI-1"); // per-PC settings stay
+        drop(db);
         for d in [folder, a_assets, b_assets] {
             fs::remove_dir_all(d).unwrap();
         }

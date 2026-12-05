@@ -305,6 +305,15 @@ export const EN = {
   'Scegli cartella…': 'Choose folder…',
   'Sincronizza ora': 'Sync now',
   'Smetti di sincronizzare': 'Stop syncing',
+  'Questo PC è rimasto offline a lungo': 'This PC has been offline for a long time',
+  'Ha modifiche mai inviate. Se le invii, un’altra modifica più recente fatta su un altro PC può essere sostituita dalla tua.':
+    'It has edits it never sent. If you send them, a newer edit made on another PC can be replaced by yours.',
+  'Modifiche non inviate': 'Unsent edits',
+  'eliminato': 'deleted',
+  'Invia le mie modifiche': 'Send my edits',
+  'Scarta e risincronizza': 'Discard and resync',
+  'Le modifiche non inviate vanno perse; canti, temi e Bibbie vengono ricaricati dalla cartella. Schermo e documenti restano.':
+    'Unsent edits are lost; songs, themes and Bibles are reloaded from the folder. Screen and documents stay.',
   'Registro': 'Log',
   'Per ripristinare, spegni la sincronizzazione': 'To restore, turn sync off',
   'Per ripristinare un backup {link}.': 'To restore a backup, {link}.',

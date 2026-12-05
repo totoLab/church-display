@@ -169,7 +169,7 @@ fn parse_hlc(h: &str) -> Option<(u64, u32)> {
 }
 
 /// How the sync log names a change: "12. Titolo (Raccolta)", a theme's name, the Bible's translation.
-fn label(kind: &str, data: Option<&serde_json::Value>) -> String {
+pub fn label(kind: &str, data: Option<&serde_json::Value>) -> String {
     let s = |k: &str| data.and_then(|d| d.get(k)).and_then(|v| v.as_str()).unwrap_or("").to_string();
     match kind {
         "song" => {
@@ -436,7 +436,71 @@ impl Db {
 
     pub fn set_sync_folder(&self, folder: &str) -> Result<()> {
         self.conn.execute_batch("DELETE FROM sync_seen; DELETE FROM meta WHERE key = 'sync_pushed'")?;
+        self.set_sync_ok(now_ms())?;
         self.set_meta("sync_folder", folder)
+    }
+
+    /// When the last sync round succeeded (Unix ms); set when the folder is chosen.
+    pub fn set_sync_ok(&self, ms: u64) -> Result<()> {
+        self.set_meta("sync_ok", &ms.to_string())
+    }
+
+    /// This PC's unsent changes, if it has been away from the folder longer than `after_ms` (never recorded = not away).
+    pub fn away(&self, after_ms: u64) -> Result<Option<Vec<Entry>>> {
+        let Some(ok) = self.meta("sync_ok")?.and_then(|v| v.parse::<u64>().ok()) else { return Ok(None) };
+        if now_ms().saturating_sub(ok) < after_ms {
+            return Ok(None);
+        }
+        let unsent = self.local_changes(&self.pushed()?)?;
+        Ok((!unsent.is_empty()).then_some(unsent))
+    }
+
+    /// Discard everything that syncs (songs, themes and defaults, Bibles, history) so a round rebuilds it from the folder.
+    /// Per-PC settings (monitor, startup screen, preview), the machine id and the sync folder stay.
+    pub fn reset_synced(&mut self) -> Result<()> {
+        let (mut s, fresh) = (self.settings()?, Settings::default());
+        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes);
+        self.conn.execute_batch(
+            "BEGIN;
+             DELETE FROM changes; DELETE FROM songs; DELETE FROM songs_fts; DELETE FROM sync_seen;
+             DELETE FROM bibles; DELETE FROM bible_verses;
+             DELETE FROM meta WHERE key IN ('sync_pushed', 'bible', 'bible_hash');
+             COMMIT;",
+        )?;
+        self.write_settings(&s)?;
+        self.set_sync_ok(now_ms())
+    }
+
+    /// This PC's own history for a compacted sync file: the latest change of every item, plus everything newer than
+    /// `keep_ms` ago, up to what is already in the folder (`sync_pushed`).
+    pub fn snapshot(&self, keep_ms: u64) -> Result<Vec<Entry>> {
+        let (pushed, cutoff) = (self.pushed()?, format!("{:013}", now_ms().saturating_sub(keep_ms)));
+        let mut st = self.conn.prepare(
+            "SELECT hlc, machine, kind, song_id, song FROM changes c WHERE machine = ?1 AND hlc <= ?2
+             AND (hlc >= ?3 OR hlc = (SELECT max(hlc) FROM changes WHERE machine = ?1 AND hlc <= ?2 AND kind = c.kind AND song_id = c.song_id))
+             ORDER BY hlc",
+        )?;
+        let rows = st.query_map(params![self.machine, pushed, cutoff], |r| {
+            let data: Option<String> = r.get(4)?;
+            Ok(Entry { hlc: r.get(0)?, machine: r.get(1)?, kind: r.get(2)?, id: r.get(3)?, data: data.map(|d| serde_json::from_str(&d)).transpose().map_err(json_err)? })
+        })?;
+        rows.collect()
+    }
+
+    /// Remember a sync file as merged (own files, which are never read back unless the library is reset).
+    pub fn mark_seen(&self, name: &str) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO sync_seen (name) VALUES (?1)", [name])?;
+        Ok(())
+    }
+
+    /// Forget files that are gone from the folder (compacted away), so the list doesn't grow forever.
+    pub fn retain_seen(&self, names: &std::collections::HashSet<String>) -> Result<()> {
+        let mut st = self.conn.prepare("SELECT name FROM sync_seen")?;
+        let all: Vec<String> = st.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+        for n in all.iter().filter(|n| !names.contains(*n)) {
+            self.conn.execute("DELETE FROM sync_seen WHERE name = ?1", [n])?;
+        }
+        Ok(())
     }
 
     /// Changes from other PCs (one sync file each, by name), merged in one transaction and remembered as seen.

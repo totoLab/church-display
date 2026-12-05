@@ -109,7 +109,7 @@ const LOG_ROUNDS: usize = 30;
 struct SyncState {
     /// Shared folder; "" = sync off.
     folder: String,
-    /// "off" | "ok" | "error".
+    /// "off" | "ok" | "error" | "away" (waiting for the operator, see `away`).
     state: String,
     /// Error shown to the operator; with "ok", what the last round couldn't do (some files held back).
     message: String,
@@ -121,7 +121,19 @@ struct SyncState {
     busy: String,
     /// Why the last backup failed ("" = fine). Sync does not run until a backup succeeds.
     backup_error: String,
+    /// With state "away": this PC's unsent edits, waiting for the operator to send or discard them.
+    away: Vec<AwayItem>,
 }
+
+#[derive(Clone, Serialize)]
+struct AwayItem {
+    kind: String,
+    label: String,
+    deleted: bool,
+}
+
+/// A PC offline longer than this, with edits it never sent, asks before syncing.
+const AWAY_MS: u64 = 30 * 24 * 3600 * 1000;
 
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -1044,6 +1056,29 @@ async fn sync_now(State(core): State<Shared>) -> Json<serde_json::Value> {
     Json(serde_json::json!({ "ok": true }))
 }
 
+/// The operator's answer after a long time offline: send the unsent edits (`keep`) or discard them and resync from the folder.
+async fn sync_away(State(core): State<Shared>, Json(a): Json<AwayAnswer>) -> Response {
+    let r = {
+        let mut db = core.db.lock().unwrap();
+        if a.keep { db.set_sync_ok(docs::now_ms()) } else { db.reset_synced() }
+    };
+    if let Err(e) = r {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    if !a.keep {
+        *core.bible.write().unwrap() = None;
+        core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, ..Default::default() }, ..Default::default() });
+    }
+    core.set_sync(|s| (s.state, s.away) = ("ok".into(), vec![]));
+    let _ = core.kick.send(true);
+    Json(serde_json::json!({ "ok": true })).into_response()
+}
+
+#[derive(Deserialize)]
+struct AwayAnswer {
+    keep: bool,
+}
+
 /// Stop syncing on this PC. The folder and the library are left as they are.
 async fn sync_stop(State(core): State<Shared>) -> Response {
     if let Err(e) = core.db.lock().unwrap().set_sync_folder("") {
@@ -1090,7 +1125,12 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                 });
             }
         }
-        if backed_up.is_ok() && !folder.is_empty() {
+        let syncing = backed_up.is_ok() && !folder.is_empty();
+        let away = if syncing { core.db.lock().unwrap().away(AWAY_MS).ok().flatten() } else { None };
+        if let Some(unsent) = away {
+            let items = unsent.iter().map(|e| AwayItem { kind: e.kind.clone(), label: db::label(&e.kind, e.data.as_ref()), deleted: e.data.is_none() }).collect();
+            core.set_sync(|s| (s.state, s.away) = ("away".into(), items));
+        } else if syncing {
             core.set_sync(|s| (s.progress, s.busy) = (Some(0), "sync".into()));
             // Tell clients only when the whole percentage changes.
             let report = |p: u8| {
@@ -1113,6 +1153,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                         core.log_round(Round { at: now, pushed: o.pushed, applied, more, error: problems.clone() });
                     }
                     core.synced(o);
+                    let _ = core.db.lock().unwrap().set_sync_ok(now);
                     core.set_sync(|s| (s.state, s.message, s.last) = ("ok".into(), problems, now));
                 }
                 Err(e) => {
@@ -1403,6 +1444,7 @@ fn main() {
                 .route("/api/backups/{name}/restore", post(backup_restore))
                 .route("/api/sync/pick", post(sync_pick))
                 .route("/api/sync/now", post(sync_now))
+                .route("/api/sync/away", post(sync_away))
                 .route("/api/sync/log", get(sync_log))
                 .route("/api/sync/stop", post(sync_stop));
             #[cfg(debug_assertions)]

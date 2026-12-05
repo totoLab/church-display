@@ -27,6 +27,19 @@ Images and Bible files travel as `assets/<sha256>`.
 - A PC from before several Bibles only logs `bible`: it's treated as one more stored Bible, so mixed versions still sync.
   Older apps ignore `bibles` (unknown kind), so they only follow the active one.
 
+## Compaction and long offline (added 2026-12-05)
+- **Compaction** (`sync::compact`, end of every round): once a PC has more than 50 own files in `changes/`, it writes one file
+  with the latest change of every item plus the last 90 days (`Db::snapshot`, only what is already pushed), then deletes its
+  own older files. Only the owner touches its files, so no race and no conflicted copies. Readers see a new file whose HLCs they
+  already have: nothing applied. Crash between write and delete = duplicates, harmless. Full history stays in each PC's DB.
+  Not done: cleaning `assets/` (risk: deleting an image whose change file hasn't arrived yet) and files of PCs that no longer exist.
+- Own files are marked seen when written (`mark_seen`) instead of being filtered by name, so a reset can read them back.
+  `retain_seen` drops names no longer in the folder.
+- **Away > 30 days with unsent edits** (`Db::away`, `meta.sync_ok` = last good round, set when the folder is chosen; unset = never asks):
+  the loop doesn't sync, state becomes `away` and `SyncState.away` lists the edits; Operator shows a dialog.
+  `POST /api/sync/away {keep}`: keep = stamp `sync_ok` and sync as usual; discard = `Db::reset_synced` (songs, themes/defaults,
+  Bibles, history, seen files; keeps per-PC settings, machine id, folder) and a round rebuilds from the folder. Phones don't show the dialog.
+
 ## Rules worth knowing
 - **Untouched defaults are never logged.** A fresh PC would otherwise log its stock "default" theme with a newer HLC
   and overwrite the other PCs' customised one. Libraries from before sync log their themes once at open
