@@ -129,24 +129,37 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     // Assets first, so a theme or Bible never arrives before its file. Each copy must match its name (the hash).
     // A damaged one here is deleted, so it is fetched again; one in the folder is deleted once it is stuck (not while a
     // sync tool may still be writing it), so the PC that has it uploads it again.
+    // A file that can't be read or written (offline placeholder, antivirus lock, full disk) is reported and skipped,
+    // never fatal: otherwise one such file would stop every round, and after "discard" leave the library empty.
     let mut problems = vec![];
     for n in &up {
-        let bytes = fs::read(assets.join(n))?;
-        if sha256(&bytes) == *n {
-            write_atomic(&remote_assets, n, &bytes)?;
-        } else {
-            fs::remove_file(assets.join(n))?;
-            problems.push(format!("file danneggiato scartato: {n}"));
+        match fs::read(assets.join(n)) {
+            Ok(bytes) if sha256(&bytes) == *n => {
+                if let Err(e) = write_atomic(&remote_assets, n, &bytes) {
+                    problems.push(format!("file non copiato: {n}: {e}"));
+                }
+            }
+            Ok(_) => {
+                let _ = fs::remove_file(assets.join(n));
+                problems.push(format!("file danneggiato scartato: {n}"));
+            }
+            Err(e) => problems.push(format!("file non copiato: {n}: {e}")),
         }
         step();
     }
     for n in &down {
-        let bytes = fs::read(remote_assets.join(n))?;
-        if sha256(&bytes) == *n {
-            write_atomic(assets, n, &bytes)?;
-        } else if stuck(&remote_assets.join(n)) {
-            fs::remove_file(remote_assets.join(n))?;
-            problems.push(format!("file danneggiato scartato: {n}"));
+        match fs::read(remote_assets.join(n)) {
+            Ok(bytes) if sha256(&bytes) == *n => {
+                if let Err(e) = write_atomic(assets, n, &bytes) {
+                    problems.push(format!("file non copiato: {n}: {e}"));
+                }
+            }
+            Ok(_) if stuck(&remote_assets.join(n)) => {
+                let _ = fs::remove_file(remote_assets.join(n));
+                problems.push(format!("file danneggiato scartato: {n}"));
+            }
+            Ok(_) => {} // may still be arriving
+            Err(e) => problems.push(format!("file non copiato: {n}: {e}")),
         }
         step();
     }
