@@ -8,6 +8,7 @@
 //! - `assets/<sha256>`: images and Bible files, named by content, so the same file has the same name on every PC.
 //!
 //! Files are written under a `.tmp` name and renamed, so other PCs never read half a file.
+//! Assets are checked against their name when copied: a damaged copy is dropped, so a good one can take its place.
 use crate::db::{BibleRef, Db, Entry, Touched};
 use crate::import::{json_bible, Bible};
 use std::fs;
@@ -32,6 +33,11 @@ const STUCK: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 /// Not touched for `STUCK`: a sync tool still copying it would have.
 fn stuck(path: &Path) -> bool {
     fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d > STUCK)
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn other(e: impl ToString) -> io::Error {
@@ -62,9 +68,8 @@ fn missing(from: &Path, to: &Path) -> io::Result<Vec<String>> {
 
 /// Save the Bible as `assets/<sha256>` (what other PCs download) and return the hash.
 pub fn bible_asset(assets: &Path, b: &Bible) -> io::Result<String> {
-    use sha2::{Digest, Sha256};
     let json = serde_json::to_vec(b).map_err(other)?;
-    let hash: String = Sha256::digest(&json).iter().map(|b| format!("{b:02x}")).collect();
+    let hash = sha256(&json);
     if !assets.join(&hash).exists() {
         write_atomic(assets, &hash, &json)?;
     }
@@ -117,13 +122,28 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
         progress((done * 100 / total) as u8);
     };
 
-    // Assets first, so a theme or Bible never arrives before its file.
+    // Assets first, so a theme or Bible never arrives before its file. Each copy must match its name (the hash).
+    // A damaged one here is deleted, so it is fetched again; one in the folder is deleted once it is stuck (not while a
+    // sync tool may still be writing it), so the PC that has it uploads it again.
+    let mut problems = vec![];
     for n in &up {
-        write_atomic(&remote_assets, n, &fs::read(assets.join(n))?)?;
+        let bytes = fs::read(assets.join(n))?;
+        if sha256(&bytes) == *n {
+            write_atomic(&remote_assets, n, &bytes)?;
+        } else {
+            fs::remove_file(assets.join(n))?;
+            problems.push(format!("file danneggiato scartato: {n}"));
+        }
         step();
     }
     for n in &down {
-        write_atomic(assets, n, &fs::read(remote_assets.join(n))?)?;
+        let bytes = fs::read(remote_assets.join(n))?;
+        if sha256(&bytes) == *n {
+            write_atomic(assets, n, &bytes)?;
+        } else if stuck(&remote_assets.join(n)) {
+            fs::remove_file(remote_assets.join(n))?;
+            problems.push(format!("file danneggiato scartato: {n}"));
+        }
         step();
     }
 
@@ -144,7 +164,6 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     step();
 
     // Pull.
-    let mut problems = vec![];
     let mut files = vec![];
     for (name, count) in pending {
         match read_file(&changes.join(&name), count) {
@@ -214,7 +233,8 @@ mod tests {
         let b = Mutex::new(Db::memory().unwrap());
 
         a.lock().unwrap().save_song(&song("s1", "Uno")).unwrap();
-        fs::write(a_assets.join("ab".repeat(32)), b"img").unwrap();
+        let img = sha256(b"img");
+        fs::write(a_assets.join(&img), b"img").unwrap();
         let bible = Bible { translation: "T".into(), verses: vec![Verse(1, "Genesi".into(), 1, 1, "uno".into())] };
         let hash = bible_asset(&a_assets, &bible).unwrap();
         a.lock().unwrap().add_bible(&bible, &hash).unwrap();
@@ -228,7 +248,7 @@ mod tests {
         assert!(got.touched.songs && got.touched.bible);
         assert_eq!(got.bible.unwrap().translation, "T");
         assert_eq!(b.lock().unwrap().song("s1").unwrap().unwrap().title, "Uno");
-        assert!(b_assets.join("ab".repeat(32)).exists());
+        assert!(b_assets.join(&img).exists());
         assert_eq!(b.lock().unwrap().bible().unwrap().unwrap().verses.len(), 1);
 
         // Nothing new: nothing pushed, nothing merged, the Bible isn't loaded again.
@@ -258,11 +278,22 @@ mod tests {
         assert_eq!(a.lock().unwrap().song("s1").unwrap().unwrap().title, "Uno, corretto");
         assert!(!a.lock().unwrap().seen("ffff-9999999999999.00000.ffff-2.jsonl").unwrap());
 
-        // A file that never completes is reported once it is stuck.
-        let old = std::time::SystemTime::now() - STUCK * 2;
-        fs::File::options().write(true).open(&part).unwrap().set_modified(old).unwrap();
+        // Damaged assets: a bad local copy is deleted (fetched again); a bad one in the folder too, once it is stuck.
+        let bad = "cd".repeat(32);
+        fs::write(a_assets.join(&bad), b"broken").unwrap();
         let got = run(&a, &folder, &a_assets, &|_| {}).unwrap();
-        assert_eq!(got.problems, ["file incompleto o illeggibile: ffff-9999999999999.00000.ffff-2.jsonl"]);
+        assert!(!a_assets.join(&bad).exists() && !folder.join("assets").join(&bad).exists());
+        assert_eq!(got.problems, [format!("file danneggiato scartato: {bad}")]);
+        let remote = folder.join("assets").join(&bad);
+        fs::write(&remote, b"half").unwrap();
+        assert!(run(&b, &folder, &b_assets, &|_| {}).unwrap().problems.is_empty()); // may still be arriving
+        assert!(remote.exists() && !b_assets.join(&bad).exists());
+        let old = std::time::SystemTime::now() - STUCK * 2;
+        fs::File::options().write(true).open(&remote).unwrap().set_modified(old).unwrap();
+        fs::File::options().write(true).open(&part).unwrap().set_modified(old).unwrap();
+        let got = run(&b, &folder, &b_assets, &|_| {}).unwrap();
+        assert!(!remote.exists());
+        assert!(got.problems.contains(&"file incompleto o illeggibile: ffff-9999999999999.00000.ffff-2.jsonl".to_string()));
 
         // A file this version can't read is held back, the rest still merges, and it is tried again next round.
         let odd = r#"{"hlc":"9999999999998.00000.eeee","machine":"eeee","kind":"song","id":"x","data":{"nope":1}}"#;

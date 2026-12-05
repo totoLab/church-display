@@ -31,6 +31,15 @@ Images and Bible files travel as `assets/<sha256>`.
 - **Untouched defaults are never logged.** A fresh PC would otherwise log its stock "default" theme with a newer HLC
   and overwrite the other PCs' customised one. Libraries from before sync log their themes once at open
   (`log_existing_settings`) and each stored Bible once at startup (`unlogged_bibles` → `publish_bible`).
+- **One bad file never blocks sync.** `Db::merge` checks every entry parses (`Entry::readable`) before writing a file;
+  a file that doesn't (corrupt, or from a newer app version) is held back whole, not marked seen, and tried again every
+  round (`Touched::skipped`). Before 2026-12-05 one such entry rolled back the merge and failed every round, forever.
+- **Assets are checked against their hash when copied.** A bad local copy is deleted (fetched again next round); a bad
+  one in the folder is deleted once it hasn't changed for 10 minutes (`STUCK`: a sync tool may still be writing it), so the
+  PC that has a good copy uploads it again. Same 10 minutes for a change file that never completes.
+- **Problems don't stop the round.** They go to `Outcome::problems` (Italian, `; `-joined), to the sync log once per
+  change (as the round's `error`), and after the status line ("Sincronizzato alle 10:42 · …"). A Bible asset that
+  doesn't parse is reported, not fatal.
 - **Merged settings must validate.** If the result is invalid (e.g. every theme deleted), it isn't applied; the log keeps it.
 - What is on air never changes on a merge (same as a local save); only its theme follows.
 - Progress: `SyncState.progress` is the round's percentage (`None` between rounds): steps done / steps counted up front
