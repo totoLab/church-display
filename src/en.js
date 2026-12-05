@@ -306,6 +306,7 @@ export const EN = {
   'Sincronizza ora': 'Sync now',
   'Smetti di sincronizzare': 'Stop syncing',
   'Registro': 'Log',
+  'Per ripristinare, spegni la sincronizzazione': 'To restore, turn sync off',
   'Per ripristinare un backup spegni prima la sincronizzazione (scheda Sincronizza).': 'To restore a backup, turn sync off first (Sync tab).',
   "Backup": "Backups",
   "Backup ripristinato: {songs} canti, {themes} temi, {bibles} Bibbie cambiati.": "Backup restored: {songs} songs, {themes} themes, {bibles} Bibles changed.",

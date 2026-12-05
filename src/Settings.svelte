@@ -629,7 +629,9 @@
             <b>{stamp(b.at)}</b>
             <span>{t(KINDS[b.kind])} · {mb(b.size)}</span>
             {#if askRestore !== b.name}
-              <button class="plain" disabled={!!live.sync.busy || !!live.sync.folder} onclick={() => (askRestore = b.name)}><Icon name="history" />{t('Ripristina')}</button>
+              <span class="rbtn" title={live.sync.folder ? t('Per ripristinare, spegni la sincronizzazione') : undefined}>
+                <button class="plain" disabled={!!live.sync.busy || !!live.sync.folder} onclick={() => (askRestore = b.name)}><Icon name="history" />{t('Ripristina')}</button>
+              </span>
             {/if}
           </div>
           {#if askRestore === b.name}
@@ -876,7 +878,8 @@
   .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
   .round-head span { color: var(--muted); }
   .round-head.bk { align-items: center; }
-  .round-head.bk .plain { margin-left: auto; min-height: 36px; padding: 0 10px; }
+  .round-head.bk .rbtn { margin-left: auto; }
+  .round-head.bk .plain { min-height: 36px; padding: 0 10px; }
   .round ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .round li { display: flex; gap: 10px; align-items: baseline; }
   .round li > span:nth-child(2) { flex: 1; min-width: 0; }
