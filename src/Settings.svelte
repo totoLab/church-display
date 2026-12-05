@@ -682,7 +682,7 @@
               {#each r.applied as a (a.hlc)}
                 <li class:old={!a.current}>
                   <span class="tag">{tag(a)}</span>
-                  <span>{a.label}{#if !a.current}<small> · {t('più vecchia della versione già qui: resta solo nella cronologia')}</small>{/if}</span>
+                  <span>{a.kind === 'defaults' ? t(a.label) : a.label}{#if !a.current}<small> · {t('più vecchia della versione già qui: resta solo nella cronologia')}</small>{/if}</span>
                   <small class="from" title={t('PC che ha fatto la modifica')}>PC {a.machine.slice(0, 4)}</small>
                 </li>
               {/each}

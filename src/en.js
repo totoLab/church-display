@@ -308,12 +308,19 @@ export const EN = {
   'Questo PC è rimasto offline a lungo': 'This PC has been offline for a long time',
   'Ha modifiche mai inviate. Se le invii, un’altra modifica più recente fatta su un altro PC può essere sostituita dalla tua.':
     'It has edits it never sent. If you send them, a newer edit made on another PC can be replaced by yours.',
-  'Modifiche non inviate': 'Unsent edits',
+  '{n} modifica non inviata': '{n} unsent edit',
+  '{n} modifiche non inviate': '{n} unsent edits',
+  '… e altre {n}': '… and {n} more',
+  'Un momento…': 'One moment…',
+  'Sì, scarta {n} modifiche': 'Yes, discard {n} edits',
+  'Decidi dopo': 'Decide later',
+  'Sincronizzazione in pausa': 'Sync paused',
+  'Sincronizzazione in pausa: questo PC ha modifiche mai inviate': 'Sync paused: this PC has edits it never sent',
+  'Scarta: le modifiche non inviate vanno perse (prima si fa un backup, da Impostazioni → Backup); canti, temi e Bibbie vengono ricaricati dalla cartella. Schermo e documenti restano. Decidi dopo: la sincronizzazione resta in pausa; riapri questa domanda cliccando «Sincronizzazione in pausa» in alto.':
+    'Discard: unsent edits are lost (a backup is made first, in Settings → Backups); songs, themes and Bibles are reloaded from the folder. Screen and documents stay. Decide later: sync stays paused; reopen this question by clicking «Sync paused» at the top.',
   'eliminato': 'deleted',
   'Invia le mie modifiche': 'Send my edits',
   'Scarta e risincronizza': 'Discard and resync',
-  'Le modifiche non inviate vanno perse; canti, temi e Bibbie vengono ricaricati dalla cartella. Schermo e documenti restano.':
-    'Unsent edits are lost; songs, themes and Bibles are reloaded from the folder. Screen and documents stay.',
   'Registro': 'Log',
   'Per ripristinare, spegni la sincronizzazione': 'To restore, turn sync off',
   'Per ripristinare un backup {link}.': 'To restore a backup, {link}.',

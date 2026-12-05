@@ -4,7 +4,7 @@
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, post, liveKey, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
+  import { live, send, api, post, liveKey, awayPrompt, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import { panned } from './pdfmath.js';
   import DocsPanel from './DocsPanel.svelte';
@@ -295,9 +295,13 @@
   const FIT_NAMES = [['fit', t('Adatta')], ['fill', t('Riempi')], ['width', t('Larghezza')]];
 
   let awayError = $state('');
+  let awayBusy = $state(false);
+  let awayConfirm = $state(false); // "discard" asks once more, in the dialog
   async function answerAway(keep) {
-    awayError = '';
+    if (!keep && !awayConfirm) return void (awayConfirm = true);
+    [awayError, awayBusy, awayConfirm] = ['', true, false];
     awayError = (await post('/api/sync/away', { keep })).error ?? '';
+    awayBusy = false;
   }
 </script>
 
@@ -443,19 +447,23 @@
 
 {#if settingsOpen}<Settings onclose={() => ((settingsOpen = false), loadThemes())} />{/if}
 
-{#if live.sync.state === 'away'}
+{#if live.sync.state === 'away' && !awayPrompt.later}
   <div class="veil">
     <div class="sheet away" role="alertdialog" aria-modal="true" aria-label={t('Questo PC è rimasto offline a lungo')}>
       <div class="sheet-head"><h2>{t('Questo PC è rimasto offline a lungo')}</h2></div>
       <p>{t('Ha modifiche mai inviate. Se le invii, un’altra modifica più recente fatta su un altro PC può essere sostituita dalla tua.')}</p>
-      <h3>{t('Modifiche non inviate')}</h3>
-      <ul>{#each live.sync.away.slice(0, 30) as a, i (i)}<li>{a.label}{a.deleted ? ` (${t('eliminato')})` : ''}</li>{/each}{#if live.sync.away.length > 30}<li>…</li>{/if}</ul>
+      <h3>{plural(live.sync.away.length, '{n} modifica non inviata', '{n} modifiche non inviate')}</h3>
+      <ul>
+        {#each live.sync.away.slice(0, 30) as a, i (i)}<li>{a.kind === 'defaults' ? t(a.label) : a.label}{a.deleted ? ` (${t('eliminato')})` : ''}</li>{/each}
+        {#if live.sync.away.length > 30}<li>{t('… e altre {n}', { n: live.sync.away.length - 30 })}</li>{/if}
+      </ul>
       {#if awayError}<p class="error" role="alert">{awayError}</p>{/if}
       <div class="acts">
-        <button class="primary" onclick={() => answerAway(true)}><Icon name="cloud-sync" />{t('Invia le mie modifiche')}</button>
-        <button onclick={() => answerAway(false)}><Icon name="x" />{t('Scarta e risincronizza')}</button>
+        <button class="primary" disabled={awayBusy} onclick={() => answerAway(true)}><Icon name="cloud-sync" />{t('Invia le mie modifiche')}</button>
+        <button class:danger={awayConfirm} disabled={awayBusy} onclick={() => answerAway(false)}><Icon name="x" />{awayBusy ? t('Un momento…') : awayConfirm ? t('Sì, scarta {n} modifiche', { n: live.sync.away.length }) : t('Scarta e risincronizza')}</button>
+        <button disabled={awayBusy} onclick={() => ((awayPrompt.later = true), (awayConfirm = false))}><Icon name="history" />{t('Decidi dopo')}</button>
       </div>
-      <p class="hint">{t('Le modifiche non inviate vanno perse; canti, temi e Bibbie vengono ricaricati dalla cartella. Schermo e documenti restano.')}</p>
+      <p class="hint">{t('Scarta: le modifiche non inviate vanno perse (prima si fa un backup, da Impostazioni → Backup); canti, temi e Bibbie vengono ricaricati dalla cartella. Schermo e documenti restano. Decidi dopo: la sincronizzazione resta in pausa; riapri questa domanda cliccando «Sincronizzazione in pausa» in alto.')}</p>
     </div>
   </div>
 {/if}
@@ -531,6 +539,7 @@
   .away .error { color: var(--danger, #e5484d); }
   .away .hint { color: var(--muted); font-size: 0.9rem; }
   .away .acts { display: flex; gap: 10px; flex-wrap: wrap; }
+  .away .acts .danger { background: var(--live); color: #fff; border-color: var(--live); }
   .away .acts button { min-height: 44px; padding: 0 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
   .sheet-head { display: flex; align-items: center; gap: 12px; }
   .sheet-head h2 { margin: 0; flex: 1; font-size: 1.3rem; }

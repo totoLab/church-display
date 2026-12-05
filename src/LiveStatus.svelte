@@ -1,13 +1,15 @@
 <script>
   import { t, plural } from './i18n.js';
   import Icon from './Icon.svelte';
-  import { live, syncText } from './live.svelte.js';
+  import { live, syncText, awayPrompt } from './live.svelte.js';
   // Sync and phone indicators, in the operator header and in Settings (which covers it).
 </script>
 
 <!-- Own box with its own gap: placed straight in a header, the spacing came from that header's gap and differed between the operator and Settings. -->
 <span class="live">
-{#if live.sync.folder}
+{#if live.sync.state === 'away'}
+  <button class="status paused" title={syncText(live.sync)} onclick={() => (awayPrompt.later = false)}><span class="sync err"><Icon name="cloud-off" /></span>{t('Sincronizzazione in pausa')}</button>
+{:else if live.sync.folder}
   <span class="status" title={syncText(live.sync)}><span class="sync" class:spin={live.sync.state !== 'error' && (live.sync.progress != null || !live.sync.last)} class:err={live.sync.state === 'error'}><Icon name={live.sync.state === 'error' ? 'cloud-off' : live.sync.progress != null || !live.sync.last ? 'cloud-sync' : 'cloud-check'} /></span>{live.sync.progress != null ? t('Sincronizzo… {n}%', { n: live.sync.progress }) : live.sync.state === 'error' ? t('Non sincronizzato') : live.sync.last ? t('Sincronizzato') : t('Sincronizzo…')}</span>
 {/if}
 <span class="status" title={live.connected ? plural(live.phones, '{n} telefono connesso come telecomando', '{n} telefoni connessi come telecomando') : t('Il core non risponde')}><i class="dot" class:ok={live.connected}></i>{live.connected ? plural(live.phones, '{n} telefono', '{n} telefoni') : t('non connesso')}</span>
@@ -16,6 +18,7 @@
 <style>
   .live { display: flex; align-items: center; gap: 20px; min-width: 0; }
   .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; min-width: 0; white-space: nowrap; }
+  .paused { background: none; border: 0; padding: 0; cursor: pointer; color: var(--live); font: inherit; font-size: 0.9rem; }
   .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
   .dot.ok { background: var(--ok); }
   .sync { display: flex; color: var(--ok); }
