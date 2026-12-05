@@ -5,13 +5,13 @@
     Plus, Ellipsis, FolderPlus, Music, Book, Pencil, Keyboard, MonitorOff, Image, Monitor, X, Settings, Type, History,
     RotateCcw, ArrowLeft, ArrowUp, ArrowDown, Copy, Trash2, Scissors, Clipboard, RefreshCw, Check, Play, Palette,
     Download, Folder, Eye, List, CloudSync, CloudCheck, CloudOff, Columns3,
-    Archive, File, ZoomIn, ZoomOut, Maximize, Crop, Pause, Film,
+    Archive, Ban, File, ZoomIn, ZoomOut, Maximize, Crop, Pause, Film,
   } from '@lucide/svelte';
 
   let { name } = $props();
 
   const I = {
-    archive: Archive, plus: Plus, more: Ellipsis, 'folder-plus': FolderPlus, music: Music, book: Book, pencil: Pencil, keyboard: Keyboard,
+    archive: Archive, ban: Ban, plus: Plus, more: Ellipsis, 'folder-plus': FolderPlus, music: Music, book: Book, pencil: Pencil, keyboard: Keyboard,
     'screen-off': MonitorOff, image: Image, monitor: Monitor, x: X, gear: Settings, text: Type, history: History,
     undo: RotateCcw, 'arrow-left': ArrowLeft, 'arrow-up': ArrowUp, 'arrow-down': ArrowDown, copy: Copy, trash: Trash2,
     scissors: Scissors, clipboard: Clipboard, refresh: RefreshCw, check: Check, play: Play, palette: Palette,

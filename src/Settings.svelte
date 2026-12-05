@@ -633,7 +633,7 @@
             <span>{t(KINDS[b.kind])} · {mb(b.size)}</span>
             {#if askRestore !== b.name}
               <span class="rbtn" title={live.sync.folder ? t('Per ripristinare, spegni la sincronizzazione') : undefined}>
-                <button class="plain" disabled={!!live.sync.busy || !!live.sync.folder} onclick={() => (askRestore = b.name)}><Icon name="history" />{t('Ripristina')}</button>
+                <button class="plain" disabled={!!live.sync.busy || !!live.sync.folder} onclick={() => (askRestore = b.name)}><Icon name={live.sync.folder ? 'ban' : 'history'} />{t('Ripristina')}</button>
               </span>
             {/if}
           </div>
