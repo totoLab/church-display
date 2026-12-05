@@ -256,6 +256,40 @@
     if (r.error) syncError = r.error;
   }
 
+  // Backups: this PC's local copies of the library; restoring saves one's content as new edits (and syncs).
+  let bk = $state({ keep: 10, dir: '', list: [] });
+  let bkError = $state('');
+  let bkDone = $state('');
+  let askRestore = $state('');
+  $effect(() => {
+    if (tab !== 'backups') return;
+    live.sync.busy; // reload when a backup (also the daily one) finishes
+    api('/api/backups').then((b) => (bk = b));
+  });
+  async function bkCall(url, body) {
+    bkError = bkDone = '';
+    const r = await post(url, body);
+    if (r.error) bkError = tError(r.error);
+    return r;
+  }
+  async function backupNow() {
+    const r = await bkCall('/api/backups', {});
+    if (!r.error) bk = r;
+  }
+  async function setKeep(e) {
+    const r = await bkCall('/api/backups/keep', { n: Math.round(+e.currentTarget.value) || 10 });
+    if (!r.error) bk = r;
+  }
+  async function restoreBackup(name) {
+    askRestore = '';
+    const r = await bkCall(`/api/backups/${encodeURIComponent(name)}/restore`, {});
+    if (!r.error) bkDone = t('Backup ripristinato: {songs} canti, {themes} temi, {bibles} Bibbie cambiati.', r);
+    api('/api/backups').then((b) => (bk = b));
+  }
+  const KINDS = { auto: 'Automatico', manual: 'Manuale', restore: 'Prima di un ripristino' }; // i18n-keys
+  const stamp = (at) => new Date(at.slice(0, 10) + 'T' + at.slice(11, 13) + ':' + at.slice(13, 15) + ':' + at.slice(15, 17)).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const mb = (n) => (n / 1048576).toLocaleString(locale, { maximumFractionDigits: 1 }) + ' MB';
+
   // Sync log: what each round sent and brought in since the app started. Reloaded after every round.
   let log = $state([]);
   $effect(() => {
@@ -281,8 +315,8 @@
     save();
   }
 
-  // Ctrl 1…6 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
-  const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import'];
+  // Ctrl 1…7 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
+  const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import', 'backups'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape' && (big || menuOpen || confirmDelete || askLeave)) return e.preventDefault(), (big = menuOpen = confirmDelete = askLeave = false);
@@ -354,7 +388,7 @@
 
   <div class="body">
   <nav>
-    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')]] as [id, icon, label], i (id)}
+    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]] as [id, icon, label], i (id)}
       <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
     <small class="app-version">ChurchDisplay {__APP_VERSION__}</small>
@@ -571,6 +605,50 @@
     </div>
   {:else if tab === 'import'}
     <!-- Import is below, always mounted: picked files and a running download survive a tab change. -->
+  {:else if tab === 'backups'}
+    <div class="page">
+      <p class="hint">{t('Una copia della libreria su questo PC (canti, temi, Bibbie), fatta da sola una volta al giorno prima di tutto il resto, anche senza sincronizzazione. Se il backup non riesce, la sincronizzazione non parte. Le copie restano solo qui, mai nella cartella condivisa.')}</p>
+      <div class="grid">
+        <span>{t('Cartella')}</span>
+        <b class="path">{#each bk.dir.split('/') as part, i}{i ? '/' : ''}<wbr />{part}{/each}</b>
+        <span><label for="bk-keep">{t('Quanti tenerne')}</label></span>
+        <span class="num"><input id="bk-keep" type="number" min="1" max="100" value={bk.keep} onchange={setKeep} /></span>
+      </div>
+      <div class="actions">
+        <button class="primary" disabled={!!live.sync.busy} onclick={backupNow}><Icon name="archive" />{live.sync.busy === 'backup' ? t('Backup in corso…') : t('Fai un backup ora')}</button>
+      </div>
+      {#if live.sync.busy === 'sync'}<p class="hint">{t('Sincronizzazione in corso: aspetta che finisca.')}</p>{/if}
+      {#if live.sync.backup_error}<p class="error">{tError(live.sync.backup_error)}</p>{/if}
+      {#if bkError}<p class="error">{bkError}</p>{/if}
+      {#if bkDone}<p class="hint">{bkDone}</p>{/if}
+      <h3>{t('Copie')}</h3>
+      {#if live.sync.folder}
+        {@const [before, after] = t('Per ripristinare un backup {link}.', { link: '\u0000' }).split('\u0000')}
+        <p class="hint">{before}<button class="linklike" onclick={() => (tab = 'sync')}>{t('spegni prima la sincronizzazione')}</button>{after}</p>
+      {/if}
+      {#each bk.list as b (b.name)}
+        <div class="round">
+          <div class="round-head bk">
+            <b>{stamp(b.at)}</b>
+            <span>{t(KINDS[b.kind])} · {mb(b.size)}</span>
+            {#if askRestore !== b.name}
+              <span class="rbtn" title={live.sync.folder ? t('Per ripristinare, spegni la sincronizzazione') : undefined}>
+                <button class="plain" disabled={!!live.sync.busy || !!live.sync.folder} onclick={() => (askRestore = b.name)}><Icon name={live.sync.folder ? 'ban' : 'history'} />{t('Ripristina')}</button>
+              </span>
+            {/if}
+          </div>
+          {#if askRestore === b.name}
+            <p>{t('Ripristinare il backup del {date}? Canti, temi e Bibbie tornano come erano; le modifiche successive restano nella cronologia. Quando riaccendi la sincronizzazione, il ripristino arriva anche agli altri PC. Prima si fa un backup di adesso.', { date: stamp(b.at) })}</p>
+            <div class="actions">
+              <button class="primary" onclick={() => restoreBackup(b.name)}><Icon name="history" />{t('Ripristina')}</button>
+              <button onclick={() => (askRestore = '')}>{t('No')}</button>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <p class="hint">{t('Ancora nessun backup.')}</p>
+      {/each}
+    </div>
   {:else if tab === 'sync'}
     <div class="page">
       <p class="hint">
@@ -587,7 +665,7 @@
       <div class="actions">
         <button class="primary" onclick={pickFolder}><Icon name="folder" />{t(live.sync.folder ? 'Cambia cartella…' : 'Scegli cartella…')}</button>
         {#if live.sync.folder}
-          <button onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />{t('Sincronizza ora')}</button>
+          <button disabled={!!live.sync.busy} onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />{t('Sincronizza ora')}</button>
           <button onclick={() => post('/api/sync/stop', {})}><Icon name="x" />{t('Smetti di sincronizzare')}</button>
         {/if}
       </div>
@@ -802,6 +880,10 @@
   .round { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
   .round-head span { color: var(--muted); }
+  .round-head.bk { align-items: center; }
+  .linklike { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; text-decoration: underline; cursor: pointer; }
+  .round-head.bk .rbtn { margin-left: auto; }
+  .round-head.bk .plain { min-height: 36px; padding: 0 10px; }
   .round ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .round li { display: flex; gap: 10px; align-items: baseline; }
   .round li > span:nth-child(2) { flex: 1; min-width: 0; }
@@ -809,7 +891,7 @@
   .round small { color: var(--muted); }
   .tag { flex: none; font-size: 0.8rem; font-weight: 600; padding: 1px 8px; border-radius: 6px; background: var(--chip); }
   .round .error { margin: 6px 0 0; }
-  .grid { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 420px); gap: 10px 32px; align-items: center; }
+  .grid { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 640px); gap: 10px 32px; align-items: center; }
   .monitors { display: flex; flex-direction: column; gap: 10px; }
   .mon { flex-direction: row; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); cursor: pointer; }
   .mon.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 13px; }

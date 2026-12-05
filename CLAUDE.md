@@ -78,6 +78,14 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 - Later (post-MVP): integration with the innari.it sync system. Scope and access still to be defined (see PLAN.md).
 
+### Backups
+- Settings has a Backups tab. Backups are local to each PC, never synced.
+- A backup is taken automatically once a day, as the first thing (at startup, or the first round of a new day), before any sync; also when sync is off.
+- If that backup fails, sync does not run (the error is shown; retried on the next round).
+- Only the newest N backups are kept (default 10, changeable per PC); older ones are deleted. Manual backups count in the rotation.
+- A backup can be made by hand from the Backups tab. Backup, restore and sync never run at the same time.
+- A backup can be restored from the Backups tab: songs, themes, defaults and Bibles go back to how they were, as new edits that stay in history. Restore is refused while sync is on (stop syncing first): the restored edits then go to the other PCs when sync is turned back on. Per-PC settings are untouched. A backup of the current state is taken first.
+
 ### MVP (first Sunday)
 - Songs + one Bible, phone remote, folder sync (tested with Google Drive), VideoPsalm import.
 

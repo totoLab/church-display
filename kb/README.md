@@ -22,6 +22,7 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [pdf.md](pdf.md) | PDF display: storage (never synced), live view, drawing with pdf.js, import, gotchas |
 | [video.md](video.md) | Video playback: live position, how players follow it, codecs, testing |
 | [i18n.md](i18n.md) | Italian/English UI: `t()`, the English dictionary, the key check, server errors |
+| [backups.md](backups.md) | Local backups: naming, daily rule, rotation, restore as new edits, the job lock |
 | [sessions/2026-11-24.md](sessions/2026-11-24.md) | Chronological log of the first build session |
 | [sessions/2026-11-25.md](sessions/2026-11-25.md) | Themes, Settings screen, output monitor picker |
 | [sessions/2026-11-26.md](sessions/2026-11-26.md) | Song editor, history and restore, test instance |
@@ -29,3 +30,4 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [sessions/2026-11-28.md](sessions/2026-11-28.md) | Dev-server CSS leak after a branch switch; a11y warnings |
 | [sessions/2026-11-29.md](sessions/2026-11-29.md) | First Windows release build; installed app loading forever (CORS) |
 | [sessions/2026-11-30.md](sessions/2026-11-30.md) | Roadmap review; Italian/English UI; PDF display |
+| [sessions/2026-12-05.md](sessions/2026-12-05.md) | Local backups and restore |
