@@ -60,6 +60,46 @@ Each push writes a **new** file, never rewritten: `changes/<machine>-<last hlc>-
 - No OAuth or cloud API in the app: it only reads and writes files in the folder, so any provider works and tests use a temp dir.
 - Log compaction (snapshots) only if logs actually get big.
 
+### Backups (local, per PC)
+A copy of this PC's library, so a bad sync or a mistaken bulk edit can be undone.
+- **What:** `library.sqlite` only, written with SQLite's `VACUUM INTO` (a consistent copy even with WAL and the app
+  running; no new dependency). Assets (`assets/<sha256>`) are never deleted, so the copy's hashes still resolve; documents
+  (PDF/video) are files on the PC and are not copied. About 25 MB per copy today, 250 MB at the default 10.
+- **Where:** `<app data>/backups/library-YYYY-MM-DD_HHMMSS[-manual|-restore].sqlite`, local time from SQLite's
+  `strftime(…,'localtime')` (no date crate). Never in the sync folder.
+- **When:** each `sync_loop` turn (startup, every 2 min, after a local change, "Sincronizza ora") first checks whether a
+  backup file carries today's date; if not, it backs up, then syncs. The loop runs this even with sync off, so a PC
+  without sync still gets its daily backup. "Already done today" is read from the file names: no extra state.
+  Plus «Fai un backup ora» in the tab.
+- **Backup failed = no sync:** the turn stops there, the header/Settings show "Backup non riuscito: …" (sync state
+  `error`), it goes in the sync log, and the next turn retries. A full disk therefore stops sync until fixed; that is intended.
+- **Rotation:** after each backup, keep the newest N files (`meta.backup_keep`, default 10, 1–100) and delete the rest.
+  Manual and pre-restore backups count too. Lowering N trims at once.
+- **Never together:** one `Mutex<()>` in the core, held by the sync loop for backup + round, by a manual backup and by a
+  restore. A manual backup or restore during a round answers 409 "Sincronizzazione in corso"; buttons are disabled while
+  the other job runs (`SyncState.busy`: `"sync" | "backup" | "restore" | null`, broadcast like `progress`).
+- **Restore:** copying an old file over `library.sqlite` would not work: its `sync_pushed`/`sync_seen` are old, so the
+  next sync merges every newer change again and they win. Instead, restore writes the backup's state as new edits:
+  1. take a `-restore` backup of the current library (so the restore itself can be undone; fails = no restore);
+  2. copy the chosen backup to a temp file and `Db::open` it (runs migrations, so older backups work; the original is not touched);
+  3. songs: each song whose backup version differs from the live one is saved (`save_song`); live songs missing from the
+     backup are deleted (`delete_song`, so they stay in "Canti eliminati");
+  4. themes and defaults: the live settings with the backup's themes and defaults put in, via `save_settings` (it logs
+     only what differs); per-PC settings (output monitor, startup screen, autosave…) stay as they are;
+  5. Bibles: add those in the backup and missing here (if their asset file exists), delete extras, switch to the backup's
+     active one, all logged;
+  6. kick a sync, so the restore reaches the other PCs (newest edit, so it wins there too).
+  Per-PC state is never restored: machine id, sync folder, `sync_pushed`/`sync_seen`, sync log, documents. What is on air
+  does not change (same as a save). The UI asks first ("Ripristinare il backup del 5/12 11:02? Le modifiche successive
+  vanno in cronologia e arrivano anche agli altri PC.").
+- **API:** `GET /api/backups` → `{keep, dir, list: [{name, at, size, kind: auto|manual|restore}]}`, `POST /api/backups`
+  (manual), `POST /api/backups/keep {n}` (the webview's CORS allows only GET and POST), `POST /api/backups/{name}/restore` → counts `{songs, themes, bibles}`.
+- **UI:** Settings tab «Backup» (Ctrl 7): list (date, size, kind) with «Ripristina» per row, «Fai un backup ora»,
+  «Quanti tenerne», the folder path. No keyboard shortcut beyond the tab: not used live.
+- **Tests (`backup.rs`):** three backups with keep = 2 leaves the newest two; a second daily backup the same day is
+  skipped; restore of a backup brings back an edited song, deletes a song added later, brings back a deleted theme,
+  logs them as new changes and leaves `sync_folder`/`machine` alone.
+
 ### Later: innari.it integration
 innari.it is an Italian web app for worship teams (songs with chords, "innari" = hymnals, groups, setlists, Bible, built-in
 projection) with a real-time **master/follower** sync: a master leads and followers' devices show the same song.
@@ -187,6 +227,7 @@ Documenti store, tab, preview and phone list, and adds one new live kind.
 - Settings ✔: output monitor (listed by name, remembered; automatic = first monitor the operator window isn't on; moving between two real monitors verified on Windows; on GNOME Wayland the compositor ignores the chosen monitor, see kb/linux-wayland-output.md; plugging or unplugging a monitor re-places the projector within 2 s, verified on Windows), themes and their defaults. Further settings to be defined.
 - Phone remote ✔: search song, search verse, next/prev, Blank, Logo, full scrollable song view.
 - Shared-folder sync ✔ (songs, Bible, themes and defaults; see kb/sync.md), with a progress percentage ✔, theme history and restore ✔, and Settings that never overwrite what sync brought in meanwhile ✔. Verified on an rclone Google Drive mount (Linux). Verified 2026-11-29 on Windows too: Google Drive for desktop, the folder dialog, a round trip to a second PC.
+- Local backups ✔ (2026-12-05; see "Backups (local, per PC)" and kb/backups.md).
 - IT/EN UI ✔ (2026-11-30; see kb/i18n.md).
 - Installers ✔: MSI (Windows) and AppImage (Linux), built by GitHub Actions; the MSI runs on the church PC.
 - Production test in church: 2026-12-01.
