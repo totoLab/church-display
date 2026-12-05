@@ -22,6 +22,16 @@ pub struct Outcome {
     pub bible: Option<Bible>,
     /// How many of this PC's changes went to the folder.
     pub pushed: usize,
+    /// What the round couldn't do (in Italian, like every core message), for the sync log and the status line.
+    pub problems: Vec<String>,
+}
+
+/// A file still arriving gets this long before it counts as stuck.
+const STUCK: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Not touched for `STUCK`: a sync tool still copying it would have.
+fn stuck(path: &Path) -> bool {
+    fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d > STUCK)
 }
 
 fn other(e: impl ToString) -> io::Error {
@@ -134,11 +144,13 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     step();
 
     // Pull.
+    let mut problems = vec![];
     let mut files = vec![];
     for (name, count) in pending {
         match read_file(&changes.join(&name), count) {
             Some(entries) => files.push((name, entries)),
-            None => eprintln!("sync: {name} not complete yet, retrying next round"),
+            None if stuck(&changes.join(&name)) => problems.push(format!("file incompleto o illeggibile: {name}")),
+            None => {} // still arriving: next round
         }
         step();
     }
@@ -153,10 +165,13 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     let current = db.lock().unwrap().bible().map_err(other)?.map(|b| b.translation);
     let mut reload = false;
     for r in &load {
-        if let Ok(src) = fs::read_to_string(assets.join(&r.hash)) {
-            let b = json_bible(&src).map_err(other)?;
-            db.lock().unwrap().store_bible(&b, &r.hash).map_err(other)?;
-            reload |= current.as_deref() == Some(r.translation.as_str());
+        let Ok(src) = fs::read_to_string(assets.join(&r.hash)) else { continue };
+        match json_bible(&src) {
+            Ok(b) => {
+                db.lock().unwrap().store_bible(&b, &r.hash).map_err(other)?;
+                reload |= current.as_deref() == Some(r.translation.as_str());
+            }
+            Err(_) => problems.push(format!("Bibbia illeggibile: {}", r.translation)),
         }
     }
     if let Some(t) = active {
@@ -168,6 +183,7 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     if reload || current.is_none() {
         out.bible = db.lock().unwrap().bible().map_err(other)?;
     }
+    out.problems = problems;
     Ok(out)
 }
 
@@ -238,6 +254,12 @@ mod tests {
         run(&a, &folder, &a_assets, &|_| {}).unwrap();
         assert_eq!(a.lock().unwrap().song("s1").unwrap().unwrap().title, "Uno, corretto");
         assert!(!a.lock().unwrap().seen("ffff-9999999999999.00000.ffff-2.jsonl").unwrap());
+
+        // A file that never completes is reported once it is stuck.
+        let old = std::time::SystemTime::now() - STUCK * 2;
+        fs::File::options().write(true).open(&part).unwrap().set_modified(old).unwrap();
+        let got = run(&a, &folder, &a_assets, &|_| {}).unwrap();
+        assert_eq!(got.problems, ["file incompleto o illeggibile: ffff-9999999999999.00000.ffff-2.jsonl"]);
 
         assert!(run(&a, &folder.join("missing"), &a_assets, &|_| {}).is_err()); // NAS offline: an error, not a panic
         for d in [folder, a_assets, b_assets] {

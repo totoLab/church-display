@@ -321,8 +321,8 @@ export const EN = {
   "Prima di un ripristino": "Before a restore",
   "Ripristinare il backup del {date}? Canti, temi e Bibbie tornano come erano; le modifiche successive restano nella cronologia. Quando riaccendi la sincronizzazione, il ripristino arriva anche agli altri PC. Prima si fa un backup di adesso.": "Restore the backup from {date}? Songs, themes and Bibles go back to how they were; later changes stay in the history. When you turn sync back on, the restore also reaches the other PCs. A backup of the current state is taken first.",
   "Ancora nessun backup.": "No backups yet.",
-  'Cosa ha fatto ogni sincronizzazione da quando il programma è aperto, la più recente in alto.':
-    'What each sync did since the program opened, newest first.',
+  'Le ultime sincronizzazioni che hanno inviato o ricevuto qualcosa, la più recente in alto.':
+    'The latest syncs that sent or received something, newest first.',
   'Errore': 'Error',
   'più vecchia della versione già qui: resta solo nella cronologia': 'older than the version already here: kept only in the history',
   'PC che ha fatto la modifica': 'PC that made the change',
@@ -524,4 +524,6 @@ export const EN_ERRORS = [
   [/^(.+) (\d+) ha (\d+) versetti$/, '$1 $2 has $3 verses'],
   [/^id del tema non valido: (.+)$/, 'invalid theme id: $1'],
   [/^valori non validi nel tema (.+)$/, 'invalid values in theme $1'],
+  [/^file incompleto o illeggibile: (.+)$/, 'incomplete or unreadable file: $1'],
+  [/^Bibbia illeggibile: (.+)$/, 'unreadable Bible: $1'],
 ];

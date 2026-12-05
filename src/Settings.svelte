@@ -672,7 +672,7 @@
       {#if syncError}<p class="error">{syncError}</p>{/if}
 
       <h3>{t('Registro')}</h3>
-      <p class="hint">{t('Cosa ha fatto ogni sincronizzazione da quando il programma è aperto, la più recente in alto.')}</p>
+      <p class="hint">{t('Le ultime sincronizzazioni che hanno inviato o ricevuto qualcosa, la più recente in alto.')}</p>
       {#each log as r (r.at)}
         <div class="round">
           <div class="round-head"><b>{new Date(r.at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' })}</b><span>{r.error ? t('Errore') : summary(r)}</span></div>

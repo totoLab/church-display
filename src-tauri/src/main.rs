@@ -111,7 +111,7 @@ struct SyncState {
     folder: String,
     /// "off" | "ok" | "error".
     state: String,
-    /// Error shown to the operator.
+    /// Error shown to the operator; with "ok", what the last round couldn't do (some files held back).
     message: String,
     /// Last successful round (Unix ms).
     last: u64,
@@ -1106,11 +1106,14 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                     let mut applied = std::mem::take(&mut o.touched.applied);
                     let more = applied.len().saturating_sub(LOG_ITEMS);
                     applied.truncate(LOG_ITEMS);
-                    if o.pushed > 0 || !applied.is_empty() {
-                        core.log_round(Round { at: now, pushed: o.pushed, applied, more, error: String::new() });
+                    // Files held back are retried every round: log them when they change, not every 2 minutes.
+                    let problems = std::mem::take(&mut o.problems).join("; ");
+                    let news = !problems.is_empty() && core.rounds().first().is_none_or(|r| r.error != problems);
+                    if o.pushed > 0 || !applied.is_empty() || news {
+                        core.log_round(Round { at: now, pushed: o.pushed, applied, more, error: problems.clone() });
                     }
                     core.synced(o);
-                    core.set_sync(|s| (s.state, s.message, s.last) = ("ok".into(), String::new(), now));
+                    core.set_sync(|s| (s.state, s.message, s.last) = ("ok".into(), problems, now));
                 }
                 Err(e) => {
                     eprintln!("sync: {e}");

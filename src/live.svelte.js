@@ -41,7 +41,8 @@ export function syncText(s) {
   if (s.progress != null) return t('Sincronizzazione in corso… {n}%', { n: s.progress });
   if (s.state === 'error') return t('Non sincronizzato: {why}', { why: tError(s.message) });
   if (!s.last) return t('Sincronizzazione in corso…');
-  return t('Sincronizzato alle {time}', { time: new Date(s.last).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
+  const done = t('Sincronizzato alle {time}', { time: new Date(s.last).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
+  return s.message ? `${done} · ${tError(s.message)}` : done; // some files held back: see the sync log
 }
 
 // ---- preview (Settings → Generale, per PC; the phones follow the PC) ----
