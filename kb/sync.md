@@ -39,6 +39,9 @@ Images and Bible files travel as `assets/<sha256>`.
   the loop doesn't sync, state becomes `away` and `SyncState.away` lists the edits; Operator shows a dialog.
   `POST /api/sync/away {keep}`: keep = stamp `sync_ok` and sync as usual; discard = `Db::reset_synced` (songs, themes/defaults,
   Bibles, history, seen files; keeps per-PC settings, machine id, folder) and a round rebuilds from the folder. Phones don't show the dialog.
+  Discard is refused unless the folder has change files (`has_changes`), takes a manual backup first, and holds the job lock.
+  A partly downloaded folder passes that check: the backup is the way back (stop sync, restore).
+- Compaction only deletes own files marked seen: after a reset, one still arriving or held back isn't in the database yet.
 
 ## Rules worth knowing
 - **Untouched defaults are never logged.** A fresh PC would otherwise log its stock "default" theme with a newer HLC

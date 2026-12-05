@@ -219,6 +219,11 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     Ok(out)
 }
 
+/// Whether the folder holds change files, i.e. a library could be rebuilt from it.
+pub fn has_changes(folder: &Path) -> bool {
+    fs::read_dir(folder.join("changes")).is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().ends_with(".jsonl")))
+}
+
 /// Own files in `changes/` before this PC folds them into one.
 const COMPACT_AFTER: usize = 50;
 /// History kept in full in the compacted file; older changes keep only the latest version of each item.
@@ -250,8 +255,11 @@ fn compact(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<()> {
     }
     write_atomic(changes, &name, &out)?;
     db.lock().unwrap().mark_seen(&name).map_err(other)?;
+    // Only files this library has merged: one still arriving or held back isn't in the snapshot.
     for n in &mine {
-        fs::remove_file(changes.join(n))?;
+        if db.lock().unwrap().seen(n).map_err(other)? {
+            fs::remove_file(changes.join(n))?;
+        }
     }
     Ok(())
 }
@@ -397,6 +405,19 @@ mod tests {
         assert!(db.song("s3").unwrap().is_none()); // the unsent one is gone
         assert_eq!(db.settings().unwrap().output_monitor, "HDMI-1"); // per-PC settings stay
         drop(db);
+
+        // Discard is only allowed when there is something to rebuild from.
+        assert!(has_changes(&folder) && !has_changes(&folder.join("missing")) && !has_changes(&a_assets));
+
+        // Compaction leaves an own file it never merged (still arriving, say).
+        let unread = folder.join("changes").join(format!("{}-0-9.jsonl", a.lock().unwrap().machine()));
+        fs::write(&unread, "half").unwrap();
+        for i in 0..=COMPACT_AFTER {
+            a.lock().unwrap().save_song(&song("s1", &format!("w{i}"))).unwrap();
+            run(&a, &folder, &a_assets, &|_| {}).unwrap();
+        }
+        assert!(unread.exists());
+
         for d in [folder, a_assets, b_assets] {
             fs::remove_dir_all(d).unwrap();
         }

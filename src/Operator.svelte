@@ -293,6 +293,12 @@
     return () => el.removeEventListener('wheel', on);
   }
   const FIT_NAMES = [['fit', t('Adatta')], ['fill', t('Riempi')], ['width', t('Larghezza')]];
+
+  let awayError = $state('');
+  async function answerAway(keep) {
+    awayError = '';
+    awayError = (await post('/api/sync/away', { keep })).error ?? '';
+  }
 </script>
 
 <svelte:window onkeydown={onkey} oncd-drag={ondrag} onpointerdown={(e) => newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
@@ -444,9 +450,10 @@
       <p>{t('Ha modifiche mai inviate. Se le invii, un’altra modifica più recente fatta su un altro PC può essere sostituita dalla tua.')}</p>
       <h3>{t('Modifiche non inviate')}</h3>
       <ul>{#each live.sync.away.slice(0, 30) as a, i (i)}<li>{a.label}{a.deleted ? ` (${t('eliminato')})` : ''}</li>{/each}{#if live.sync.away.length > 30}<li>…</li>{/if}</ul>
+      {#if awayError}<p class="error" role="alert">{awayError}</p>{/if}
       <div class="acts">
-        <button class="primary" onclick={() => post('/api/sync/away', { keep: true })}><Icon name="cloud-sync" />{t('Invia le mie modifiche')}</button>
-        <button onclick={() => post('/api/sync/away', { keep: false })}><Icon name="x" />{t('Scarta e risincronizza')}</button>
+        <button class="primary" onclick={() => answerAway(true)}><Icon name="cloud-sync" />{t('Invia le mie modifiche')}</button>
+        <button onclick={() => answerAway(false)}><Icon name="x" />{t('Scarta e risincronizza')}</button>
       </div>
       <p class="hint">{t('Le modifiche non inviate vanno perse; canti, temi e Bibbie vengono ricaricati dalla cartella. Schermo e documenti restano.')}</p>
     </div>
@@ -521,6 +528,7 @@
   .away { max-width: 560px; }
   .away ul { margin: 0; padding-left: 20px; max-height: 30vh; overflow-y: auto; }
   .away h3, .away p { margin: 0; }
+  .away .error { color: var(--danger, #e5484d); }
   .away .hint { color: var(--muted); font-size: 0.9rem; }
   .away .acts { display: flex; gap: 10px; flex-wrap: wrap; }
   .away .acts button { min-height: 44px; padding: 0 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }

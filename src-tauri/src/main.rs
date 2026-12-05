@@ -1058,20 +1058,35 @@ async fn sync_now(State(core): State<Shared>) -> Json<serde_json::Value> {
 
 /// The operator's answer after a long time offline: send the unsent edits (`keep`) or discard them and resync from the folder.
 async fn sync_away(State(core): State<Shared>, Json(a): Json<AwayAnswer>) -> Response {
-    let r = {
-        let mut db = core.db.lock().unwrap();
-        if a.keep { db.set_sync_ok(docs::now_ms()) } else { db.reset_synced() }
-    };
-    if let Err(e) = r {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
+    // Off the async threads: the job lock may wait, and the backup copies the whole library.
+    match tokio::task::spawn_blocking(move || answer_away(&core, a.keep)).await {
+        Ok(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Ok(Err(e)) => err(StatusCode::CONFLICT, e),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
-    if !a.keep {
+}
+
+fn answer_away(core: &Core, keep: bool) -> Result<(), String> {
+    let _job = core.job.lock().unwrap(); // never during a backup, restore or sync round
+    if core.live.lock().unwrap().sync.state != "away" {
+        return Ok(()); // already answered
+    }
+    if keep {
+        core.db.lock().unwrap().set_sync_ok(docs::now_ms()).map_err(|e| e.to_string())?;
+    } else {
+        // Never wipe what can't be rebuilt: the folder must be there, and a backup comes first.
+        let folder = core.db.lock().unwrap().sync_folder().map_err(|e| e.to_string())?;
+        if !sync::has_changes(std::path::Path::new(&folder)) {
+            return Err("cartella non raggiungibile".into());
+        }
+        backup::make(&core.db, &core.backups, "manual")?;
+        core.db.lock().unwrap().reset_synced().map_err(|e| e.to_string())?;
         *core.bible.write().unwrap() = None;
         core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, ..Default::default() }, ..Default::default() });
     }
     core.set_sync(|s| (s.state, s.away) = ("ok".into(), vec![]));
     let _ = core.kick.send(true);
-    Json(serde_json::json!({ "ok": true })).into_response()
+    Ok(())
 }
 
 #[derive(Deserialize)]
