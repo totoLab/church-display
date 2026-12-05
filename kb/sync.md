@@ -41,6 +41,20 @@ Images and Bible files travel as `assets/<sha256>`.
   Bibles, history, seen files; keeps per-PC settings, machine id, folder) and a round rebuilds from the folder. Phones don't show the dialog.
   Discard is refused unless the folder has change files (`has_changes`), takes a manual backup first, and holds the job lock.
   A partly downloaded folder passes that check: the backup is the way back (stop sync, restore).
+- Discard (`reset_synced`) is one transaction, settings included: a crash between deleting the log and resetting the
+  settings made the next start re-log the discarded themes as the newest edits (`log_existing_settings`).
+- Choosing or stopping the folder takes the job lock, and the loop reads the folder after taking it: a round still
+  writing to the old folder used to set `sync_pushed` after the change, so the new folder never got this PC's library.
+- An asset that can't be read or written is a problem (`file non copiato: …`), not a round error: one Drive placeholder
+  offline or antivirus lock used to fail every round, and after a discard leave the library empty.
+- An entry this PC can't read is held back alone (its file stays unseen and is retried); the rest of the file merges.
+  Holding back the whole file meant an older PC got none of a newer PC's changes once they were compacted into one file.
+- A compacted file that already exists (crash before the old files were deleted) still gets the old files deleted.
+- Two PCs with the same machine id (copied app data) lose nothing (`cloned_machine_id_loses_nothing`).
+- POSTs to `/api/sync/*` and `/api/backups*` are refused unless they come from loopback (`pc_only` in main.rs): a phone
+  on the Wi-Fi could discard the library. Under `vite` dev everything comes through the proxy, so it doesn't apply.
+- Away dialog: «Decidi dopo» hides it (sync stays paused, header shows «Sincronizzazione in pausa», click reopens),
+  discard asks once more in the dialog, one line per item with the count, deleted items named by their last version.
 - Compaction only deletes own files marked seen: after a reset, one still arriving or held back isn't in the database yet.
 
 ## Rules worth knowing
