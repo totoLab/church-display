@@ -42,7 +42,8 @@ XDG_DATA_HOME=$TMP/data CHURCHDISPLAY_PORT=7788 CHURCHDISPLAY_HEADLESS=1 \
 CD_CORE=http://127.0.0.1:7788 npx vite --port 1421 &
 node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "click:Nuovo canto" "fill:.meta .title input=Prova"
 ```
-`CHURCHDISPLAY_HEADLESS` (debug builds only) opens no windows. `fill:<css>=<text>` types into any input/textarea (`\n` = new line); `pick:<css>=<value>` chooses a `<select>` option. `wait:<ms>` waits (e.g. for a slow fetch).
+`CHURCHDISPLAY_HEADLESS` (debug builds only) opens no windows. `fill:<css>=<text>` types into any input/textarea (`\n` = new line); `pick:<css>=<value>` chooses a `<select>` option. `wait:<ms>` waits (e.g. for a slow fetch);
+`js:<expression>` runs it and prints the result (e.g. a synthetic file drop, a `<video>`'s state).
 Kill both afterwards: the test core is the one started with the full binary path; `tauri dev`'s is `target/debug/churchdisplay`.
 
 ## 2c. Screenshots in WebKitGTK: `tools/wk-shot.py`
@@ -101,6 +102,10 @@ Always check the song count after a parser change (expected 1,306).
   on every control, with light and dark palettes.
 - **Whole songbook missing**: `skipping Altri.json: invalid value: integer -1, expected u32` in the log
   (see [videopsalm-format.md](videopsalm-format.md)).
+- **`bad command {"cmd":"show_verse","book":null,…}` in `tauri dev`** (2026-12-05): a phone running an old UI. The core
+  serves phones from the built `dist/`, not from Vite, so after a pull the operator window is new and the phone is not
+  (here: a `dist/` from before video, which sent a video preview as a verse). Fix: `npm run build`, restart
+  `tauri dev` (the UI is embedded at compile time), reload the phone.
 - **Installed app loads forever, `tauri dev` is fine** (2026-11-29): packaged pages come from `http://tauri.localhost`
   and call `http://127.0.0.1:7777`, and the core sent no CORS headers, so every `fetch` failed (the WebSocket, not
   subject to CORS, still connected). Dev never showed it because Vite proxies the calls. Fix: `app_cors` in `main.rs`.

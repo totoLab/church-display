@@ -12,6 +12,7 @@
 <script>
   import { assetUrl } from './live.svelte.js';
   import PdfPage from './PdfPage.svelte';
+  import VideoLayer from './VideoLayer.svelte';
   import { cubicOut } from 'svelte/easing';
 
   // What the projector shows, drawn with a theme. Used full-size by the projector and scaled down by every preview:
@@ -20,8 +21,9 @@
   // `fit` reports the font size the text ended up at (cqh), so the editor can flag slides too long for the screen.
   // `animate`: play the theme's transition when the content changes (the projector; previews cut, so they never lag).
   // `pdf`: a PDF page instead of text ({ hash, page (1-based), fit, zoom, cx, cy, trim, crops }, from the live state);
-  // the theme still gives the background around it. `report`: this is the live view on this device (see PdfPage).
-  let { theme = null, text = '', reference = '', blank = false, logo = false, animate = false, fit = $bindable(), pdf = null, report = false } = $props();
+  // the theme still gives the background around it. `video`: a video instead of text (`live.video`); with `animate`
+  // (the projector) it has sound. `report`: this is the live view on this device (see PdfPage).
+  let { theme = null, text = '', reference = '', blank = false, logo = false, animate = false, fit = $bindable(), pdf = null, video = null, report = false } = $props();
 
   const FONTS = {
     sans: '"Inter Variable", Inter, system-ui, "Segoe UI", Arial, sans-serif',
@@ -117,7 +119,7 @@
   {/key}
   <!-- A new page fades like a new verse; zoom and pan of the same page don't (they redraw in place). -->
   <!-- Nothing is drawn under blank: while the black fades, Blank ↔ Logo must not let the slide show through. -->
-  {#key blank ? '' : logo ? `logo ${t.logo}` : pdf ? `pdf ${pdf.hash} ${pdf.page}` : text}
+  {#key blank ? '' : logo ? `logo ${t.logo}` : pdf ? `pdf ${pdf.hash} ${pdf.page}` : video ? `video ${video.hash}` : text}
     {#if blank}
     {:else if logo}
       {#if t.logo}
@@ -128,6 +130,10 @@
     {:else if pdf}
       <div class="layer-full" in:riseIn|global out:riseOut|global>
         <PdfPage hash={pdf.hash} page={pdf.page} view={pdf} crop={pdf.crops?.[pdf.page - 1]} {report} />
+      </div>
+    {:else if video}
+      <div class="layer-full" in:riseIn|global out:riseOut|global>
+        <VideoLayer {video} sound={animate} />
       </div>
     {:else if text}
       <div class="fit" {@attach fitter} style={lookCss} style:inset style:align-items={ALIGN[t.align]} style:justify-content={VALIGN[t.valign]} in:riseIn|global out:riseOut|global>

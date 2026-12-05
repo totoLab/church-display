@@ -1,7 +1,8 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api } from './live.svelte.js';
+  import { live, send, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
+  import VideoBar from './VideoBar.svelte';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
   import SlideList from './SlideList.svelte';
@@ -10,7 +11,7 @@
   import { MediaQuery } from 'svelte/reactivity';
 
   let tab = $state('live'); // live | songs | bible | docs
-  const tabs = [['live', t('In onda'), 'monitor'], ['songs', t('Canti'), 'music'], ['bible', t('Bibbia'), 'book'], ['docs', t('Documenti'), 'file']];
+  const tabs = [['live', t('In onda'), 'monitor'], ['songs', t('Canti'), 'music'], ['bible', t('Bibbia'), 'book'], ['docs', t('File'), 'file']];
   const sides = [['left', t('Sinistra')], ['right', t('Destra')]];
   // Same tests as the CSS below: phone/tablet held sideways, or a tablet (not a phone) held upright.
   const sideways = new MediaQuery('(orientation: landscape) and (pointer: coarse)');
@@ -100,7 +101,7 @@
             <span>{t('Tocca una diapositiva per mandarla in onda.')}</span>
           </div>
         {:else if live.slides.length}
-          <div class="progress" role="progressbar" aria-valuenow={live.index + 1} aria-valuemin="0" aria-valuemax={live.slides.length}><i style:transform="scaleX({(live.index + 1) / live.slides.length})"></i></div>
+          <div class="progress" role="progressbar" aria-valuenow={Math.round(progress() * 100)} aria-valuemin="0" aria-valuemax="100"><i style:transform="scaleX({progress()})"></i></div>
         {/if}
         <!-- Preview and on air share one slide list, so going live doesn't move it. -->
         <div class="scroll scrolls">
@@ -110,6 +111,8 @@
             <p class="empty">{t('Scegli un canto, un versetto o un documento dalle schede.')}</p>
           {/if}
         </div>
+        <!-- With a side column the video bar goes here, where the seek bar can be long. -->
+        {#if live.video && ctl !== 'bottom'}<div class="vbar"><VideoBar touch /></div>{/if}
       </div>
       <div class="controls">
         {#if pdf}
@@ -123,6 +126,10 @@
             <button class="fit" onclick={pdfNextFit}><Icon name="monitor" />{FIT_NAMES[pdf.fit]}</button>
           </div>
         {/if}
+        <!-- A video is one slide: play/pause and seek take the place of previous/next. -->
+        {#if live.video}
+          {#if ctl === 'bottom'}<VideoBar touch />{/if}
+        {:else}
         <div class="pair">
           <button aria-label={t('Diapositiva precedente')} onclick={() => send({ cmd: 'prev' })}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>{t('Indietro')}
@@ -131,6 +138,7 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" /></svg>{t('Avanti')}
           </button>
         </div>
+        {/if}
         <div class="pair small">
           <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />{t('Schermo vuoto')}</button>
           <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo</button>
@@ -141,7 +149,7 @@
   <!-- Canti and Bibbia stay mounted, so going back to them finds the search where it was. -->
   <main class="pad" hidden={tab !== 'songs'}><SongsPanel big onshown={() => (tab = 'live')} onpreview={live.preview ? (id) => openPreview({ song: id }) : null} /></main>
   <main class="pad" hidden={tab !== 'bible'}><BiblePanel compact onshown={() => (tab = 'live')} onpreview={live.preview ? (book, chapter, verse) => openPreview({ book, chapter, verse }) : null} /></main>
-  <main class="pad" hidden={tab !== 'docs'}><DocsPanel big onshown={() => (closePreview(), (tab = 'live'))} onpreview={live.preview ? (doc) => openPreview({ doc }) : null} ondocs={(docs) => preview?.kind === 'pdf' && !docs.some((d) => d.hash === preview.hash) && closePreview()} /></main>
+  <main class="pad" hidden={tab !== 'docs'}><DocsPanel big onshown={() => (closePreview(), (tab = 'live'))} onpreview={live.preview ? (doc) => openPreview({ doc }) : null} ondocs={(docs) => preview?.hash && !docs.some((d) => d.hash === preview.hash) && closePreview()} /></main>
 
   <nav>
     {#each tabs as [id, name, icon]}
@@ -213,6 +221,18 @@
     .colctl .pair.small button :global(.icon) { display: none; }
     .colctl .pair button, .colctl .pair.small button { flex-direction: row; gap: 6px; line-height: 1.15; white-space: nowrap; }
     .colctl .pair.small button:first-child { margin-top: 0; }
+  }
+  .vbar { flex: none; padding: 8px 16px 10px; background: var(--panel); border-top: 1px solid var(--border); }
+  /* The video's poster as large as the room above its bar allows. */
+  .colctl .list:has(.vbar) .scroll { display: flex; flex-direction: column; }
+  .colctl .list:has(.vbar) :global(.grid) { flex: 1; min-height: 0; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+  .colctl .list:has(.vbar) :global(.page) { min-height: 0; }
+  .colctl .list:has(.vbar) :global(.thumb) { flex: 1; min-height: 0; aspect-ratio: auto; }
+  /* Short screen: every point goes to the poster (the header already names the video). */
+  @media (max-height: 500px) {
+    .vbar { padding: 4px 16px 6px; }
+    .colctl .list:has(.vbar) .scroll { padding-block: 6px; }
+    .colctl .list:has(.vbar) :global(.tags) { display: none; }
   }
   .ctl-left main.live { flex-direction: row-reverse; }
   .ctl-left .controls { border-left: 0; border-right: 1px solid var(--border); }

@@ -26,13 +26,13 @@ const tr = (j) => (j?.error ? { ...j, error: tError(j.error) } : j);
 
 /** URL of an uploaded image (themes store its SHA-256). */
 export const assetUrl = (hash) => (hash ? `${base}/api/assets/${hash}` : '');
-/** A PDF on this PC (only the projector and the operator load it) and its page thumbnails (1-based; phones too). */
+/** A document's file on this PC (only the projector and the operator load it) and its thumbnails (1-based: PDF pages, a video's poster; phones too). */
 export const docFileUrl = (hash) => `${base}/api/docs/${hash}/file`;
 export const thumbUrl = (hash, page) => `${base}/api/docs/${hash}/thumb/${page}`;
 
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, ip: '', connected: false,
-  theme: null, song_id: '', library: 0, docs: 0, pdf: null, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null },
+  theme: null, song_id: '', library: 0, docs: 0, pdf: null, video: null, videoAt: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null },
 });
 
 /** One line for the sync status (header and Settings). */
@@ -46,7 +46,7 @@ export function syncText(s) {
 
 // ---- preview (Settings → Generale, per PC; the phones follow the PC) ----
 /**
- * A song ({ song }), Bible chapter ({ book, chapter, verse }) or PDF ({ doc }) laid out off air:
+ * A song ({ song }), Bible chapter ({ book, chapter, verse }) or document ({ doc }) laid out off air:
  * { kind, title, subtitle, slides, index, song_id, book, chapter, hash }; null if it is already on air or not found.
  */
 export async function loadPreview(params) {
@@ -55,13 +55,13 @@ export async function loadPreview(params) {
   return isOnAir(r) ? null : r;
 }
 /** Whether the song, chapter or PDF of preview `p` is the one on air. */
-export const isOnAir = (p) => live.kind === p.kind && (p.kind === 'song' ? live.song_id === p.song_id : p.kind === 'pdf' ? live.pdf?.hash === p.hash : live.title === p.title && live.subtitle === p.subtitle);
+export const isOnAir = (p) => live.kind === p.kind && (p.kind === 'song' ? live.song_id === p.song_id : p.kind === 'pdf' || p.kind === 'video' ? (live.pdf ?? live.video)?.hash === p.hash : live.title === p.title && live.subtitle === p.subtitle);
 /** Label of the button that closes a preview, by what is on air. */
-export const backText = () => (live.kind === 'bible' ? t('Torna al versetto in onda') : live.kind === 'pdf' ? t('Torna al documento in onda') : t('Torna al canto in onda'));
+export const backText = () => (live.kind === 'bible' ? t('Torna al versetto in onda') : live.kind === 'pdf' || live.kind === 'video' ? t('Torna al documento in onda') : t('Torna al canto in onda'));
 /** Put preview `p` on air at slide `i` (default: the one picked). */
 export function showPreview(p, i = p.index) {
   if (p.kind === 'song') send({ cmd: 'show_song', id: p.song_id, index: i });
-  else if (p.kind === 'pdf') send({ cmd: 'show_doc', hash: p.hash, page: i });
+  else if (p.kind === 'pdf' || p.kind === 'video') send({ cmd: 'show_doc', hash: p.hash, page: i });
   else send({ cmd: 'show_verse', book: p.book, chapter: p.chapter, verse: i + 1 });
 }
 
@@ -72,7 +72,7 @@ let ws;
 function connect() {
   ws = new WebSocket(`ws://${CORE}/ws?role=${role}`);
   ws.onopen = () => (live.connected = true);
-  ws.onmessage = (e) => Object.assign(live, JSON.parse(e.data));
+  ws.onmessage = (e) => Object.assign(live, JSON.parse(e.data), { videoAt: performance.now() });
   ws.onclose = () => {
     live.connected = false;
     setTimeout(connect, 1000);
@@ -110,6 +110,26 @@ export function pdfPan(dx, dy) {
   if (live.pdf && pdfFrame.current) view(panned(pdfFrame.current, dx, dy));
 }
 
+// ---- video on air: the core holds the position (as of when it sent it); every screen counts on from there ----
+let now = $state(0);
+setInterval(() => (now = performance.now()), 250);
+/** Seconds into the video on air, ticking while it plays. */
+export function videoPos() {
+  const v = live.video;
+  if (!v) return 0;
+  return Math.min(v.duration, v.pos + (v.playing ? Math.max(0, now - live.videoAt) / 1000 : 0));
+}
+/** How far through what is on air, 0–1 (the progress line). */
+export const progress = () => (live.video ? videoPos() / live.video.duration : (live.index + 1) / live.slides.length);
+/** 75 → "1:15". */
+export const clock = (s) => {
+  const n = Math.floor(s);
+  const mm = Math.floor(n / 60) % 60, ss = String(n % 60).padStart(2, '0');
+  return n >= 3600 ? `${Math.floor(n / 3600)}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+};
+export const videoToggle = () => live.video && send({ cmd: 'video', play: !live.video.playing || videoPos() >= live.video.duration });
+export const videoSeek = (pos) => send({ cmd: 'video', pos: Math.max(0, pos) });
+
 // ---- keys that drive what is on air: the operator and the projector window share them ----
 const CHORUS = /^(rit|coro|chorus|refrain)/i;
 /** Next chorus after the slide on air, wrapping round; -1 if the song has none. */
@@ -125,6 +145,7 @@ function chorusAfter() {
  * Handle a live key (slides, blank, logo). Returns true if it was one, after sending the command.
  * → ↓ PgDn Space: next · ← ↑ PgUp: previous · Home/End: first/last · 1–9: verse S1–S9 · R: chorus · B or .: blank · L: logo.
  * PDF on air: + / -: zoom · 0: whole page · F: next layout · M: trim margins · Shift + arrows: move the page.
+ * Video on air: Space: play/pause · ← / →: −/+ 5 s · Home: back to the start.
  * Keys with Ctrl/Alt/Cmd are left alone (Ctrl B must not blank the screen).
  */
 export function liveKey(e) {
@@ -133,6 +154,7 @@ export function liveKey(e) {
   const last = live.slides.length - 1;
   let msg = null;
   if (live.kind === 'pdf' && live.pdf && pdfKey(e, k)) return e.preventDefault(), true;
+  if (live.kind === 'video' && live.video && videoKey(k)) return e.preventDefault(), true;
   if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(k)) msg = { cmd: 'next' };
   else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(k)) msg = { cmd: 'prev' };
   else if (k === 'Home' && last >= 0) msg = { cmd: 'goto', index: 0 };
@@ -150,6 +172,14 @@ export function liveKey(e) {
   e.preventDefault();
   send(msg);
   return true;
+}
+
+function videoKey(k) {
+  if (k === ' ') return videoToggle(), true;
+  if (k === 'ArrowLeft') return videoSeek(videoPos() - 5), true;
+  if (k === 'ArrowRight') return videoSeek(videoPos() + 5), true;
+  if (k === 'Home') return videoSeek(0), true;
+  return false;
 }
 
 // Shift + arrow moves the page a fifth of the screen; Shift + Page Up/Down a whole screen (reading down a page).

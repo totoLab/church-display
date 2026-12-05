@@ -20,6 +20,7 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [themes-settings.md](themes-settings.md) | Themes, which theme applies, Settings screen, image assets, output monitor picker |
 | [ui-design.md](ui-design.md) | The UI design, the design canvas, and every UI decision made since |
 | [pdf.md](pdf.md) | PDF display: storage (never synced), live view, drawing with pdf.js, import, gotchas |
+| [video.md](video.md) | Video playback: live position, how players follow it, codecs, testing |
 | [i18n.md](i18n.md) | Italian/English UI: `t()`, the English dictionary, the key check, server errors |
 | [sessions/2026-11-24.md](sessions/2026-11-24.md) | Chronological log of the first build session |
 | [sessions/2026-11-25.md](sessions/2026-11-25.md) | Themes, Settings screen, output monitor picker |

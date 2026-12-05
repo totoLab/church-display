@@ -44,7 +44,7 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
   Content without its own default uses the global default theme. The operator can still switch theme live; that changes what is on air
   but not the defaults.
   Image effects are light CSS-filter ones: blur, darken/brighten, colour tint (exact set to settle when built).
-- **Settings:** output monitor, themes and their defaults (global, per songbook, Bible, PDF), and more still to define (see Open decisions).
+- **Settings:** output monitor, themes and their defaults (global, per songbook, Bible, Files = PDF and video), and more still to define (see Open decisions).
 
 ## Sync (shared folder, over the internet)
 The user picks a folder that some other tool keeps in sync (Google Drive for desktop, NAS, Dropbox, Syncthing).
@@ -91,21 +91,56 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
   Commands: `ShowDoc {hash, page?}`, `PdfView {fit?, zoom?, cx?, cy?, trim?}`.
 - **Trim margins** (per-document toggle): the white border found on a low-res render of each page is cropped before fitting.
   Handy for A4 handouts on a 16:9 screen.
-- **Storage, per PC, never synced:** `docs/<sha256>.pdf` next to the database, **not** in `assets/` (sync copies that folder both ways).
-  An index `docs/index.json` (name, hash, pages, per-page ink boxes, fit, trim, last used), outside the change log. Import by "Apri PDF…" or by
-  dropping files on the Documenti tab: the operator's pdf.js reads the page count and page sizes and renders thumbnails
-  (JPEG, ≤640×640 px) that it uploads to the core (`docs/<hash>/<page>.jpg`). Delete from the list removes the files.
+- **Storage, per PC, never synced:** files are **used where they are**, never copied (changed 2026-12-04). An index
+  `docs/index.json` (name, path, pages, per-page ink boxes, fit, trim, last used), outside the change log; thumbnails in
+  `docs/<id>/<page>.jpg`. Added by "Apri file…" or by dropping files on the window: the operator's pdf.js reads the page
+  count and sizes and renders the thumbnails. Close (×) takes an entry off the list and never touches the file.
 - **Projector (`Screen.svelte`):** PDF layer in place of the text; background colour from the theme; text effects and the
   on-screen reference ignored; the theme's transition plays on page change, zoom/pan cut.
-- **Operator:** left column gets a third tab **Documenti** (drop zone, recent list, search by name; "Apri PDF…" in the header, in "Nuovo"'s slot). Middle column:
+- **Operator:** left column gets a third tab **File** (drop zone, recent list, search by name; "Apri file…" in the header, in "Nuovo"'s slot). Middle column:
   page thumbnail grid (two columns at most), click = on air; with preview on, a document opens off air first, as songs do. Live column, when a PDF is on air: a floating −/%/+ on the preview (% = whole page),
   one row of Adatta/Riempi/Larghezza + Margini; drag on the preview pans (grab cursor only when there is something to
   move), wheel zooms. No hint text.
 - **Keys:** ←/→ PgUp/PgDn pages (presenter clickers send these); `+`/`-` zoom; `0` back to 1×; `F` cycles the fit mode;
   Shift+arrows pan when zoomed; Ctrl+O opens a PDF.
-- **Phone:** Documenti tab (recent list, tap = on air), next/prev, one row of −/%/+ (% = whole page) and the fit mode. The live screen shows the page
+- **Phone:** File tab (recent list, tap = on air), next/prev, one row of −/%/+ (% = whole page) and the fit mode. The live screen shows the page
   thumbnails (from the core, never the PDF itself) in place of the lyrics/verses list, page on air highlighted and followed.
-- **PowerPoint (M3)** converts to PDF and reuses all of this.
+- **Video (M3)**: see the next section. No PowerPoint (dropped 2026-12-04): export it to PDF.
+
+## Video (M3)
+Built on branch `feat/video` (2026-12-04); how it works and what is unverified: [kb/video.md](kb/video.md). Reuses the
+Documenti store, tab, preview and phone list, and adds one new live kind.
+
+**Phase 1: store**
+- `docs.rs`: `Doc` has `kind` (`"pdf"` | `"video"`, default `"pdf"` for older indexes), `duration` and `path`.
+- Files are linked, not copied: paths come only from `POST /api/docs/pick` (native dialog on this PC) or a drop on the
+  operator window (Tauri drag and drop), never from a request body, and are not sent to clients. The core sniffs the
+  type from the first bytes.
+- `GET /api/docs/{hash}/file` streams the file with HTTP Range through `tower-http`'s `ServeFile` (video seeking needs
+  it). PDFs still load whole (`disableRange` in pdf.js).
+
+**Phase 2: video**
+- Accepted: MP4 (H.264/AAC) and WebM (VP8/VP9/Opus). At import the operator loads it in a hidden `<video>`. If it can't
+  play it (`error`, or `videoWidth` 0), it shows «formato video non supportato» and deletes the file. Otherwise it reads
+  `duration`, grabs a poster frame (at 1 s or 10 %) to `thumb/1.jpg` and adds the doc with `pages: 1`.
+- Live state: `kind: "video"`, one slide (label = the name), `video: { hash, playing, pos, duration, seq }`, always
+  serialized like `pdf`. `pos` is brought up to date before every send; a client adds the time since it received it
+  (no clock agreement needed). `seq` changes on every start, play, pause and seek: players jump only then.
+  Command `ShowDoc` (unchanged; the doc's kind decides) puts it on air **playing from 0**. New `Video { play?, pos? }`.
+  Blank or Logo pause it (the core freezes `pos`); leaving them doesn't resume.
+- Projector (`Screen.svelte` → new `VideoLayer.svelte`): `<video>` with sound, contained (letterbox in the theme's bg
+  colour), the theme's entry transition. It follows the state: play/pause, and a seek when `seq` changes. Only the
+  projector reports the end (`Video { play: false, pos: duration }`). The operator preview uses the same component
+  muted (and catches up if it drifts > 0.5 s). Phones show the poster.
+- Operator: middle column shows the poster (click = on air, preview as for PDFs). Live column: play/pause, a seek bar
+  with time / duration, «Dall'inizio». The progress line follows playback.
+- Phone: Documenti list shows videos (icon); live screen = poster + play/pause + seek bar + time.
+- Keys (video on air): Space play/pause, ← / → −/+ 5 s, Home back to the start, B/L as always. Next/Prev do nothing
+  (one slide). Help sheet, button `<kbd>` and kb/ui-design.md updated.
+- Tests: `docs.rs` sniffing, range parsing, `Video` command (pause on blank, clamp pos). Synthetic video made with
+  `ffmpeg -f lavfi -i testsrc` in the test script, never real footage.
+
+**Not doing**: PowerPoint (export it to PDF), loop, volume, playlists, audio-only files.
 
 ## Operator UI (one screen)
 ```
@@ -165,7 +200,7 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
 - innari.it integration (see "Later: innari.it integration").
 
 **M3**
-- PowerPoint: convert PPTX → PDF (LibreOffice headless if installed; PowerPoint via COM on Windows), then show it like a PDF.
+- Video: see "Video (M3)".
 
 ## Backlog
 Small issues raised during use, not yet scheduled.
@@ -179,7 +214,9 @@ Small issues raised during use, not yet scheduled.
 - **Output monitor on Wayland**: GNOME reports no primary monitor and ignores app-set window positions. Pick the monitor the operator window is *not* on, and use `set_fullscreen_on_monitor`, never `position()`. GNOME (Mutter 51) also ignores the monitor in fullscreen requests, so the chosen monitor only works there by luck; Super+Shift+arrow moves it by hand. On Windows, verified with two monitors (see kb/windows.md).
 - **pdf.js on WebKitGTK**: the modern build needs recent JS (e.g. `Promise.withResolvers`); use the legacy build and check on Linux.
   Large or scanned PDFs render slowly: pre-render the next page, cap the canvas size.
-- **PPTX fidelity**: conversion loses animations/transitions. That's acceptable for static slides.
+- **Video codecs differ per webview**: WebView2 plays H.264/AAC MP4 and WebM; WebKitGTK needs GStreamer plugins
+  (`gst-libav` for H.264), otherwise only WebM plays. Import rejects what this PC can't play. HEVC/.mov are not promised.
+- **Audio device**: video sound goes to the system's default output, not necessarily the projector's HDMI.
 
 ## Open decisions
 - **What else goes in Settings** beyond the output monitor, themes, sync folder and language (e.g. remote address).

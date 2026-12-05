@@ -48,7 +48,9 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - A per-theme switch drops the background behind the logo (plain black); default off.
 - Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse with its translation, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
-- PowerPoint and PDF display (post-MVP). PDF: loaded by file picker or drag-and-drop in a new Documenti tab; next/previous page; zoom in/out and pan; layout modes fit, fill, fit width, plus a per-document "trim white margins" toggle.
+- PDF display (post-MVP). No PowerPoint: export it to PDF. PDF: loaded by file picker or drag-and-drop in a new File tab; next/previous page; zoom in/out and pan; layout modes fit, fill, fit width, plus a per-document "trim white margins" toggle.
+- PDFs and videos are used where they are on the PC, never copied. The list button is Close (×): it takes the entry off the list, never touching the file; a moved or deleted file shows as not found.
+- Video (MP4, WebM): in the File tab, per PC. Starts playing when put on air; play/pause, seek, back to the start; Blank and Logo pause it. Sound comes from the projector PC. No loop or volume control.
 
 ### Import
 - VideoPsalm: songs + Bibles. The user's Bible sample (`samples/bible.json`) is a plain JSON verse list, not VideoPsalm format; support that format too.
@@ -67,10 +69,11 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Bible tab: phone held sideways puts the search and steps in a left column and the picker on the right; tablets (either way round) show book, chapter and verse side by side, no steps.
 - Tablet held upright (not phones): the live controls can stay below (default) or form a side column on the left or right, per device, from the same layout menu.
 - PDF (post-MVP): pick a document, next/previous page, zoom, fit mode; the live screen shows page thumbnails in place of the lyrics/verses list.
+- Video: play/pause, a large seek bar and ±10 s (under the preview when the controls are a side column); the live screen shows the video's poster frame and its position.
 
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
-- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, PDF). Per PC: the output monitor, the startup screen and PDF documents (never synced).
+- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, Files = PDF and video). Per PC: the output monitor, the startup screen and documents (PDF, video; never synced).
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 
 - Later (post-MVP): integration with the innari.it sync system. Scope and access still to be defined (see PLAN.md).

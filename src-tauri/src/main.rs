@@ -50,7 +50,7 @@ struct Slide {
 /// The one live state. Operator, projector and phones are all views of it.
 #[derive(Clone, Serialize, Default)]
 struct Live {
-    /// "song" | "bible" | "" (nothing yet).
+    /// "song" | "bible" | "pdf" | "video" | "" (nothing yet).
     kind: String,
     title: String,
     subtitle: String,
@@ -85,6 +85,8 @@ struct Live {
     chosen: Option<String>,
     /// PDF on air (kind "pdf"): which file and how it is framed. Always sent, `null` included, so clients drop it.
     pdf: Option<docs::PdfView>,
+    /// Video on air (kind "video"), sent like `pdf`.
+    video: Option<docs::VideoView>,
 }
 
 /// One sync round in the log: what it sent, what it brought in, or why it failed.
@@ -136,7 +138,7 @@ enum Cmd {
     ShowVerse { book: u8, chapter: u16, verse: u16 },
     /// Switch the theme on air (`None` = back to the content's default). Defaults are not changed.
     SetTheme { id: Option<String> },
-    /// Put a PDF on air at `page` (0-based, default the first).
+    /// Put a document on air: a PDF at `page` (0-based, default the first), a video playing from the start.
     ShowDoc { hash: String, page: Option<usize> },
     /// Frame the PDF on air: layout mode, zoom, pan, margins. Fields left out stay as they are.
     PdfView {
@@ -146,6 +148,9 @@ enum Cmd {
         cy: Option<f32>,
         trim: Option<bool>,
     },
+    /// Play, pause, seek (seconds) the video on air. `hash`: only if that one is still on air (the projector
+    /// reporting the end of a video that was just replaced).
+    Video { play: Option<bool>, pos: Option<f64>, hash: Option<String> },
 }
 
 struct Core {
@@ -166,9 +171,22 @@ struct Core {
 }
 type Shared = Arc<Core>;
 
+/// Blank or Logo covers the screen: a video under it stops there (and stays stopped when uncovered).
+fn pause_hidden(l: &mut Live) {
+    if l.blank || l.logo {
+        if let Some(v) = l.video.as_mut() {
+            v.change(Some(false), None);
+        }
+    }
+}
+
 impl Core {
     fn state_json(&self) -> String {
-        serde_json::to_string(&*self.live.lock().unwrap()).unwrap()
+        let mut l = self.live.lock().unwrap();
+        if let Some(v) = l.video.as_mut() {
+            v.advance();
+        }
+        serde_json::to_string(&*l).unwrap()
     }
 
     fn retheme(&self, l: &mut Live) {
@@ -197,6 +215,7 @@ impl Core {
         l.index = index.unwrap_or(l.slides.len() - 1).min(l.slides.len() - 1);
         l.chapter = Some((book, chapter));
         l.pdf = None;
+        l.video = None;
         true
     }
 
@@ -213,18 +232,23 @@ impl Core {
         l.book = s.book;
         l.song_id = s.id;
         l.pdf = None;
+        l.video = None;
     }
 
-    /// Put a PDF on air: one slide per page (the page number as its label), framed as last chosen for it.
+    /// Put a document on air. A PDF: one slide per page (the page number as its label), framed as last chosen for it.
+    /// A video: one slide, playing from the start.
     fn load_doc(&self, l: &mut Live, d: &docs::Doc) {
-        l.kind = "pdf".into();
+        let video = d.kind == "video";
+        l.kind = d.kind.clone();
         l.title = d.name.clone();
-        l.subtitle = "PDF".into();
-        l.slides = (1..=d.pages).map(|p| Slide { label: p.to_string(), ..Default::default() }).collect();
+        l.subtitle = if video { "Video" } else { "PDF" }.into();
+        l.slides = (1..=d.pages).map(|p| Slide { label: if video { d.name.clone() } else { p.to_string() }, ..Default::default() }).collect();
+        l.index = 0;
         l.chapter = None;
         l.book.clear();
         l.song_id.clear();
-        l.pdf = Some(docs::PdfView::new(d));
+        l.pdf = (!video).then(|| docs::PdfView::new(d));
+        l.video = video.then(|| docs::VideoView::new(d));
     }
 
     /// After a song was saved, deleted or restored: every client reloads its lists. What is on air does not change:
@@ -318,10 +342,12 @@ impl Core {
                 Cmd::Blank => {
                     l.blank = !l.blank;
                     l.logo = false;
+                    pause_hidden(&mut l);
                 }
                 Cmd::Logo => {
                     l.logo = !l.logo;
                     l.blank = false;
+                    pause_hidden(&mut l);
                 }
                 Cmd::ShowSong { id, keep, index } => match self.db.lock().unwrap().song(&id).ok().flatten() {
                     Some(s) => {
@@ -366,6 +392,13 @@ impl Core {
                     l.blank = false;
                     l.logo = false;
                     self.retheme(&mut l);
+                }
+                Cmd::Video { play, pos, hash } => {
+                    let Some(v) = l.video.as_mut().filter(|v| hash.is_none_or(|h| h == v.hash)) else { return };
+                    v.change(play, pos);
+                    if play == Some(true) {
+                        (l.blank, l.logo) = (false, false); // playing means showing it
+                    }
                 }
                 Cmd::PdfView { fit, zoom, cx, cy, trim } => {
                     let Some(v) = l.pdf.as_mut() else { return };
@@ -696,26 +729,51 @@ async fn preview(State(core): State<Shared>, Query(q): Query<PreviewQuery>) -> R
     Json(serde_json::json!({ "kind": l.kind, "title": l.title, "subtitle": l.subtitle, "slides": l.slides, "index": l.index, "song_id": l.song_id, "book": q.book, "chapter": q.chapter, "hash": q.doc })).into_response()
 }
 
-/// Biggest PDF accepted (a scanned booklet can be large).
-const MAX_PDF: usize = 300 * 1024 * 1024;
-
 async fn docs_list(State(core): State<Shared>) -> Json<Vec<docs::Doc>> {
     Json(core.docs.lock().unwrap().list())
 }
 
-/// Body: the PDF as-is. Answers its hash, and `doc` if this file is already in the list (then the operator skips
-/// measuring it again).
-async fn doc_upload(State(core): State<Shared>, body: Bytes) -> Response {
-    let r = core.docs.lock().unwrap().put_file(&body);
-    match r {
-        Ok((hash, doc)) => {
-            if doc.is_some() {
-                core.docs_changed();
+/// Take note of files on this PC (from the dialog or a drop). Answers `{ files: [{ name, hash, doc } | { name, error }] }`.
+fn link_docs(core: &Core, paths: Vec<std::path::PathBuf>) -> serde_json::Value {
+    let files: Vec<_> = paths
+        .iter()
+        .map(|p| {
+            let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            match core.docs.lock().unwrap().link(p) {
+                Ok((hash, doc)) => serde_json::json!({ "name": name, "hash": hash, "doc": doc.map(|mut d| { d.path.clear(); d }) }),
+                Err(e) => serde_json::json!({ "name": name, "error": e.to_string() }),
             }
-            Json(serde_json::json!({ "hash": hash, "doc": doc })).into_response()
+        })
+        .collect();
+    if files.iter().any(|f| f["doc"].is_object()) {
+        core.docs_changed();
+    }
+    serde_json::json!({ "files": files })
+}
+
+/// Pick documents with the system's file dialog (on this PC's screen).
+async fn doc_pick(State(core): State<Shared>) -> Response {
+    use tauri_plugin_dialog::DialogExt;
+    let app = core.app.clone();
+    let picked = tokio::task::spawn_blocking(move || app.dialog().file().add_filter("PDF, MP4, WebM", &["pdf", "mp4", "m4v", "webm"]).blocking_pick_files()).await;
+    let paths = picked.ok().flatten().unwrap_or_default().into_iter().filter_map(|p| p.into_path().ok()).collect();
+    Json(link_docs(&core, paths)).into_response()
+}
+
+/// Files dragged onto the operator window. The webview never learns a dropped file's path, so the drop is taken here
+/// and handed to the page as events.
+fn drag_drop(w: &tauri::Window, e: &tauri::DragDropEvent) {
+    use tauri::DragDropEvent as D;
+    let (name, detail) = match e {
+        D::Enter { paths, .. } if !paths.is_empty() => ("cd-drag", serde_json::json!(true)),
+        D::Leave => ("cd-drag", serde_json::json!(false)),
+        D::Drop { paths, .. } if !paths.is_empty() => ("cd-drop", link_docs(&w.state::<Shared>(), paths.clone())),
+        _ => return,
+    };
+    if let Some(view) = w.app_handle().get_webview_window(w.label()) {
+        if let Err(e) = view.eval(format!("dispatchEvent(new CustomEvent('{name}', {{ detail: {detail} }}))")) {
+            eprintln!("drag and drop: {e}");
         }
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => err(StatusCode::UNSUPPORTED_MEDIA_TYPE, e),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 
@@ -732,11 +790,17 @@ async fn doc_add(State(core): State<Shared>, Json(n): Json<docs::NewDoc>) -> Res
     }
 }
 
-async fn doc_file(State(core): State<Shared>, Path(hash): Path<String>) -> Response {
-    let path = core.docs.lock().unwrap().file(&hash);
-    match path.map(std::fs::read) {
-        Some(Ok(b)) => ([(header::CONTENT_TYPE, "application/pdf"), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], b).into_response(),
-        _ => StatusCode::NOT_FOUND.into_response(),
+/// The stored file, streamed, with HTTP Range (videos can't seek without it). The type follows the extension.
+async fn doc_file(State(core): State<Shared>, Path(hash): Path<String>, req: Request) -> Response {
+    let Some(path) = core.docs.lock().unwrap().file(&hash) else { return StatusCode::NOT_FOUND.into_response() };
+    match tower_http::services::ServeFile::new(path).try_call(req).await {
+        Ok(mut res) => {
+            if res.status().is_success() {
+                res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+            }
+            res.into_response()
+        }
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 
@@ -770,13 +834,14 @@ async fn doc_delete(State(core): State<Shared>, Path(hash): Path<String>) -> Res
     let r = core.docs.lock().unwrap().delete(&hash);
     match r {
         Ok(true) => {
-            if l.pdf.as_ref().is_some_and(|v| v.hash == hash) {
+            if l.pdf.as_ref().is_some_and(|v| v.hash == hash) || l.video.as_ref().is_some_and(|v| v.hash == hash) {
                 l.kind.clear();
                 l.title.clear();
                 l.subtitle.clear();
                 l.slides.clear();
                 l.index = 0;
                 l.pdf = None;
+                l.video = None;
             }
             l.docs += 1;
             drop(l);
@@ -1154,6 +1219,12 @@ fn place_output(app: &tauri::AppHandle, wanted: &str) -> tauri::Result<()> {
 }
 
 fn main() {
+    // WebKitGTK's DMABUF renderer played video with sound but no picture (see kb/video.md). Set before any webview or
+    // thread exists; a value already in the environment wins, so `=0` turns it back on.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -1217,7 +1288,7 @@ fn main() {
                 .route("/api/assets", post(upload_asset).layer(DefaultBodyLimit::max(MAX_ASSET)))
                 .route("/api/assets/{hash}", get(get_asset))
                 .route("/api/docs", get(docs_list).post(doc_add))
-                .route("/api/docs/file", post(doc_upload).layer(DefaultBodyLimit::max(MAX_PDF)))
+                .route("/api/docs/pick", post(doc_pick))
                 .route("/api/docs/ready", post(doc_ready))
                 .route("/api/docs/{hash}/file", get(doc_file))
                 .route("/api/docs/{hash}/delete", post(doc_delete))
@@ -1229,6 +1300,7 @@ fn main() {
             #[cfg(debug_assertions)]
             let router = router.route("/api/debug", get(debug));
             let core_for_watch = core.clone();
+            app.manage(core.clone());
             let router = router.fallback(asset).layer(middleware::from_fn(app_cors)).with_state(core);
             tauri::async_runtime::spawn(async move {
                 let l = tokio::net::TcpListener::bind(("0.0.0.0", port())).await.unwrap_or_else(|e| panic!("port {}: {e}", port()));
@@ -1263,6 +1335,9 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, e| {
+            if let (true, WindowEvent::DragDrop(d)) = (w.label() == "main", e) {
+                drag_drop(w, d);
+            }
             if w.label() == "main" && matches!(e, WindowEvent::CloseRequested { .. }) {
                 w.app_handle().exit(0);
             }

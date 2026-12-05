@@ -266,7 +266,7 @@ impl Settings {
         let own = match kind {
             "song" => self.book_themes.get(book).map(String::as_str),
             "bible" => Some(self.bible_theme.as_str()),
-            "pdf" => Some(self.pdf_theme.as_str()),
+            "pdf" | "video" => Some(self.pdf_theme.as_str()), // «File» in Settings; the field keeps its synced name
             _ => None,
         };
         [chosen, own, Some(self.default_theme.as_str())]
@@ -293,6 +293,7 @@ mod tests {
         assert_eq!(s.theme_for("pdf", "", None).id, "a");
         s.pdf_theme = "b".into();
         assert_eq!(s.theme_for("pdf", "", None).id, "b");
+        assert_eq!(s.theme_for("video", "", None).id, "b");
     }
 
     #[test]

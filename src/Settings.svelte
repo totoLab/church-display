@@ -244,7 +244,7 @@
   }
 
   const usage = (id) =>
-    [id === s.default_theme && t('predefinito'), id === s.bible_theme && t('Bibbia'), id === s.pdf_theme && 'PDF', ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
+    [id === s.default_theme && t('predefinito'), id === s.bible_theme && t('Bibbia'), id === s.pdf_theme && t('File'), ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
       .filter(Boolean)
       .join(', ');
 
@@ -522,7 +522,7 @@
     {/if}
   {:else if tab === 'defaults'}
     <div class="page">
-      <p class="hint">{t('Quando un canto, un versetto o un PDF va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
+      <p class="hint">{t('Quando un canto, un versetto o un file va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
       <div class="grid">
         <span>{t('Tutto il resto (predefinito)')}</span>
         <select bind:value={s.default_theme} onchange={save}>
@@ -533,7 +533,7 @@
           <option value="">{t('Come il predefinito')}</option>
           {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
         </select>
-        <span>PDF</span>
+        <span>{t('File')}</span>
         <select bind:value={s.pdf_theme} onchange={save}>
           <option value="">{t('Come il predefinito')}</option>
           {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
