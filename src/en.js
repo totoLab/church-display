@@ -306,6 +306,18 @@ export const EN = {
   'Sincronizza ora': 'Sync now',
   'Smetti di sincronizzare': 'Stop syncing',
   'Registro': 'Log',
+  "Backup": "Backups",
+  "Backup ripristinato: {songs} canti, {themes} temi, {bibles} Bibbie cambiati.": "Backup restored: {songs} songs, {themes} themes, {bibles} Bibles changed.",
+  "Una copia della libreria su questo PC (canti, temi, Bibbie), fatta da sola una volta al giorno prima di tutto il resto, anche senza sincronizzazione. Se il backup non riesce, la sincronizzazione non parte. Le copie restano solo qui, mai nella cartella condivisa.": "A copy of the library on this PC (songs, themes, Bibles), made automatically once a day before anything else, even with sync off. If the backup fails, sync does not run. Copies stay here, never in the shared folder.",
+  "Quanti tenerne": "How many to keep",
+  "Fai un backup ora": "Back up now",
+  "Backup in corso…": "Backing up…",
+  "Sincronizzazione in corso: aspetta che finisca.": "Sync in progress: wait for it to finish.",
+  "Copie": "Copies",
+  "Manuale": "Manual",
+  "Prima di un ripristino": "Before a restore",
+  "Ripristinare il backup del {date}? Canti, temi e Bibbie tornano come erano; le modifiche successive restano nella cronologia e arrivano anche agli altri PC. Prima si fa un backup di adesso.": "Restore the backup from {date}? Songs, themes and Bibles go back to how they were; later changes stay in the history and also reach the other PCs. A backup of the current state is taken first.",
+  "Ancora nessun backup.": "No backups yet.",
   'Cosa ha fatto ogni sincronizzazione da quando il programma è aperto, la più recente in alto.':
     'What each sync did since the program opened, newest first.',
   'Errore': 'Error',
@@ -473,6 +485,8 @@ export const EN = {
 
 // Messages the core (Rust) sends, always in Italian. Exact ones first, then the ones with values in them.
 export const SERVER = {
+  'Sincronizzazione o backup in corso': 'Sync or backup in progress',
+  'backup non trovato': 'backup not found',
   'formato non supportato: usa PDF, MP4 o WebM': 'unsupported format: use PDF, MP4 or WebM',
   'formato video non supportato': 'unsupported video format',
   'il PDF non ha pagine': 'the PDF has no pages',
@@ -500,6 +514,7 @@ export const SERVER = {
   'manca il canto o il capitolo': 'the song or chapter is missing',
 };
 export const EN_ERRORS = [
+  [/^Backup non riuscito: (.+)$/, 'Backup failed: $1'],
   [/^libro «(.+)» non trovato$/, 'book “$1” not found'],
   [/^«(.+)» è ambiguo$/, '“$1” is ambiguous'],
   [/^(.+) (\d+) ha (\d+) versetti$/, '$1 $2 has $3 verses'],

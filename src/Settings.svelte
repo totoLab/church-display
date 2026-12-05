@@ -256,6 +256,40 @@
     if (r.error) syncError = r.error;
   }
 
+  // Backups: this PC's local copies of the library; restoring saves one's content as new edits (and syncs).
+  let bk = $state({ keep: 10, dir: '', list: [] });
+  let bkError = $state('');
+  let bkDone = $state('');
+  let askRestore = $state('');
+  $effect(() => {
+    if (tab !== 'backups') return;
+    live.sync.busy; // reload when a backup (also the daily one) finishes
+    api('/api/backups').then((b) => (bk = b));
+  });
+  async function bkCall(url, body) {
+    bkError = bkDone = '';
+    const r = await post(url, body);
+    if (r.error) bkError = tError(r.error);
+    return r;
+  }
+  async function backupNow() {
+    const r = await bkCall('/api/backups', {});
+    if (!r.error) bk = r;
+  }
+  async function setKeep(e) {
+    const r = await bkCall('/api/backups/keep', { n: Math.round(+e.currentTarget.value) || 10 });
+    if (!r.error) bk = r;
+  }
+  async function restoreBackup(name) {
+    askRestore = '';
+    const r = await bkCall(`/api/backups/${encodeURIComponent(name)}/restore`, {});
+    if (!r.error) bkDone = t('Backup ripristinato: {songs} canti, {themes} temi, {bibles} Bibbie cambiati.', r);
+    api('/api/backups').then((b) => (bk = b));
+  }
+  const KINDS = { auto: 'Automatico', manual: 'Manuale', restore: 'Prima di un ripristino' }; // i18n-keys
+  const stamp = (at) => new Date(at.slice(0, 10) + 'T' + at.slice(11, 13) + ':' + at.slice(13, 15) + ':' + at.slice(15, 17)).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const mb = (n) => (n / 1048576).toLocaleString(locale, { maximumFractionDigits: 1 }) + ' MB';
+
   // Sync log: what each round sent and brought in since the app started. Reloaded after every round.
   let log = $state([]);
   $effect(() => {
@@ -281,8 +315,8 @@
     save();
   }
 
-  // Ctrl 1…6 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
-  const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import'];
+  // Ctrl 1…7 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
+  const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import', 'backups'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape' && (big || menuOpen || confirmDelete || askLeave)) return e.preventDefault(), (big = menuOpen = confirmDelete = askLeave = false);
@@ -354,7 +388,7 @@
 
   <div class="body">
   <nav>
-    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')]] as [id, icon, label], i (id)}
+    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]] as [id, icon, label], i (id)}
       <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
     <small class="app-version">ChurchDisplay {__APP_VERSION__}</small>
@@ -571,6 +605,44 @@
     </div>
   {:else if tab === 'import'}
     <!-- Import is below, always mounted: picked files and a running download survive a tab change. -->
+  {:else if tab === 'backups'}
+    <div class="page">
+      <p class="hint">{t('Una copia della libreria su questo PC (canti, temi, Bibbie), fatta da sola una volta al giorno prima di tutto il resto, anche senza sincronizzazione. Se il backup non riesce, la sincronizzazione non parte. Le copie restano solo qui, mai nella cartella condivisa.')}</p>
+      <div class="grid">
+        <span>{t('Cartella')}</span>
+        <b class="path">{bk.dir}</b>
+        <span><label for="bk-keep">{t('Quanti tenerne')}</label></span>
+        <span class="num"><input id="bk-keep" type="number" min="1" max="100" value={bk.keep} onchange={setKeep} /></span>
+      </div>
+      <div class="actions">
+        <button class="primary" disabled={!!live.sync.busy} onclick={backupNow}><Icon name="archive" />{live.sync.busy === 'backup' ? t('Backup in corso…') : t('Fai un backup ora')}</button>
+      </div>
+      {#if live.sync.busy === 'sync'}<p class="hint">{t('Sincronizzazione in corso: aspetta che finisca.')}</p>{/if}
+      {#if live.sync.backup_error}<p class="error">{tError(live.sync.backup_error)}</p>{/if}
+      {#if bkError}<p class="error">{bkError}</p>{/if}
+      {#if bkDone}<p class="hint">{bkDone}</p>{/if}
+      <h3>{t('Copie')}</h3>
+      {#each bk.list as b (b.name)}
+        <div class="round">
+          <div class="round-head">
+            <b>{stamp(b.at)}</b>
+            <span>{t(KINDS[b.kind])} · {mb(b.size)}</span>
+            {#if askRestore !== b.name}
+              <button class="plain" disabled={!!live.sync.busy} onclick={() => (askRestore = b.name)}><Icon name="history" />{t('Ripristina')}</button>
+            {/if}
+          </div>
+          {#if askRestore === b.name}
+            <p>{t('Ripristinare il backup del {date}? Canti, temi e Bibbie tornano come erano; le modifiche successive restano nella cronologia e arrivano anche agli altri PC. Prima si fa un backup di adesso.', { date: stamp(b.at) })}</p>
+            <div class="actions">
+              <button class="primary" onclick={() => restoreBackup(b.name)}><Icon name="history" />{t('Ripristina')}</button>
+              <button onclick={() => (askRestore = '')}>{t('No')}</button>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <p class="hint">{t('Ancora nessun backup.')}</p>
+      {/each}
+    </div>
   {:else if tab === 'sync'}
     <div class="page">
       <p class="hint">
@@ -587,7 +659,7 @@
       <div class="actions">
         <button class="primary" onclick={pickFolder}><Icon name="folder" />{t(live.sync.folder ? 'Cambia cartella…' : 'Scegli cartella…')}</button>
         {#if live.sync.folder}
-          <button onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />{t('Sincronizza ora')}</button>
+          <button disabled={!!live.sync.busy} onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />{t('Sincronizza ora')}</button>
           <button onclick={() => post('/api/sync/stop', {})}><Icon name="x" />{t('Smetti di sincronizzare')}</button>
         {/if}
       </div>
