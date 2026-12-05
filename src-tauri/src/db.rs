@@ -76,6 +76,23 @@ pub struct Entry {
     pub data: Option<serde_json::Value>,
 }
 
+impl Entry {
+    /// Whether this PC can read the entry's data. Unknown kinds count as readable: they are skipped anyway.
+    fn readable(&self) -> bool {
+        fn ok<T: serde::de::DeserializeOwned>(d: &serde_json::Value) -> bool {
+            T::deserialize(d).is_ok()
+        }
+        let Some(d) = &self.data else { return true };
+        match self.kind.as_str() {
+            "song" => ok::<Song>(d),
+            "theme" => ok::<Theme>(d),
+            "defaults" => ok::<Defaults>(d),
+            "bible" | "bibles" => ok::<BibleRef>(d),
+            _ => true,
+        }
+    }
+}
+
 /// The synced part of the settings: which theme each kind of content uses. The output monitor stays per PC.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Defaults {
@@ -107,6 +124,9 @@ pub struct Touched {
     pub settings: bool,
     pub bible: bool,
     pub applied: Vec<Applied>,
+    /// Files held back because an entry doesn't read (corrupt, or from a newer version): not marked seen, so they are
+    /// tried again every round and merge once this PC can read them.
+    pub skipped: Vec<String>,
 }
 
 /// One change from another PC that a merge brought in (changes already known are not listed).
@@ -405,6 +425,11 @@ impl Db {
         rows.collect()
     }
 
+    /// Whether this library has `machine`'s change `hlc` (or a later one); "" = nothing to have.
+    pub fn has_change(&self, machine: &str, hlc: &str) -> Result<bool> {
+        self.conn.query_row("SELECT ?2 = '' OR EXISTS (SELECT 1 FROM changes WHERE machine = ?1 AND hlc >= ?2)", [machine, hlc], |r| r.get(0))
+    }
+
     pub fn seen(&self, name: &str) -> Result<bool> {
         self.conn.query_row("SELECT count(*) FROM sync_seen WHERE name = ?1", [name], |r| r.get(0))
     }
@@ -416,18 +441,102 @@ impl Db {
 
     pub fn set_sync_folder(&self, folder: &str) -> Result<()> {
         self.conn.execute_batch("DELETE FROM sync_seen; DELETE FROM meta WHERE key = 'sync_pushed'")?;
+        self.set_sync_ok(now_ms())?;
         self.set_meta("sync_folder", folder)
+    }
+
+    /// When this PC last heard from the others (Unix ms, its own clock): a round found another PC's new change file or
+    /// heartbeat, or there are no others (or only older versions, which send no heartbeat). Also set when the folder is
+    /// chosen, after "away" is answered and after a reset.
+    pub fn set_sync_ok(&self, ms: u64) -> Result<()> {
+        self.set_meta("sync_ok", &ms.to_string())
+    }
+
+    /// This PC's unsent changes, if it hasn't heard from the others for longer than `after_ms` (never recorded = not away).
+    pub fn away(&self, after_ms: u64) -> Result<Option<Vec<Entry>>> {
+        let Some(ok) = self.meta("sync_ok")?.and_then(|v| v.parse::<u64>().ok()) else { return Ok(None) };
+        if now_ms().saturating_sub(ok) < after_ms {
+            return Ok(None);
+        }
+        let unsent = self.local_changes(&self.pushed()?)?;
+        Ok((!unsent.is_empty()).then_some(unsent))
+    }
+
+    /// Discard everything that syncs (songs, themes and defaults, Bibles, history) so a round rebuilds it from the folder.
+    /// Per-PC settings (monitor, startup screen, preview), the machine id and the sync folder stay.
+    pub fn reset_synced(&mut self) -> Result<()> {
+        let (mut s, fresh) = (self.settings()?, Settings::default());
+        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes);
+        // One transaction: a crash after the log is gone but before the settings are reset would make the next start
+        // log the discarded themes again, as the newest edits.
+        self.conn.execute_batch(
+            "BEGIN;
+             DELETE FROM changes; DELETE FROM songs; DELETE FROM songs_fts; DELETE FROM sync_seen;
+             DELETE FROM bibles; DELETE FROM bible_verses;
+             DELETE FROM meta WHERE key IN ('sync_pushed', 'bible', 'bible_hash');",
+        )?;
+        let r = self.write_settings(&s).and_then(|_| self.set_sync_ok(now_ms()));
+        self.conn.execute_batch(if r.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
+        r
+    }
+
+    /// How the "away" dialog names an unsent change; a deletion is named by the version it deleted.
+    pub fn away_label(&self, e: &Entry) -> Result<String> {
+        let data = match &e.data {
+            Some(d) => Some(d.clone()),
+            None => self.last_version(&e.kind, &e.id)?,
+        };
+        Ok(label(&e.kind, data.as_ref()))
+    }
+
+    /// This PC's own history for a compacted sync file: the latest change of every item, plus everything newer than
+    /// `keep_ms` ago, up to what is already in the folder (`sync_pushed`).
+    pub fn snapshot(&self, keep_ms: u64) -> Result<Vec<Entry>> {
+        let (pushed, cutoff) = (self.pushed()?, format!("{:013}", now_ms().saturating_sub(keep_ms)));
+        let mut st = self.conn.prepare(
+            "SELECT hlc, machine, kind, song_id, song FROM changes c WHERE machine = ?1 AND hlc <= ?2
+             AND (hlc >= ?3 OR hlc = (SELECT max(hlc) FROM changes WHERE machine = ?1 AND hlc <= ?2 AND kind = c.kind AND song_id = c.song_id))
+             ORDER BY hlc",
+        )?;
+        let rows = st.query_map(params![self.machine, pushed, cutoff], |r| {
+            let data: Option<String> = r.get(4)?;
+            Ok(Entry { hlc: r.get(0)?, machine: r.get(1)?, kind: r.get(2)?, id: r.get(3)?, data: data.map(|d| serde_json::from_str(&d)).transpose().map_err(json_err)? })
+        })?;
+        rows.collect()
+    }
+
+    /// Remember a sync file as merged (own files, which are never read back unless the library is reset).
+    pub fn mark_seen(&self, name: &str) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO sync_seen (name) VALUES (?1)", [name])?;
+        Ok(())
+    }
+
+    /// Forget files that are gone from the folder (compacted away), so the list doesn't grow forever.
+    pub fn retain_seen(&self, names: &std::collections::HashSet<String>) -> Result<()> {
+        let mut st = self.conn.prepare("SELECT name FROM sync_seen")?;
+        let all: Vec<String> = st.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+        for n in all.iter().filter(|n| !names.contains(*n)) {
+            self.conn.execute("DELETE FROM sync_seen WHERE name = ?1", [n])?;
+        }
+        Ok(())
     }
 
     /// Changes from other PCs (one sync file each, by name), merged in one transaction and remembered as seen.
     /// Already-known changes are ignored, so merging twice is harmless. Unknown kinds (a newer version) are skipped.
+    /// Entries this PC can't read are held back (`Touched::skipped` names their file, which stays unseen); the rest merge.
     pub fn merge(&mut self, files: &[(String, Vec<Entry>)]) -> Result<Touched> {
         let mut touched = Touched::default();
         let (mut themes, mut defaults) = (vec![], false);
         self.conn.execute_batch("BEGIN")?;
         let r = (|| {
             for (name, entries) in files {
-                for e in entries.iter().filter(|e| KINDS.contains(&e.kind.as_str())) {
+                // Entries this PC can't read are held back on their own; the file stays unseen so they're tried again.
+                // Holding back the whole file would hide all of a PC's changes once its files are compacted into one.
+                let held = !entries.iter().all(Entry::readable);
+                if held {
+                    touched.skipped.push(name.clone());
+                }
+                for e in entries.iter().filter(|e| KINDS.contains(&e.kind.as_str()) && e.readable()) {
                     let Some(t) = parse_hlc(&e.hlc) else { continue };
                     self.clock = self.clock.max(t);
                     let json = e.data.as_ref().map(|d| d.to_string());
@@ -463,7 +572,9 @@ impl Db {
                         _ => touched.bible = true,
                     }
                 }
-                self.conn.execute("INSERT OR IGNORE INTO sync_seen (name) VALUES (?1)", [name])?;
+                if !held {
+                    self.conn.execute("INSERT OR IGNORE INTO sync_seen (name) VALUES (?1)", [name])?;
+                }
             }
             if !themes.is_empty() || defaults {
                 touched.settings = self.apply_settings(&themes)?;
@@ -1059,5 +1170,41 @@ mod tests {
         drop(db);
         assert_eq!(Db::open(&path).unwrap().settings().unwrap().output_monitor, "HDMI-1");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+    /// Discard is one transaction: a crash inside it leaves the library as it was, never with the log gone and the
+    /// themes still there (the next start would log them again as the newest edits).
+    #[test]
+    fn reset_is_all_or_nothing() {
+        let dir = std::env::temp_dir().join(format!("cd-reset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lib.sqlite");
+        let mut db = Db::open(&path).unwrap();
+        let mut s = db.settings().unwrap();
+        let mut t = s.themes[0].clone();
+        (t.id, t.name) = ("mine".into(), "Mio".into());
+        s.themes.push(t);
+        db.save_settings(&s).unwrap();
+        // A crash before COMMIT: make the settings write fail inside the transaction.
+        db.conn.execute_batch("CREATE TRIGGER boom BEFORE INSERT ON meta WHEN NEW.key = 'settings' BEGIN SELECT RAISE(ABORT, 'crash'); END").unwrap();
+        assert!(db.reset_synced().is_err());
+        db.conn.execute_batch("DROP TRIGGER boom").unwrap();
+        drop(db);
+        let db = Db::open(&path).unwrap();
+        assert!(db.settings().unwrap().themes.iter().any(|t| t.id == "mine"));
+        assert_eq!(db.local_changes("").unwrap().len(), 1, "the theme was logged again");
+        drop(db);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The "away" dialog names a deleted song by the version it deleted, not an empty line.
+    #[test]
+    fn away_names_deleted_items() {
+        let mut db = library();
+        let id = db.all_songs().unwrap()[0].id.clone();
+        let title = db.song(&id).unwrap().unwrap().title;
+        db.delete_song(&id).unwrap();
+        let e = db.local_changes("").unwrap().pop().unwrap();
+        assert!(e.data.is_none() && db.away_label(&e).unwrap().contains(&title));
     }
 }

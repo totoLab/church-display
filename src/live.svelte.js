@@ -32,16 +32,21 @@ export const thumbUrl = (hash, page) => `${base}/api/docs/${hash}/thumb/${page}`
 
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, ip: '', connected: false,
-  theme: null, song_id: '', library: 0, docs: 0, pdf: null, video: null, videoAt: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null, busy: '', backup_error: '' },
+  theme: null, song_id: '', library: 0, docs: 0, pdf: null, video: null, videoAt: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null, busy: '', backup_error: '', away: [] },
 });
+
+/** The "offline for a long time" question, put off with «Decidi dopo» (until the header status is clicked). */
+export const awayPrompt = $state({ later: false });
 
 /** One line for the sync status (header and Settings). */
 export function syncText(s) {
   if (!s.folder) return t('Sincronizzazione spenta');
   if (s.progress != null) return t('Sincronizzazione in corso… {n}%', { n: s.progress });
   if (s.state === 'error') return t('Non sincronizzato: {why}', { why: tError(s.message) });
+  if (s.state === 'away') return t('Sincronizzazione in pausa: questo PC ha modifiche mai inviate');
   if (!s.last) return t('Sincronizzazione in corso…');
-  return t('Sincronizzato alle {time}', { time: new Date(s.last).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
+  const done = t('Sincronizzato alle {time}', { time: new Date(s.last).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
+  return s.message ? `${done} · ${tError(s.message)}` : done; // some files held back: see the sync log
 }
 
 // ---- preview (Settings → Generale, per PC; the phones follow the PC) ----

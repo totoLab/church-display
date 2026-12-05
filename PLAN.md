@@ -58,7 +58,8 @@ Each push writes a **new** file, never rewritten: `changes/<machine>-<last hlc>-
 - Bibles, images and logos are uploaded as plain blobs (`assets/<sha256>`), referenced by hash.
 - Themes and their defaults sync too, last edit wins with history, like songs. The output monitor stays per PC.
 - No OAuth or cloud API in the app: it only reads and writes files in the folder, so any provider works and tests use a temp dir.
-- Log compaction (snapshots) only if logs actually get big.
+- Log compaction: each PC rewrites only its own files into one (latest per item + last 90 days) once it has more than 50; asset cleanup only if the folder gets big.
+- Long offline (> 30 days without news from the other PCs: a reachable Drive mirror doesn't count) with unsent edits: they are held back, and when the others' edits arrive the PC asks to send them or discard them and resync from the folder.
 
 ### Backups (local, per PC)
 A copy of this PC's library, so a bad sync or a mistaken bulk edit can be undone.

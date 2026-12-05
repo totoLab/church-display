@@ -27,10 +27,62 @@ Images and Bible files travel as `assets/<sha256>`.
 - A PC from before several Bibles only logs `bible`: it's treated as one more stored Bible, so mixed versions still sync.
   Older apps ignore `bibles` (unknown kind), so they only follow the active one.
 
+## Compaction and long offline (added 2026-12-05)
+- **Compaction** (`sync::compact`, end of every round): once a PC has more than 50 own files in `changes/`, it writes one file
+  with the latest change of every item plus the last 90 days (`Db::snapshot`, only what is already pushed), then deletes its
+  own older files. Only the owner touches its files, so no race and no conflicted copies. Readers see a new file whose HLCs they
+  already have: nothing applied. Crash between write and delete = duplicates, harmless. Full history stays in each PC's DB.
+  Not done: cleaning `assets/` (risk: deleting an image whose change file hasn't arrived yet) and files of PCs that no longer exist.
+- Own files are marked seen when written (`mark_seen`) instead of being filtered by name, so a reset can read them back.
+  `retain_seen` drops names no longer in the folder.
+- **Away = no news from the others for > 30 days** (`meta.sync_ok`, this PC's clock). A reachable folder proves nothing:
+  Drive/Dropbox/Syncthing are local mirrors, reachable with no internet for months, and anything pushed into them uploads
+  blindly when the net comes back. So "news" = another PC's change file not seen yet, or a new heartbeat
+  (`changes/<machine>.alive` = "<ms> <last HLC pushed>", rewritten daily or after a push; not `.jsonl`, so older versions ignore it;
+  seen-ness is stored in `sync_seen` as "<file> <content>"). `sync_ok` is stamped on a round with news, when no other PC writes
+  heartbeats (alone, or only older versions: old behaviour), when the folder is chosen, on "keep" and after a reset.
+  Silent > 30 days with unsent edits (`Db::away`): the round holds its push back (status «modifiche trattenute…»), still pulls
+  nothing new by definition. When news comes: if it carries others' change files, or a heartbeat names an HLC not here yet
+  (`Db::has_change`, covers Drive delivering lazily), `run` returns `Outcome::away` before pushing or merging:
+  state becomes `away` and `SyncState.away` lists the edits; Operator shows a dialog. Heartbeat-only news with nothing missing = no conflict, push.
+  Tests: `silent_mirror_holds_edits_and_asks`, `single_pc_never_asked`, `first_back_after_a_break_not_asked`.
+  Known limits: PCs that all came back together after a break, each with edits: the one hearing the other's edits first is asked;
+  a PC whose partners were all retired (their heartbeats stay in the folder) holds its edits from day 30 on, never asked
+  (nobody to conflict with); a new PC joining, or stopping and restarting sync (stamps `sync_ok`), lets them out. Deleting the
+  retired PCs' `.alive` files also ends it. Not verified on real Drive for desktop (Windows): lazy delivery is only simulated.
+  `POST /api/sync/away {keep}`: keep = stamp `sync_ok` and sync as usual; discard = `Db::reset_synced` (songs, themes/defaults,
+  Bibles, history, seen files; keeps per-PC settings, machine id, folder) and a round rebuilds from the folder. Phones don't show the dialog.
+  Discard is refused unless the folder has change files (`has_changes`), takes a manual backup first, and holds the job lock.
+  A partly downloaded folder passes that check: the backup is the way back (stop sync, restore).
+- Discard (`reset_synced`) is one transaction, settings included: a crash between deleting the log and resetting the
+  settings made the next start re-log the discarded themes as the newest edits (`log_existing_settings`).
+- Choosing or stopping the folder takes the job lock, and the loop reads the folder after taking it: a round still
+  writing to the old folder used to set `sync_pushed` after the change, so the new folder never got this PC's library.
+- An asset that can't be read or written is a problem (`file non copiato: …`), not a round error: one Drive placeholder
+  offline or antivirus lock used to fail every round, and after a discard leave the library empty.
+- An entry this PC can't read is held back alone (its file stays unseen and is retried); the rest of the file merges.
+  Holding back the whole file meant an older PC got none of a newer PC's changes once they were compacted into one file.
+- A compacted file that already exists (crash before the old files were deleted) still gets the old files deleted.
+- Two PCs with the same machine id (copied app data) lose nothing (`cloned_machine_id_loses_nothing`).
+- POSTs to `/api/sync/*` and `/api/backups*` are refused unless they come from loopback (`pc_only` in main.rs): a phone
+  on the Wi-Fi could discard the library. Under `vite` dev everything comes through the proxy, so it doesn't apply.
+- Away dialog: «Decidi dopo» hides it (sync stays paused, header shows «Sincronizzazione in pausa», click reopens),
+  discard asks once more in the dialog, one line per item with the count, deleted items named by their last version.
+- Compaction only deletes own files marked seen: after a reset, one still arriving or held back isn't in the database yet.
+
 ## Rules worth knowing
 - **Untouched defaults are never logged.** A fresh PC would otherwise log its stock "default" theme with a newer HLC
   and overwrite the other PCs' customised one. Libraries from before sync log their themes once at open
   (`log_existing_settings`) and each stored Bible once at startup (`unlogged_bibles` → `publish_bible`).
+- **One bad file never blocks sync.** `Db::merge` checks every entry parses (`Entry::readable`) before writing a file;
+  a file that doesn't (corrupt, or from a newer app version) is held back whole, not marked seen, and tried again every
+  round (`Touched::skipped`). Before 2026-12-05 one such entry rolled back the merge and failed every round, forever.
+- **Assets are checked against their hash when copied.** A bad local copy is deleted (fetched again next round); a bad
+  one in the folder is deleted once it hasn't changed for 10 minutes (`STUCK`: a sync tool may still be writing it), so the
+  PC that has a good copy uploads it again. Same 10 minutes for a change file that never completes.
+- **Problems don't stop the round.** They go to `Outcome::problems` (Italian, `; `-joined), to the sync log once per
+  change (as the round's `error`), and after the status line ("Sincronizzato alle 10:42 · …"). A Bible asset that
+  doesn't parse is reported, not fatal.
 - **Merged settings must validate.** If the result is invalid (e.g. every theme deleted), it isn't applied; the log keeps it.
 - What is on air never changes on a merge (same as a local save); only its theme follows.
 - Progress: `SyncState.progress` is the round's percentage (`None` between rounds): steps done / steps counted up front

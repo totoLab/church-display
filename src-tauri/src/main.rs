@@ -109,9 +109,9 @@ const LOG_ROUNDS: usize = 30;
 struct SyncState {
     /// Shared folder; "" = sync off.
     folder: String,
-    /// "off" | "ok" | "error".
+    /// "off" | "ok" | "error" | "away" (waiting for the operator, see `away`).
     state: String,
-    /// Error shown to the operator.
+    /// Error shown to the operator; with "ok", what the last round couldn't do (some files held back).
     message: String,
     /// Last successful round (Unix ms).
     last: u64,
@@ -121,7 +121,18 @@ struct SyncState {
     busy: String,
     /// Why the last backup failed ("" = fine). Sync does not run until a backup succeeds.
     backup_error: String,
+    /// With state "away": this PC's unsent edits, waiting for the operator to send or discard them.
+    away: Vec<AwayItem>,
 }
+
+#[derive(Clone, Serialize)]
+struct AwayItem {
+    kind: String,
+    label: String,
+    deleted: bool,
+}
+
+/// A PC offline longer than this, with edits it never sent, asks before syncing.
 
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -1026,10 +1037,9 @@ async fn sync_pick(State(core): State<Shared>) -> Response {
     let picked = tokio::task::spawn_blocking(move || app.dialog().file().set_title("Cartella condivisa per la sincronizzazione").blocking_pick_folder()).await;
     let Some(path) = picked.ok().flatten().and_then(|p| p.into_path().ok()) else { return Json(serde_json::json!({ "cancelled": true })).into_response() };
     let folder = path.to_string_lossy().to_string();
-    if let Err(e) = core.db.lock().unwrap().set_sync_folder(&folder) {
+    if let Err(e) = set_folder(core.clone(), folder.clone()).await {
         return err(StatusCode::INTERNAL_SERVER_ERROR, e);
     }
-    core.set_sync(|s| *s = SyncState { folder: folder.clone(), state: "ok".into(), ..Default::default() });
     let _ = core.kick.send(true);
     Json(serde_json::json!({ "folder": folder })).into_response()
 }
@@ -1044,13 +1054,63 @@ async fn sync_now(State(core): State<Shared>) -> Json<serde_json::Value> {
     Json(serde_json::json!({ "ok": true }))
 }
 
+/// The operator's answer after a long time offline: send the unsent edits (`keep`) or discard them and resync from the folder.
+async fn sync_away(State(core): State<Shared>, Json(a): Json<AwayAnswer>) -> Response {
+    // Off the async threads: the job lock may wait, and the backup copies the whole library.
+    match tokio::task::spawn_blocking(move || answer_away(&core, a.keep)).await {
+        Ok(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Ok(Err(e)) => err(StatusCode::CONFLICT, e),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+fn answer_away(core: &Core, keep: bool) -> Result<(), String> {
+    let _job = core.job.lock().unwrap(); // never during a backup, restore or sync round
+    if core.live.lock().unwrap().sync.state != "away" {
+        return Ok(()); // already answered
+    }
+    if keep {
+        core.db.lock().unwrap().set_sync_ok(docs::now_ms()).map_err(|e| e.to_string())?;
+    } else {
+        // Never wipe what can't be rebuilt: the folder must be there, and a backup comes first.
+        let folder = core.db.lock().unwrap().sync_folder().map_err(|e| e.to_string())?;
+        if !sync::has_changes(std::path::Path::new(&folder)) {
+            return Err("cartella non raggiungibile".into());
+        }
+        backup::make(&core.db, &core.backups, "manual")?;
+        core.db.lock().unwrap().reset_synced().map_err(|e| e.to_string())?;
+        *core.bible.write().unwrap() = None;
+        core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, ..Default::default() }, ..Default::default() });
+    }
+    core.set_sync(|s| (s.state, s.away) = ("ok".into(), vec![]));
+    let _ = core.kick.send(true);
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct AwayAnswer {
+    keep: bool,
+}
+
 /// Stop syncing on this PC. The folder and the library are left as they are.
 async fn sync_stop(State(core): State<Shared>) -> Response {
-    if let Err(e) = core.db.lock().unwrap().set_sync_folder("") {
+    if let Err(e) = set_folder(core, String::new()).await {
         return err(StatusCode::INTERNAL_SERVER_ERROR, e);
     }
-    core.set_sync(|s| *s = SyncState { state: "off".into(), ..Default::default() });
     Json(serde_json::json!({ "ok": true })).into_response()
+}
+
+/// Change the sync folder ("" = stop). Waits for a running round: one still writing to the old folder would mark its
+/// push as done, so the new folder would never get this PC's library.
+async fn set_folder(core: Shared, folder: String) -> Result<(), String> {
+    let set = move || {
+        let _job = core.job.lock().unwrap();
+        core.db.lock().unwrap().set_sync_folder(&folder).map_err(|e| e.to_string())?;
+        let state = if folder.is_empty() { "off" } else { "ok" };
+        core.set_sync(|s| *s = SyncState { folder, state: state.into(), ..Default::default() });
+        Ok(())
+    };
+    tokio::task::spawn_blocking(set).await.map_err(|e| e.to_string())?
 }
 
 const BACKUP_FAILED: &str = "Backup non riuscito: ";
@@ -1060,8 +1120,8 @@ const BACKUP_FAILED: &str = "Backup non riuscito: ";
 fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
     use std::time::Duration;
     loop {
-        let folder = core.db.lock().unwrap().sync_folder().unwrap_or_default();
         let job = core.job.lock().unwrap();
+        let folder = core.db.lock().unwrap().sync_folder().unwrap_or_default(); // after the lock: never a folder just changed
         // First thing of the day: a backup, even with sync off. If it fails, no sync until it works.
         core.set_sync(|s| s.busy = "backup".into());
         let backed_up = backup::daily(&core.db, &core.backups);
@@ -1090,7 +1150,8 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                 });
             }
         }
-        if backed_up.is_ok() && !folder.is_empty() {
+        let syncing = backed_up.is_ok() && !folder.is_empty();
+        if syncing {
             core.set_sync(|s| (s.progress, s.busy) = (Some(0), "sync".into()));
             // Tell clients only when the whole percentage changes.
             let report = |p: u8| {
@@ -1102,15 +1163,28 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
             core.set_sync(|s| (s.progress, s.busy) = (None, String::new()));
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
             match result {
+                Ok(sync::Outcome { away: Some(unsent), .. }) => {
+                    let items = {
+                        let db = core.db.lock().unwrap();
+                        // One line per item, as it is now (a song created then deleted is one "deleted" line).
+                        let mut seen = std::collections::HashSet::new();
+                        let latest: Vec<_> = unsent.iter().rev().filter(|e| seen.insert((&e.kind, &e.id))).collect();
+                        latest.into_iter().rev().map(|e| AwayItem { kind: e.kind.clone(), label: db.away_label(e).unwrap_or_default(), deleted: e.data.is_none() }).collect()
+                    };
+                    core.set_sync(|s| (s.state, s.away) = ("away".into(), items));
+                }
                 Ok(mut o) => {
                     let mut applied = std::mem::take(&mut o.touched.applied);
                     let more = applied.len().saturating_sub(LOG_ITEMS);
                     applied.truncate(LOG_ITEMS);
-                    if o.pushed > 0 || !applied.is_empty() {
-                        core.log_round(Round { at: now, pushed: o.pushed, applied, more, error: String::new() });
+                    // Files held back are retried every round: log them when they change, not every 2 minutes.
+                    let problems = std::mem::take(&mut o.problems).join("; ");
+                    let news = !problems.is_empty() && core.rounds().first().is_none_or(|r| r.error != problems);
+                    if o.pushed > 0 || !applied.is_empty() || news {
+                        core.log_round(Round { at: now, pushed: o.pushed, applied, more, error: problems.clone() });
                     }
                     core.synced(o);
-                    core.set_sync(|s| (s.state, s.message, s.last) = ("ok".into(), String::new(), now));
+                    core.set_sync(|s| (s.state, s.message, s.last) = ("ok".into(), problems, now));
                 }
                 Err(e) => {
                     eprintln!("sync: {e}");
@@ -1190,7 +1264,7 @@ async fn backup_restore(State(core): State<Shared>, Path(name): Path<String>) ->
         (db.settings().unwrap_or_default(), db.bible().ok().flatten())
     };
     *core.settings.lock().unwrap() = s;
-    core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, applied: vec![] }, bible, pushed: 0 });
+    core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, applied: vec![], ..Default::default() }, bible, pushed: 0, ..Default::default() });
     core.broadcast();
     Json(counts).into_response()
 }
@@ -1263,6 +1337,16 @@ fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn st
 /// The packaged app's pages are served from `tauri.localhost` (Windows) or `tauri://` (Linux), so their calls to this
 /// server are cross-origin and the webview drops the replies without these headers. Only those two origins are allowed,
 /// so a website open in a browser can't read the library.
+/// Sync and backups change or wipe the whole library: only from this PC (its window talks to 127.0.0.1), never from a
+/// phone on the Wi-Fi (no PIN). In `vite` dev every request comes through the proxy, so this doesn't apply there.
+async fn pc_only(axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, req: Request, next: Next) -> Response {
+    let p = req.uri().path();
+    if req.method() == Method::POST && (p.starts_with("/api/sync/") || p.starts_with("/api/backups")) && !peer.ip().is_loopback() {
+        return err(StatusCode::FORBIDDEN, "Si può fare solo dal PC");
+    }
+    next.run(req).await
+}
+
 async fn app_cors(req: Request, next: Next) -> Response {
     let origin = req.headers().get(header::ORIGIN)
         .filter(|o| matches!(o.as_bytes(), b"http://tauri.localhost" | b"tauri://localhost")).cloned();
@@ -1400,16 +1484,17 @@ fn main() {
                 .route("/api/backups/{name}/restore", post(backup_restore))
                 .route("/api/sync/pick", post(sync_pick))
                 .route("/api/sync/now", post(sync_now))
+                .route("/api/sync/away", post(sync_away))
                 .route("/api/sync/log", get(sync_log))
                 .route("/api/sync/stop", post(sync_stop));
             #[cfg(debug_assertions)]
             let router = router.route("/api/debug", get(debug));
             let core_for_watch = core.clone();
             app.manage(core.clone());
-            let router = router.fallback(asset).layer(middleware::from_fn(app_cors)).with_state(core);
+            let router = router.fallback(asset).layer(middleware::from_fn(app_cors)).layer(middleware::from_fn(pc_only)).with_state(core);
             tauri::async_runtime::spawn(async move {
                 let l = tokio::net::TcpListener::bind(("0.0.0.0", port())).await.unwrap_or_else(|e| panic!("port {}: {e}", port()));
-                axum::serve(l, router).await.unwrap();
+                axum::serve(l, router.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap();
             });
             if headless() {
                 if let Some(w) = app.get_webview_window("main") {
