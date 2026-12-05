@@ -622,7 +622,10 @@
       {#if bkError}<p class="error">{bkError}</p>{/if}
       {#if bkDone}<p class="hint">{bkDone}</p>{/if}
       <h3>{t('Copie')}</h3>
-      {#if live.sync.folder}<p class="hint">{t('Per ripristinare un backup spegni prima la sincronizzazione (scheda Sincronizza).')}</p>{/if}
+      {#if live.sync.folder}
+        {@const [before, after] = t('Per ripristinare un backup {link}.', { link: '\u0000' }).split('\u0000')}
+        <p class="hint">{before}<button class="linklike" onclick={() => (tab = 'sync')}>{t('spegni prima la sincronizzazione')}</button>{after}</p>
+      {/if}
       {#each bk.list as b (b.name)}
         <div class="round">
           <div class="round-head bk">
@@ -878,6 +881,7 @@
   .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
   .round-head span { color: var(--muted); }
   .round-head.bk { align-items: center; }
+  .linklike { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; text-decoration: underline; cursor: pointer; }
   .round-head.bk .rbtn { margin-left: auto; }
   .round-head.bk .plain { min-height: 36px; padding: 0 10px; }
   .round ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
