@@ -158,6 +158,9 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     if !files.is_empty() {
         out.touched = db.lock().unwrap().merge(&files).map_err(other)?;
     }
+    for name in &out.touched.skipped {
+        problems.push(format!("file di una versione più recente, aggiorna il programma: {name}"));
+    }
     step();
 
     // Bibles added, updated, deleted or switched on other PCs. A file not here yet is loaded on a later round.
@@ -260,6 +263,16 @@ mod tests {
         fs::File::options().write(true).open(&part).unwrap().set_modified(old).unwrap();
         let got = run(&a, &folder, &a_assets, &|_| {}).unwrap();
         assert_eq!(got.problems, ["file incompleto o illeggibile: ffff-9999999999999.00000.ffff-2.jsonl"]);
+
+        // A file this version can't read is held back, the rest still merges, and it is tried again next round.
+        let odd = r#"{"hlc":"9999999999998.00000.eeee","machine":"eeee","kind":"song","id":"x","data":{"nope":1}}"#;
+        fs::write(folder.join("changes").join("eeee-9999999999998.00000.eeee-1.jsonl"), format!("{odd}\n")).unwrap();
+        a.lock().unwrap().save_song(&song("s2", "Due")).unwrap();
+        run(&a, &folder, &a_assets, &|_| {}).unwrap();
+        let got = run(&b, &folder, &b_assets, &|_| {}).unwrap();
+        assert!(got.problems.iter().any(|p| p.starts_with("file di una versione più recente")));
+        assert_eq!(b.lock().unwrap().song("s2").unwrap().unwrap().title, "Due");
+        assert!(!b.lock().unwrap().seen("eeee-9999999999998.00000.eeee-1.jsonl").unwrap());
 
         assert!(run(&a, &folder.join("missing"), &a_assets, &|_| {}).is_err()); // NAS offline: an error, not a panic
         for d in [folder, a_assets, b_assets] {

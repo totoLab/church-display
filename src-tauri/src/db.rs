@@ -76,6 +76,23 @@ pub struct Entry {
     pub data: Option<serde_json::Value>,
 }
 
+impl Entry {
+    /// Whether this PC can read the entry's data. Unknown kinds count as readable: they are skipped anyway.
+    fn readable(&self) -> bool {
+        fn ok<T: serde::de::DeserializeOwned>(d: &serde_json::Value) -> bool {
+            T::deserialize(d).is_ok()
+        }
+        let Some(d) = &self.data else { return true };
+        match self.kind.as_str() {
+            "song" => ok::<Song>(d),
+            "theme" => ok::<Theme>(d),
+            "defaults" => ok::<Defaults>(d),
+            "bible" | "bibles" => ok::<BibleRef>(d),
+            _ => true,
+        }
+    }
+}
+
 /// The synced part of the settings: which theme each kind of content uses. The output monitor stays per PC.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Defaults {
@@ -107,6 +124,9 @@ pub struct Touched {
     pub settings: bool,
     pub bible: bool,
     pub applied: Vec<Applied>,
+    /// Files held back because an entry doesn't read (corrupt, or from a newer version): not marked seen, so they are
+    /// tried again every round and merge once this PC can read them.
+    pub skipped: Vec<String>,
 }
 
 /// One change from another PC that a merge brought in (changes already known are not listed).
@@ -421,12 +441,17 @@ impl Db {
 
     /// Changes from other PCs (one sync file each, by name), merged in one transaction and remembered as seen.
     /// Already-known changes are ignored, so merging twice is harmless. Unknown kinds (a newer version) are skipped.
+    /// A file with an entry this PC can't read is held back whole (`Touched::skipped`), so one bad file never blocks the rest.
     pub fn merge(&mut self, files: &[(String, Vec<Entry>)]) -> Result<Touched> {
         let mut touched = Touched::default();
         let (mut themes, mut defaults) = (vec![], false);
         self.conn.execute_batch("BEGIN")?;
         let r = (|| {
             for (name, entries) in files {
+                if !entries.iter().all(Entry::readable) {
+                    touched.skipped.push(name.clone());
+                    continue;
+                }
                 for e in entries.iter().filter(|e| KINDS.contains(&e.kind.as_str())) {
                     let Some(t) = parse_hlc(&e.hlc) else { continue };
                     self.clock = self.clock.max(t);

@@ -525,5 +525,6 @@ export const EN_ERRORS = [
   [/^id del tema non valido: (.+)$/, 'invalid theme id: $1'],
   [/^valori non validi nel tema (.+)$/, 'invalid values in theme $1'],
   [/^file incompleto o illeggibile: (.+)$/, 'incomplete or unreadable file: $1'],
+  [/^file di una versione più recente, aggiorna il programma: (.+)$/, 'file from a newer version, update the app: $1'],
   [/^Bibbia illeggibile: (.+)$/, 'unreadable Bible: $1'],
 ];
