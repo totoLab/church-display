@@ -1193,7 +1193,7 @@ async fn backup_restore(State(core): State<Shared>, Path(name): Path<String>) ->
         (db.settings().unwrap_or_default(), db.bible().ok().flatten())
     };
     *core.settings.lock().unwrap() = s;
-    core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, applied: vec![] }, bible, pushed: 0 });
+    core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, applied: vec![], ..Default::default() }, bible, pushed: 0, ..Default::default() });
     core.broadcast();
     Json(counts).into_response()
 }
