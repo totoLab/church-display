@@ -258,18 +258,18 @@ fn compact(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<()> {
     let entries = db.lock().unwrap().snapshot(KEEP_HISTORY_MS).map_err(other)?;
     let Some(last) = entries.last() else { return Ok(()) };
     let name = format!("{machine}-{}-{}.jsonl", last.hlc, entries.len());
-    if mine.contains(&name) {
-        return Ok(()); // never rewrite a file
+    // Never rewrite a file. Already there = a crash after writing it: just finish deleting the old ones.
+    if !mine.contains(&name) {
+        let mut out = Vec::new();
+        for e in &entries {
+            serde_json::to_writer(&mut out, e).map_err(other)?;
+            out.push(b'\n');
+        }
+        write_atomic(changes, &name, &out)?;
     }
-    let mut out = Vec::new();
-    for e in &entries {
-        serde_json::to_writer(&mut out, e).map_err(other)?;
-        out.push(b'\n');
-    }
-    write_atomic(changes, &name, &out)?;
     db.lock().unwrap().mark_seen(&name).map_err(other)?;
     // Only files this library has merged: one still arriving or held back isn't in the snapshot.
-    for n in &mine {
+    for n in mine.iter().filter(|n| **n != name) {
         if db.lock().unwrap().seen(n).map_err(other)? {
             fs::remove_file(changes.join(n))?;
         }
@@ -432,6 +432,117 @@ mod tests {
         assert!(unread.exists());
 
         for d in [folder, a_assets, b_assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+    /// Re-choosing the folder: the next round on the new folder pushes everything again (sync_pushed is cleared).
+    /// Regression: a round still running on the old folder used to mark the push done after the folder changed;
+    /// main.rs now changes the folder under the job lock, so this test drives the order that remains.
+    #[test]
+    fn new_folder_gets_the_whole_library() {
+        let (f1, f2, a_assets, b_assets) = (tmp("nf1"), tmp("nf2"), tmp("na"), tmp("nb"));
+        let a = Mutex::new(Db::memory().unwrap());
+        let b = Mutex::new(Db::memory().unwrap());
+        a.lock().unwrap().save_song(&song("s1", "Uno")).unwrap();
+        run(&a, &f1, &a_assets, &|_| {}).unwrap();
+        a.lock().unwrap().set_sync_folder(f2.to_str().unwrap()).unwrap();
+        run(&a, &f2, &a_assets, &|_| {}).unwrap();
+        run(&b, &f2, &b_assets, &|_| {}).unwrap();
+        assert!(b.lock().unwrap().song("s1").unwrap().is_some());
+        for d in [f1, f2, a_assets, b_assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    /// An asset that can't be read (Drive placeholder offline, antivirus lock) is reported, and the rest still merges:
+    /// after "discard" the library comes back.
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_asset_does_not_block_the_round() {
+        use std::os::unix::fs::PermissionsExt;
+        let (folder, a_assets, b_assets) = (tmp("uf"), tmp("ua"), tmp("ub"));
+        let a = Mutex::new(Db::memory().unwrap());
+        let b = Mutex::new(Db::memory().unwrap());
+        a.lock().unwrap().save_song(&song("s1", "Uno")).unwrap();
+        run(&a, &folder, &a_assets, &|_| {}).unwrap();
+        run(&b, &folder, &b_assets, &|_| {}).unwrap();
+        b.lock().unwrap().reset_synced().unwrap();
+        let bad = folder.join("assets").join(sha256(b"x"));
+        fs::write(&bad, b"x").unwrap();
+        fs::set_permissions(&bad, fs::Permissions::from_mode(0o000)).unwrap();
+        let r = run(&b, &folder, &b_assets, &|_| {});
+        fs::set_permissions(&bad, fs::Permissions::from_mode(0o644)).unwrap();
+        let r = r.unwrap();
+        assert!(r.problems.iter().any(|p| p.starts_with("file non copiato: ")), "{:?}", r.problems);
+        assert!(b.lock().unwrap().song("s1").unwrap().is_some());
+        for d in [folder, a_assets, b_assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    /// One entry this version can't read is held back alone: a compacted file is all of a PC's changes.
+    #[test]
+    fn unreadable_entry_holds_back_only_itself() {
+        let (folder, b_assets) = (tmp("hf"), tmp("hb"));
+        let b = Mutex::new(Db::memory().unwrap());
+        let good = Entry { hlc: "0000000000001.00000.eeee".into(), machine: "eeee".into(), kind: "song".into(), id: "s1".into(), data: Some(serde_json::to_value(song("s1", "Uno")).unwrap()) };
+        let odd = r#"{"hlc":"0000000000002.00000.eeee","machine":"eeee","kind":"song","id":"x","data":{"nope":1}}"#;
+        fs::create_dir_all(folder.join("changes")).unwrap();
+        fs::write(folder.join("changes").join("eeee-0000000000002.00000.eeee-2.jsonl"), format!("{}\n{odd}\n", serde_json::to_string(&good).unwrap())).unwrap();
+        run(&b, &folder, &b_assets, &|_| {}).unwrap();
+        assert!(b.lock().unwrap().song("s1").unwrap().is_some(), "the readable song was held back with the unreadable one");
+        for d in [folder, b_assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    /// A crash between writing the compacted file and deleting the old ones: the next compaction finishes the job.
+    #[test]
+    fn compaction_finishes_after_a_crash() {
+        let (folder, a_assets) = (tmp("kf"), tmp("ka"));
+        let a = Mutex::new(Db::memory().unwrap());
+        for i in 0..=COMPACT_AFTER {
+            a.lock().unwrap().save_song(&song("s1", &format!("v{i}"))).unwrap();
+            run(&a, &folder, &a_assets, &|_| {}).unwrap();
+        }
+        // Put back seen own files, as if the process died before deleting them.
+        let changes = folder.join("changes");
+        let machine = a.lock().unwrap().machine().to_string();
+        for i in 0..=COMPACT_AFTER {
+            let n = format!("{machine}-0000000000000.{i:05}.{machine}-1.jsonl");
+            fs::write(changes.join(&n), "{}\n").unwrap();
+            a.lock().unwrap().mark_seen(&n).unwrap();
+        }
+        compact(&a, &changes, &machine).unwrap();
+        assert_eq!(fs::read_dir(&changes).unwrap().count(), 1, "old files left behind");
+        for d in [folder, a_assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    /// Audit: two PCs sharing a machine id (app data copied) compact each other's files away; check that
+    /// nothing is lost for a third PC.
+    #[test]
+    fn cloned_machine_id_loses_nothing() {
+        let (dir, folder) = (tmp("cl"), tmp("clf"));
+        let (a1_assets, a2_assets, b_assets) = (tmp("cl1"), tmp("cl2"), tmp("clb"));
+        Db::open(&dir.join("a.sqlite")).unwrap();
+        fs::copy(dir.join("a.sqlite"), dir.join("a2.sqlite")).unwrap();
+        let a1 = Mutex::new(Db::open(&dir.join("a.sqlite")).unwrap());
+        let a2 = Mutex::new(Db::open(&dir.join("a2.sqlite")).unwrap());
+        let b = Mutex::new(Db::memory().unwrap());
+        assert_eq!(a1.lock().unwrap().machine(), a2.lock().unwrap().machine());
+        for i in 0..=COMPACT_AFTER {
+            a1.lock().unwrap().save_song(&song(&format!("a{i}"), "Uno")).unwrap();
+            run(&a1, &folder, &a1_assets, &|_| {}).unwrap();
+            a2.lock().unwrap().save_song(&song(&format!("z{i}"), "Due")).unwrap();
+            run(&a2, &folder, &a2_assets, &|_| {}).unwrap();
+        }
+        run(&a1, &folder, &a1_assets, &|_| {}).unwrap();
+        run(&a2, &folder, &a2_assets, &|_| {}).unwrap();
+        run(&b, &folder, &b_assets, &|_| {}).unwrap();
+        assert_eq!(b.lock().unwrap().song_count().unwrap(), 2 * (COMPACT_AFTER + 1));
+        for d in [dir, folder, a1_assets, a2_assets, b_assets] {
             fs::remove_dir_all(d).unwrap();
         }
     }

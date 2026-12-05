@@ -516,18 +516,20 @@ impl Db {
 
     /// Changes from other PCs (one sync file each, by name), merged in one transaction and remembered as seen.
     /// Already-known changes are ignored, so merging twice is harmless. Unknown kinds (a newer version) are skipped.
-    /// A file with an entry this PC can't read is held back whole (`Touched::skipped`), so one bad file never blocks the rest.
+    /// Entries this PC can't read are held back (`Touched::skipped` names their file, which stays unseen); the rest merge.
     pub fn merge(&mut self, files: &[(String, Vec<Entry>)]) -> Result<Touched> {
         let mut touched = Touched::default();
         let (mut themes, mut defaults) = (vec![], false);
         self.conn.execute_batch("BEGIN")?;
         let r = (|| {
             for (name, entries) in files {
-                if !entries.iter().all(Entry::readable) {
+                // Entries this PC can't read are held back on their own; the file stays unseen so they're tried again.
+                // Holding back the whole file would hide all of a PC's changes once its files are compacted into one.
+                let held = !entries.iter().all(Entry::readable);
+                if held {
                     touched.skipped.push(name.clone());
-                    continue;
                 }
-                for e in entries.iter().filter(|e| KINDS.contains(&e.kind.as_str())) {
+                for e in entries.iter().filter(|e| KINDS.contains(&e.kind.as_str()) && e.readable()) {
                     let Some(t) = parse_hlc(&e.hlc) else { continue };
                     self.clock = self.clock.max(t);
                     let json = e.data.as_ref().map(|d| d.to_string());
@@ -563,7 +565,9 @@ impl Db {
                         _ => touched.bible = true,
                     }
                 }
-                self.conn.execute("INSERT OR IGNORE INTO sync_seen (name) VALUES (?1)", [name])?;
+                if !held {
+                    self.conn.execute("INSERT OR IGNORE INTO sync_seen (name) VALUES (?1)", [name])?;
+                }
             }
             if !themes.is_empty() || defaults {
                 touched.settings = self.apply_settings(&themes)?;
@@ -1159,5 +1163,41 @@ mod tests {
         drop(db);
         assert_eq!(Db::open(&path).unwrap().settings().unwrap().output_monitor, "HDMI-1");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+    /// Discard is one transaction: a crash inside it leaves the library as it was, never with the log gone and the
+    /// themes still there (the next start would log them again as the newest edits).
+    #[test]
+    fn reset_is_all_or_nothing() {
+        let dir = std::env::temp_dir().join(format!("cd-reset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lib.sqlite");
+        let mut db = Db::open(&path).unwrap();
+        let mut s = db.settings().unwrap();
+        let mut t = s.themes[0].clone();
+        (t.id, t.name) = ("mine".into(), "Mio".into());
+        s.themes.push(t);
+        db.save_settings(&s).unwrap();
+        // A crash before COMMIT: make the settings write fail inside the transaction.
+        db.conn.execute_batch("CREATE TRIGGER boom BEFORE INSERT ON meta WHEN NEW.key = 'settings' BEGIN SELECT RAISE(ABORT, 'crash'); END").unwrap();
+        assert!(db.reset_synced().is_err());
+        db.conn.execute_batch("DROP TRIGGER boom").unwrap();
+        drop(db);
+        let db = Db::open(&path).unwrap();
+        assert!(db.settings().unwrap().themes.iter().any(|t| t.id == "mine"));
+        assert_eq!(db.local_changes("").unwrap().len(), 1, "the theme was logged again");
+        drop(db);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The "away" dialog names a deleted song by the version it deleted, not an empty line.
+    #[test]
+    fn away_names_deleted_items() {
+        let mut db = library();
+        let id = db.all_songs().unwrap()[0].id.clone();
+        let title = db.song(&id).unwrap().unwrap().title;
+        db.delete_song(&id).unwrap();
+        let e = db.local_changes("").unwrap().pop().unwrap();
+        assert!(e.data.is_none() && db.away_label(&e).unwrap().contains(&title));
     }
 }
