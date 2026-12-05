@@ -624,7 +624,7 @@
       <h3>{t('Copie')}</h3>
       {#each bk.list as b (b.name)}
         <div class="round">
-          <div class="round-head">
+          <div class="round-head bk">
             <b>{stamp(b.at)}</b>
             <span>{t(KINDS[b.kind])} · {mb(b.size)}</span>
             {#if askRestore !== b.name}
@@ -874,6 +874,8 @@
   .round { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
   .round-head span { color: var(--muted); }
+  .round-head.bk { align-items: center; }
+  .round-head.bk .plain { margin-left: auto; min-height: 36px; padding: 0 10px; }
   .round ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .round li { display: flex; gap: 10px; align-items: baseline; }
   .round li > span:nth-child(2) { flex: 1; min-width: 0; }
