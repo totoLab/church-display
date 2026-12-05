@@ -521,6 +521,7 @@ export const SERVER = {
   'nessun versetto nel file': 'no verses in the file',
   'manca il libro': 'the book is missing',
   'cartella non raggiungibile': 'folder not reachable',
+  'modifiche trattenute: nessuna notizia dagli altri PC da oltre 30 giorni': 'edits held back: no news from the other PCs for over 30 days',
   'Si può fare solo dal PC': 'This can only be done on the PC',
   'serve almeno un tema': 'at least one theme is needed',
   'canto non trovato': 'song not found',

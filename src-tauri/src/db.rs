@@ -425,6 +425,11 @@ impl Db {
         rows.collect()
     }
 
+    /// Whether this library has `machine`'s change `hlc` (or a later one); "" = nothing to have.
+    pub fn has_change(&self, machine: &str, hlc: &str) -> Result<bool> {
+        self.conn.query_row("SELECT ?2 = '' OR EXISTS (SELECT 1 FROM changes WHERE machine = ?1 AND hlc >= ?2)", [machine, hlc], |r| r.get(0))
+    }
+
     pub fn seen(&self, name: &str) -> Result<bool> {
         self.conn.query_row("SELECT count(*) FROM sync_seen WHERE name = ?1", [name], |r| r.get(0))
     }
@@ -440,12 +445,14 @@ impl Db {
         self.set_meta("sync_folder", folder)
     }
 
-    /// When the last sync round succeeded (Unix ms); set when the folder is chosen.
+    /// When this PC last heard from the others (Unix ms, its own clock): a round found another PC's new change file or
+    /// heartbeat, or there are no others (or only older versions, which send no heartbeat). Also set when the folder is
+    /// chosen, after "away" is answered and after a reset.
     pub fn set_sync_ok(&self, ms: u64) -> Result<()> {
         self.set_meta("sync_ok", &ms.to_string())
     }
 
-    /// This PC's unsent changes, if it has been away from the folder longer than `after_ms` (never recorded = not away).
+    /// This PC's unsent changes, if it hasn't heard from the others for longer than `after_ms` (never recorded = not away).
     pub fn away(&self, after_ms: u64) -> Result<Option<Vec<Entry>>> {
         let Some(ok) = self.meta("sync_ok")?.and_then(|v| v.parse::<u64>().ok()) else { return Ok(None) };
         if now_ms().saturating_sub(ok) < after_ms {

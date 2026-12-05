@@ -75,7 +75,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
 - Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, Files = PDF and video). Per PC: the output monitor, the startup screen and documents (PDF, video; never synced).
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
-- A PC back after a long time offline (over 30 days) with edits it never sent asks first: send them (last edit wins as usual) or discard them and resync the library from the folder (per-PC settings and documents are kept).
+- A PC back after a long time offline (over 30 days without news from the other PCs; a reachable Drive mirror doesn't count) holds its new edits back, and when the others' edits arrive asks first: send them (last edit wins as usual) or discard them and resync the library from the folder (per-PC settings and documents are kept).
 
 - Later (post-MVP): integration with the innari.it sync system. Scope and access still to be defined (see PLAN.md).
 

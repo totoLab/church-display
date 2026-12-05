@@ -35,8 +35,21 @@ Images and Bible files travel as `assets/<sha256>`.
   Not done: cleaning `assets/` (risk: deleting an image whose change file hasn't arrived yet) and files of PCs that no longer exist.
 - Own files are marked seen when written (`mark_seen`) instead of being filtered by name, so a reset can read them back.
   `retain_seen` drops names no longer in the folder.
-- **Away > 30 days with unsent edits** (`Db::away`, `meta.sync_ok` = last good round, set when the folder is chosen; unset = never asks):
-  the loop doesn't sync, state becomes `away` and `SyncState.away` lists the edits; Operator shows a dialog.
+- **Away = no news from the others for > 30 days** (`meta.sync_ok`, this PC's clock). A reachable folder proves nothing:
+  Drive/Dropbox/Syncthing are local mirrors, reachable with no internet for months, and anything pushed into them uploads
+  blindly when the net comes back. So "news" = another PC's change file not seen yet, or a new heartbeat
+  (`changes/<machine>.alive` = "<ms> <last HLC pushed>", rewritten daily or after a push; not `.jsonl`, so older versions ignore it;
+  seen-ness is stored in `sync_seen` as "<file> <content>"). `sync_ok` is stamped on a round with news, when no other PC writes
+  heartbeats (alone, or only older versions: old behaviour), when the folder is chosen, on "keep" and after a reset.
+  Silent > 30 days with unsent edits (`Db::away`): the round holds its push back (status «modifiche trattenute…»), still pulls
+  nothing new by definition. When news comes: if it carries others' change files, or a heartbeat names an HLC not here yet
+  (`Db::has_change`, covers Drive delivering lazily), `run` returns `Outcome::away` before pushing or merging:
+  state becomes `away` and `SyncState.away` lists the edits; Operator shows a dialog. Heartbeat-only news with nothing missing = no conflict, push.
+  Tests: `silent_mirror_holds_edits_and_asks`, `single_pc_never_asked`, `first_back_after_a_break_not_asked`.
+  Known limits: PCs that all came back together after a break, each with edits: the one hearing the other's edits first is asked;
+  a PC whose partners were all retired (their heartbeats stay in the folder) holds its edits from day 30 on, never asked
+  (nobody to conflict with); a new PC joining, or stopping and restarting sync (stamps `sync_ok`), lets them out. Deleting the
+  retired PCs' `.alive` files also ends it. Not verified on real Drive for desktop (Windows): lazy delivery is only simulated.
   `POST /api/sync/away {keep}`: keep = stamp `sync_ok` and sync as usual; discard = `Db::reset_synced` (songs, themes/defaults,
   Bibles, history, seen files; keeps per-PC settings, machine id, folder) and a round rebuilds from the folder. Phones don't show the dialog.
   Discard is refused unless the folder has change files (`has_changes`), takes a manual backup first, and holds the job lock.

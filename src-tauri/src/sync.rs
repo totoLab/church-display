@@ -25,6 +25,8 @@ pub struct Outcome {
     pub pushed: usize,
     /// What the round couldn't do (in Italian, like every core message), for the sync log and the status line.
     pub problems: Vec<String>,
+    /// Set instead of syncing: back from a long silence with edits of its own (`Db::away`); nothing was pushed or merged.
+    pub away: Option<Vec<Entry>>,
 }
 
 /// A file still arriving gets this long before it counts as stuck.
@@ -92,6 +94,27 @@ fn read_file(path: &Path, count: usize) -> Option<Vec<Entry>> {
 /// One sync round: copy assets both ways, push this PC's new changes, merge the other PCs' files.
 /// The database lock is only held for the database work, never while files are copied.
 /// `progress` gets the round's percentage after each step (a file copied or read, the push, the merge).
+/// This PC's heartbeat in `changes/`: "<Unix ms> <last HLC pushed>", rewritten daily or after a push, so the others hear
+/// from it even when it edits nothing. Not `.jsonl`: older versions ignore it.
+const ALIVE: &str = ".alive";
+const BEAT_MS: u64 = 24 * 3600 * 1000;
+/// Status message while edits are held back (translated in EN_ERRORS).
+const HELD: &str = "modifiche trattenute: nessuna notizia dagli altri PC da oltre 30 giorni";
+
+fn beat(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<()> {
+    let (name, now, pushed) = (format!("{machine}{ALIVE}"), crate::docs::now_ms(), db.lock().unwrap().pushed().map_err(other)?);
+    let old = fs::read_to_string(changes.join(&name)).unwrap_or_default();
+    let mut it = old.split_whitespace();
+    let (at, had) = (it.next().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0), it.next().unwrap_or_default());
+    if had != pushed || now.saturating_sub(at) >= BEAT_MS {
+        write_atomic(changes, &name, format!("{now} {pushed}").as_bytes())?;
+    }
+    Ok(())
+}
+
+/// How long without news from the other PCs before their new files make this PC ask about its own edits (`Db::away`).
+pub const AWAY_MS: u64 = 30 * 24 * 3600 * 1000;
+
 pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) -> io::Result<Outcome> {
     if !folder.is_dir() {
         return Err(other("cartella non raggiungibile"));
@@ -100,14 +123,27 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     fs::create_dir_all(&changes)?;
     fs::create_dir_all(&remote_assets)?;
     let machine = db.lock().unwrap().machine().to_string();
+    let own = format!("{machine}-");
 
     // Count the work first, so the percentage only goes up.
     let up = missing(assets, &remote_assets)?;
     let down = missing(&remote_assets, assets)?;
     let mut pending = vec![]; // files not merged yet
     let mut listed = std::collections::HashSet::new();
+    let mut beats = vec![]; // other PCs' heartbeats not seen before: (machine, HLC they had pushed)
+    let mut modern = false; // another PC writes heartbeats (none, or only older versions: every round counts as news)
     for e in fs::read_dir(&changes)?.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
+        if let Some(m) = name.strip_suffix(ALIVE).filter(|m| *m != machine) {
+            let Ok(beat) = fs::read_to_string(e.path()) else { continue };
+            let key = format!("{name} {}", beat.trim()); // remembered as seen per content: a new beat is news
+            modern = true;
+            listed.insert(key.clone());
+            if !db.lock().unwrap().seen(&key).map_err(other)? {
+                beats.push((m.to_string(), beat.split_whitespace().nth(1).unwrap_or_default().to_string(), key));
+            }
+            continue;
+        }
         let Some(stem) = name.strip_suffix(".jsonl") else { continue };
         let Some((_, count)) = stem.rsplit_once('-') else { continue };
         let Ok(count) = count.parse::<usize>() else { continue };
@@ -119,6 +155,22 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
         pending.push((name, count));
     }
     db.lock().unwrap().retain_seen(&listed).map_err(other)?;
+    // A reachable folder proves nothing (Drive & co. are local mirrors, there with no internet for months): what proves
+    // this PC is connected is news from the others, a change file or a new heartbeat. After a long silence its own edits
+    // are held back (a mirror would upload them blindly later), until news comes: if the others bring edits of their own
+    // (or say they pushed some not here yet), ask first (`Db::away`); if not, nothing conflicts, so send.
+    let heard = !beats.is_empty() || pending.iter().any(|(n, _)| !n.starts_with(&own));
+    let mut hold = false;
+    if modern {
+        let db = db.lock().unwrap();
+        if let Some(unsent) = db.away(AWAY_MS).map_err(other)? {
+            let behind = beats.iter().map(|(m, hlc, _)| db.has_change(m, hlc)).collect::<rusqlite::Result<Vec<_>>>().map_err(other)?;
+            if pending.iter().any(|(n, _)| !n.starts_with(&own)) || behind.contains(&false) {
+                return Ok(Outcome { away: Some(unsent), ..Outcome::default() });
+            }
+            hold = !heard;
+        }
+    }
     let total = up.len() + down.len() + pending.len() + 2; // + push + merge
     let mut done = 0;
     let mut step = || {
@@ -165,7 +217,10 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     }
 
     // Push.
-    let mine = {
+    let mine = if hold {
+        problems.push(HELD.into());
+        vec![]
+    } else {
         let db = db.lock().unwrap();
         db.local_changes(&db.pushed().map_err(other)?).map_err(other)?
     };
@@ -197,6 +252,15 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
     if !files.is_empty() {
         out.touched = db.lock().unwrap().merge(&files).map_err(other)?;
     }
+    // Heard from the others; with none, or only older versions without heartbeats, every round counts (as before).
+    if heard || !modern {
+        let db = db.lock().unwrap();
+        for (_, _, key) in &beats {
+            db.mark_seen(key).map_err(other)?;
+        }
+        db.set_sync_ok(crate::docs::now_ms()).map_err(other)?;
+    }
+    beat(db, &changes, &machine)?;
     for name in &out.touched.skipped {
         problems.push(format!("file di una versione più recente, aggiorna il programma: {name}"));
     }
@@ -289,6 +353,11 @@ mod tests {
         d
     }
 
+    /// Change files in the folder (heartbeats aside).
+    fn jsonl(folder: &Path) -> usize {
+        fs::read_dir(folder.join("changes")).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".jsonl")).count()
+    }
+
     fn song(id: &str, title: &str) -> Song {
         Song { id: id.into(), book: "L".into(), number: 1, title: title.into(), sections: vec![Section { label: "S1".into(), text: "testo".into() }] }
     }
@@ -307,7 +376,7 @@ mod tests {
         let hash = bible_asset(&a_assets, &bible).unwrap();
         a.lock().unwrap().add_bible(&bible, &hash).unwrap();
         run(&a, &folder, &a_assets, &|_| {}).unwrap();
-        assert_eq!(fs::read_dir(folder.join("changes")).unwrap().count(), 1); // one file per push
+        assert_eq!(jsonl(&folder), 1); // one file per push
 
         let steps = std::cell::RefCell::new(vec![]);
         let got = run(&b, &folder, &b_assets, &|p| steps.borrow_mut().push(p)).unwrap();
@@ -385,7 +454,7 @@ mod tests {
         let (a_assets, b_assets) = (tmp("c-a"), tmp("c-b"));
         let a = Mutex::new(Db::memory().unwrap());
         let b = Mutex::new(Db::memory().unwrap());
-        let files = || fs::read_dir(folder.join("changes")).unwrap().count();
+        let files = || jsonl(&folder);
 
         // A pushes one file per round; past the limit they fold into one, and the latest version survives.
         for i in 0..=COMPACT_AFTER {
@@ -514,7 +583,7 @@ mod tests {
             a.lock().unwrap().mark_seen(&n).unwrap();
         }
         compact(&a, &changes, &machine).unwrap();
-        assert_eq!(fs::read_dir(&changes).unwrap().count(), 1, "old files left behind");
+        assert_eq!(jsonl(&folder), 1, "old files left behind");
         for d in [folder, a_assets] {
             fs::remove_dir_all(d).unwrap();
         }
@@ -543,6 +612,94 @@ mod tests {
         run(&b, &folder, &b_assets, &|_| {}).unwrap();
         assert_eq!(b.lock().unwrap().song_count().unwrap(), 2 * (COMPACT_AFTER + 1));
         for d in [dir, folder, a1_assets, a2_assets, b_assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    /// Google Drive for desktop: each PC writes to its own local mirror; "online" = the mirrors swap their files.
+    fn drive(from: &Path, to: &Path) {
+        fs::create_dir_all(to.join("changes")).unwrap();
+        for e in fs::read_dir(from.join("changes")).unwrap().flatten() {
+            fs::copy(e.path(), to.join("changes").join(e.file_name())).unwrap();
+        }
+    }
+
+    const LONG_AGO: u64 = 31 * 24 * 3600 * 1000;
+
+    fn pair(name: &str) -> (Mutex<Db>, Mutex<Db>, std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+        let (a, b) = (Mutex::new(Db::memory().unwrap()), Mutex::new(Db::memory().unwrap()));
+        let (fa, fb, assets) = (tmp(&format!("{name}-fa")), tmp(&format!("{name}-fb")), tmp(&format!("{name}-as")));
+        a.lock().unwrap().save_song(&song("s1", "Start")).unwrap();
+        run(&a, &fa, &assets, &|_| {}).unwrap();
+        drive(&fa, &fb);
+        run(&b, &fb, &assets, &|_| {}).unwrap();
+        drive(&fb, &fa);
+        run(&a, &fa, &assets, &|_| {}).unwrap();
+        (a, b, fa, fb, assets)
+    }
+
+    /// The folder (a Drive mirror) stays reachable, but nothing comes from the others for over 30 days: B's edits are held
+    /// back, not put in the mirror; when A's edits arrive, B is asked before anything goes out or comes in.
+    #[test]
+    fn silent_mirror_holds_edits_and_asks() {
+        let (a, b, fa, fb, assets) = pair("away");
+        b.lock().unwrap().set_sync_ok(crate::docs::now_ms() - LONG_AGO).unwrap();
+        b.lock().unwrap().save_song(&song("s1", "B offline")).unwrap();
+        let before = jsonl(&fb);
+        let o = run(&b, &fb, &assets, &|_| {}).unwrap();
+        assert!(o.away.is_none() && o.pushed == 0 && o.problems == [HELD]);
+        assert_eq!(jsonl(&fb), before, "held edits must not reach the mirror");
+
+        a.lock().unwrap().save_song(&song("s1", "A meanwhile")).unwrap();
+        run(&a, &fa, &assets, &|_| {}).unwrap();
+        drive(&fa, &fb); // B is back online
+        let o = run(&b, &fb, &assets, &|_| {}).unwrap();
+        assert_eq!(o.away.unwrap().len(), 1);
+        assert_eq!((jsonl(&fb), b.lock().unwrap().song("s1").unwrap().unwrap().title.as_str()), (before + 1, "B offline")); // nothing in or out
+
+        // «Invia le mie modifiche»: the round goes on as usual, last edit wins.
+        b.lock().unwrap().set_sync_ok(crate::docs::now_ms()).unwrap();
+        let o = run(&b, &fb, &assets, &|_| {}).unwrap();
+        assert!(o.away.is_none() && o.pushed == 1 && o.touched.songs);
+        for d in [fa, fb, assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    /// One PC alone (or only older versions without heartbeats) is never "away", however long.
+    #[test]
+    fn single_pc_never_asked() {
+        let (a, folder, assets) = (Mutex::new(Db::memory().unwrap()), tmp("solo"), tmp("solo-as"));
+        a.lock().unwrap().set_sync_ok(1).unwrap();
+        a.lock().unwrap().save_song(&song("s1", "Solo")).unwrap();
+        let o = run(&a, &folder, &assets, &|_| {}).unwrap();
+        assert!(o.away.is_none() && o.pushed == 1 && o.problems.is_empty());
+        assert!(a.lock().unwrap().away(LONG_AGO).unwrap().is_none());
+        for d in [folder, assets] {
+            fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    /// Everybody offline (a summer break): A, back first, holds its edits; B comes back with nothing new, its heartbeat
+    /// says so, and A sends without being asked.
+    #[test]
+    fn first_back_after_a_break_not_asked() {
+        let (a, b, fa, fb, assets) = pair("break");
+        let old = crate::docs::now_ms() - LONG_AGO;
+        a.lock().unwrap().set_sync_ok(old).unwrap();
+        b.lock().unwrap().set_sync_ok(old).unwrap();
+        a.lock().unwrap().save_song(&song("s2", "A summer")).unwrap();
+        assert_eq!(run(&a, &fa, &assets, &|_| {}).unwrap().pushed, 0); // nobody heard yet: held
+
+        let beat = fb.join("changes").join(format!("{}{ALIVE}", b.lock().unwrap().machine()));
+        fs::remove_file(&beat).unwrap(); // stands for "a day has passed": B writes a new heartbeat
+        assert!(run(&b, &fb, &assets, &|_| {}).unwrap().away.is_none());
+        assert!(beat.exists());
+        drive(&fb, &fa);
+        let o = run(&a, &fa, &assets, &|_| {}).unwrap();
+        assert!(o.away.is_none() && o.pushed == 1);
+        assert!(a.lock().unwrap().away(LONG_AGO).unwrap().is_none()); // heard from B
+        for d in [fa, fb, assets] {
             fs::remove_dir_all(d).unwrap();
         }
     }

@@ -133,7 +133,6 @@ struct AwayItem {
 }
 
 /// A PC offline longer than this, with edits it never sent, asks before syncing.
-const AWAY_MS: u64 = 30 * 24 * 3600 * 1000;
 
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -1152,17 +1151,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
             }
         }
         let syncing = backed_up.is_ok() && !folder.is_empty();
-        let away = if syncing { core.db.lock().unwrap().away(AWAY_MS).ok().flatten() } else { None };
-        if let Some(unsent) = away {
-            let items = {
-                let db = core.db.lock().unwrap();
-                // One line per item, as it is now (a song created then deleted is one "deleted" line).
-                let mut seen = std::collections::HashSet::new();
-                let latest: Vec<_> = unsent.iter().rev().filter(|e| seen.insert((&e.kind, &e.id))).collect();
-                latest.into_iter().rev().map(|e| AwayItem { kind: e.kind.clone(), label: db.away_label(e).unwrap_or_default(), deleted: e.data.is_none() }).collect()
-            };
-            core.set_sync(|s| (s.state, s.away) = ("away".into(), items));
-        } else if syncing {
+        if syncing {
             core.set_sync(|s| (s.progress, s.busy) = (Some(0), "sync".into()));
             // Tell clients only when the whole percentage changes.
             let report = |p: u8| {
@@ -1174,6 +1163,16 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
             core.set_sync(|s| (s.progress, s.busy) = (None, String::new()));
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
             match result {
+                Ok(sync::Outcome { away: Some(unsent), .. }) => {
+                    let items = {
+                        let db = core.db.lock().unwrap();
+                        // One line per item, as it is now (a song created then deleted is one "deleted" line).
+                        let mut seen = std::collections::HashSet::new();
+                        let latest: Vec<_> = unsent.iter().rev().filter(|e| seen.insert((&e.kind, &e.id))).collect();
+                        latest.into_iter().rev().map(|e| AwayItem { kind: e.kind.clone(), label: db.away_label(e).unwrap_or_default(), deleted: e.data.is_none() }).collect()
+                    };
+                    core.set_sync(|s| (s.state, s.away) = ("away".into(), items));
+                }
                 Ok(mut o) => {
                     let mut applied = std::mem::take(&mut o.touched.applied);
                     let more = applied.len().saturating_sub(LOG_ITEMS);
@@ -1185,7 +1184,6 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                         core.log_round(Round { at: now, pushed: o.pushed, applied, more, error: problems.clone() });
                     }
                     core.synced(o);
-                    let _ = core.db.lock().unwrap().set_sync_ok(now);
                     core.set_sync(|s| (s.state, s.message, s.last) = ("ok".into(), problems, now));
                 }
                 Err(e) => {
