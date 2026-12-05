@@ -514,6 +514,7 @@ export const SERVER = {
   'nessun versetto nel file': 'no verses in the file',
   'manca il libro': 'the book is missing',
   'cartella non raggiungibile': 'folder not reachable',
+  'Si può fare solo dal PC': 'This can only be done on the PC',
   'serve almeno un tema': 'at least one theme is needed',
   'canto non trovato': 'song not found',
   'Bibbia non trovata': 'Bible not found',

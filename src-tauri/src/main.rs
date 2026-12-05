@@ -1339,6 +1339,16 @@ fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn st
 /// The packaged app's pages are served from `tauri.localhost` (Windows) or `tauri://` (Linux), so their calls to this
 /// server are cross-origin and the webview drops the replies without these headers. Only those two origins are allowed,
 /// so a website open in a browser can't read the library.
+/// Sync and backups change or wipe the whole library: only from this PC (its window talks to 127.0.0.1), never from a
+/// phone on the Wi-Fi (no PIN). In `vite` dev every request comes through the proxy, so this doesn't apply there.
+async fn pc_only(axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, req: Request, next: Next) -> Response {
+    let p = req.uri().path();
+    if req.method() == Method::POST && (p.starts_with("/api/sync/") || p.starts_with("/api/backups")) && !peer.ip().is_loopback() {
+        return err(StatusCode::FORBIDDEN, "Si può fare solo dal PC");
+    }
+    next.run(req).await
+}
+
 async fn app_cors(req: Request, next: Next) -> Response {
     let origin = req.headers().get(header::ORIGIN)
         .filter(|o| matches!(o.as_bytes(), b"http://tauri.localhost" | b"tauri://localhost")).cloned();
@@ -1483,10 +1493,10 @@ fn main() {
             let router = router.route("/api/debug", get(debug));
             let core_for_watch = core.clone();
             app.manage(core.clone());
-            let router = router.fallback(asset).layer(middleware::from_fn(app_cors)).with_state(core);
+            let router = router.fallback(asset).layer(middleware::from_fn(app_cors)).layer(middleware::from_fn(pc_only)).with_state(core);
             tauri::async_runtime::spawn(async move {
                 let l = tokio::net::TcpListener::bind(("0.0.0.0", port())).await.unwrap_or_else(|e| panic!("port {}: {e}", port()));
-                axum::serve(l, router).await.unwrap();
+                axum::serve(l, router.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap();
             });
             if headless() {
                 if let Some(w) = app.get_webview_window("main") {
