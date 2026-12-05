@@ -169,7 +169,7 @@ fn parse_hlc(h: &str) -> Option<(u64, u32)> {
 }
 
 /// How the sync log names a change: "12. Titolo (Raccolta)", a theme's name, the Bible's translation.
-pub fn label(kind: &str, data: Option<&serde_json::Value>) -> String {
+fn label(kind: &str, data: Option<&serde_json::Value>) -> String {
     let s = |k: &str| data.and_then(|d| d.get(k)).and_then(|v| v.as_str()).unwrap_or("").to_string();
     match kind {
         "song" => {
@@ -460,15 +460,26 @@ impl Db {
     pub fn reset_synced(&mut self) -> Result<()> {
         let (mut s, fresh) = (self.settings()?, Settings::default());
         (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes);
+        // One transaction: a crash after the log is gone but before the settings are reset would make the next start
+        // log the discarded themes again, as the newest edits.
         self.conn.execute_batch(
             "BEGIN;
              DELETE FROM changes; DELETE FROM songs; DELETE FROM songs_fts; DELETE FROM sync_seen;
              DELETE FROM bibles; DELETE FROM bible_verses;
-             DELETE FROM meta WHERE key IN ('sync_pushed', 'bible', 'bible_hash');
-             COMMIT;",
+             DELETE FROM meta WHERE key IN ('sync_pushed', 'bible', 'bible_hash');",
         )?;
-        self.write_settings(&s)?;
-        self.set_sync_ok(now_ms())
+        let r = self.write_settings(&s).and_then(|_| self.set_sync_ok(now_ms()));
+        self.conn.execute_batch(if r.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
+        r
+    }
+
+    /// How the "away" dialog names an unsent change; a deletion is named by the version it deleted.
+    pub fn away_label(&self, e: &Entry) -> Result<String> {
+        let data = match &e.data {
+            Some(d) => Some(d.clone()),
+            None => self.last_version(&e.kind, &e.id)?,
+        };
+        Ok(label(&e.kind, data.as_ref()))
     }
 
     /// This PC's own history for a compacted sync file: the latest change of every item, plus everything newer than

@@ -1154,7 +1154,13 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
         let syncing = backed_up.is_ok() && !folder.is_empty();
         let away = if syncing { core.db.lock().unwrap().away(AWAY_MS).ok().flatten() } else { None };
         if let Some(unsent) = away {
-            let items = unsent.iter().map(|e| AwayItem { kind: e.kind.clone(), label: db::label(&e.kind, e.data.as_ref()), deleted: e.data.is_none() }).collect();
+            let items = {
+                let db = core.db.lock().unwrap();
+                // One line per item, as it is now (a song created then deleted is one "deleted" line).
+                let mut seen = std::collections::HashSet::new();
+                let latest: Vec<_> = unsent.iter().rev().filter(|e| seen.insert((&e.kind, &e.id))).collect();
+                latest.into_iter().rev().map(|e| AwayItem { kind: e.kind.clone(), label: db.away_label(e).unwrap_or_default(), deleted: e.data.is_none() }).collect()
+            };
             core.set_sync(|s| (s.state, s.away) = ("away".into(), items));
         } else if syncing {
             core.set_sync(|s| (s.progress, s.busy) = (Some(0), "sync".into()));
