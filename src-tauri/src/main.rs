@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod backup;
 mod bible;
 mod db;
 mod docs;
@@ -116,6 +117,10 @@ struct SyncState {
     last: u64,
     /// Percentage of the round in progress; `None` between rounds.
     progress: Option<u8>,
+    /// What the core is busy with: "backup" | "sync" | "restore" | "" (nothing).
+    busy: String,
+    /// Why the last backup failed ("" = fine). Sync does not run until a backup succeeds.
+    backup_error: String,
 }
 
 #[derive(Deserialize)]
@@ -168,6 +173,9 @@ struct Core {
     phones: AtomicUsize,
     tx: broadcast::Sender<String>,
     app: tauri::AppHandle,
+    /// Held for a whole backup, restore or sync round: they never run together.
+    job: Mutex<()>,
+    backups: std::path::PathBuf,
 }
 type Shared = Arc<Core>;
 
@@ -1045,14 +1053,45 @@ async fn sync_stop(State(core): State<Shared>) -> Response {
     Json(serde_json::json!({ "ok": true })).into_response()
 }
 
+const BACKUP_FAILED: &str = "Backup non riuscito: ";
+
 /// Background sync: at startup, a few seconds after a local change, on "Sincronizza ora", and every 2 minutes.
 /// Never on the live path: a slow or missing folder only shows up as the header dot.
 fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
     use std::time::Duration;
     loop {
         let folder = core.db.lock().unwrap().sync_folder().unwrap_or_default();
-        if !folder.is_empty() {
-            core.set_sync(|s| s.progress = Some(0));
+        let job = core.job.lock().unwrap();
+        // First thing of the day: a backup, even with sync off. If it fails, no sync until it works.
+        core.set_sync(|s| s.busy = "backup".into());
+        let backed_up = backup::daily(&core.db, &core.backups);
+        core.set_sync(|s| s.busy.clear());
+        match &backed_up {
+            Ok(_) => core.set_sync(|s| {
+                if !s.backup_error.is_empty() {
+                    s.backup_error.clear();
+                    if s.message.starts_with(BACKUP_FAILED) {
+                        (s.state, s.message) = (if s.folder.is_empty() { "off" } else { "ok" }.into(), String::new());
+                    }
+                }
+            }),
+            Err(e) => {
+                let msg = format!("{BACKUP_FAILED}{e}");
+                eprintln!("{msg}");
+                if core.rounds().first().is_none_or(|r| r.error != msg) {
+                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+                    core.log_round(Round { at: now, pushed: 0, applied: vec![], more: 0, error: msg.clone() });
+                }
+                core.set_sync(|s| {
+                    s.backup_error = msg.clone();
+                    if !s.folder.is_empty() {
+                        (s.state, s.message) = ("error".into(), msg.clone());
+                    }
+                });
+            }
+        }
+        if backed_up.is_ok() && !folder.is_empty() {
+            core.set_sync(|s| (s.progress, s.busy) = (Some(0), "sync".into()));
             // Tell clients only when the whole percentage changes.
             let report = |p: u8| {
                 if core.live.lock().unwrap().sync.progress != Some(p) {
@@ -1060,7 +1099,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                 }
             };
             let result = sync::run(&core.db, std::path::Path::new(&folder), &core.assets, &report);
-            core.set_sync(|s| s.progress = None);
+            core.set_sync(|s| (s.progress, s.busy) = (None, String::new()));
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
             match result {
                 Ok(mut o) => {
@@ -1083,6 +1122,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                 }
             }
         }
+        drop(job);
         match rx.recv_timeout(Duration::from_secs(120)) {
             // A local change: wait for the edits to settle, then push them together.
             // Stops early on "sync now"; a disconnect is caught on the next turn.
@@ -1091,6 +1131,66 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
     }
+}
+
+fn backups_json(core: &Core) -> Response {
+    let keep = core.db.lock().unwrap().backup_keep().unwrap_or(10);
+    Json(serde_json::json!({ "keep": keep, "dir": core.backups.to_string_lossy(), "list": backup::list(&core.backups) })).into_response()
+}
+
+async fn backups_get(State(core): State<Shared>) -> Response {
+    backups_json(&core)
+}
+
+/// Run `f` with the job lock, marking the core busy; refuses while a sync round or another backup is running.
+fn exclusive<T>(core: &Core, busy: &str, f: impl FnOnce() -> Result<T, String>) -> Result<T, Response> {
+    let Ok(_job) = core.job.try_lock() else { return Err(err(StatusCode::CONFLICT, "Sincronizzazione o backup in corso")) };
+    core.set_sync(|s| s.busy = busy.into());
+    let r = f();
+    core.set_sync(|s| s.busy.clear());
+    r.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e))
+}
+
+async fn backup_now(State(core): State<Shared>) -> Response {
+    match exclusive(&core, "backup", || backup::make(&core.db, &core.backups, "manual")) {
+        Ok(_) => backups_json(&core),
+        Err(r) => r,
+    }
+}
+
+#[derive(Deserialize)]
+struct KeepBody {
+    n: usize,
+}
+
+async fn backups_keep(State(core): State<Shared>, Json(b): Json<KeepBody>) -> Response {
+    let n = b.n.clamp(1, 100);
+    if let Err(e) = core.db.lock().unwrap().set_backup_keep(n) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    backup::trim(&core.backups, n);
+    backups_json(&core)
+}
+
+/// Bring a backup's songs, themes, defaults and Bibles back as new edits (see backup.rs). Syncs afterwards.
+async fn backup_restore(State(core): State<Shared>, Path(name): Path<String>) -> Response {
+    let r = exclusive(&core, "restore", || {
+        backup::make(&core.db, &core.backups, "restore")?;
+        backup::restore(&mut core.db.lock().unwrap(), &core.backups, &name, &core.assets)
+    });
+    let counts = match r {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let (s, bible) = {
+        let db = core.db.lock().unwrap();
+        (db.settings().unwrap_or_default(), db.bible().ok().flatten())
+    };
+    *core.settings.lock().unwrap() = s;
+    core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, applied: vec![] }, bible, pushed: 0 });
+    core.broadcast();
+    let _ = core.kick.send(true);
+    Json(counts).into_response()
 }
 
 const MAX_ASSET: usize = 25 * 1024 * 1024;
@@ -1241,7 +1341,7 @@ fn main() {
             let (kick, kicked) = mpsc::channel();
             let core = Arc::new(Core {
                 db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), docs: Mutex::new(docs), assets,
-                phones: AtomicUsize::new(0), tx, app: app.handle().clone(),
+                phones: AtomicUsize::new(0), tx, app: app.handle().clone(), job: Mutex::new(()), backups: app.path().app_data_dir()?.join("backups"),
             });
             {
                 let mut l = core.live.lock().unwrap();
@@ -1293,6 +1393,9 @@ fn main() {
                 .route("/api/docs/{hash}/file", get(doc_file))
                 .route("/api/docs/{hash}/delete", post(doc_delete))
                 .route("/api/docs/{hash}/thumb/{page}", get(doc_thumb).post(doc_put_thumb).layer(DefaultBodyLimit::max(MAX_ASSET)))
+                .route("/api/backups", get(backups_get).post(backup_now))
+                .route("/api/backups/keep", post(backups_keep))
+                .route("/api/backups/{name}/restore", post(backup_restore))
                 .route("/api/sync/pick", post(sync_pick))
                 .route("/api/sync/now", post(sync_now))
                 .route("/api/sync/log", get(sync_log))

@@ -343,6 +343,33 @@ impl Db {
         }
     }
 
+    // ---- backups (see backup.rs) ----
+
+    /// A consistent copy of the library at `path` (must not exist), safe while the app runs.
+    pub fn backup_to(&self, path: &Path) -> Result<()> {
+        self.conn.execute("VACUUM INTO ?1", [path.to_string_lossy().as_ref()]).map(|_| ())
+    }
+
+    /// Local date and time as it goes in a backup's name: `2026-12-05_110203`.
+    pub fn stamp(&self) -> Result<String> {
+        self.conn.query_row("SELECT strftime('%Y-%m-%d_%H%M%S', 'now', 'localtime')", [], |r| r.get(0))
+    }
+
+    /// How many backups to keep (per PC; default 10).
+    pub fn backup_keep(&self) -> Result<usize> {
+        Ok(self.meta("backup_keep")?.and_then(|v| v.parse().ok()).unwrap_or(10))
+    }
+
+    pub fn set_backup_keep(&self, n: usize) -> Result<()> {
+        self.set_meta("backup_keep", &n.to_string())
+    }
+
+    /// Every song, for restoring a backup.
+    pub fn all_songs(&self) -> Result<Vec<Song>> {
+        let ids: Vec<String> = self.conn.prepare("SELECT id FROM songs")?.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+        ids.iter().filter_map(|id| self.song(id).transpose()).collect()
+    }
+
     // ---- sync (see sync.rs) ----
 
     /// This PC's changes after `after` (an HLC; "" = all), oldest first: what still has to go to the sync folder.
