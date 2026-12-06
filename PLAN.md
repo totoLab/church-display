@@ -184,6 +184,59 @@ Documenti store, tab, preview and phone list, and adds one new live kind.
 
 **Not doing**: PowerPoint (export it to PDF), loop, volume, playlists, audio-only files.
 
+## Auto-update (M2)
+Tauri's own updater (`tauri-plugin-updater`) reading GitHub Releases. Nothing of ours runs on a server.
+
+**Blocker: the repo is private.** The updater downloads `latest.json` and the installers without logging in, and a token
+can't ship inside an open-source app. Either make `church-display` public (MIT anyway; `samples/` was never committed:
+check the history first with `git log --all -- samples`), or publish releases to a second, public repo
+(`church-display-releases`; CI pushes there with a fine-grained token). Recommended: make it public.
+
+**Release pipeline** (`.github/workflows/build.yml`, already runs on `v*` tags)
+1. The version-bump PR merges as today (`npm version X.Y.Z --no-git-tag-version`), then `git tag vX.Y.Z && git push --tags`.
+2. A first step fails the build if the tag isn't `v` + `package.json`'s version.
+3. Build with `tauri-apps/tauri-action` instead of the bare `tauri build`: same matrix (ubuntu-22.04 AppImage, windows),
+   `releaseDraft: true`, `includeUpdaterJson: true`, release notes generated from the merged PRs. It uploads the
+   installers, their `.sig` files and one `latest.json` that lists both platforms. This replaces the 2026-11-28 "no
+   tauri-action" decision: back then we only needed artifacts, now we need a release plus `latest.json`.
+4. Signing: `npx tauri signer generate`; the public key goes in `tauri.conf.json` (`plugins.updater.pubkey`), the private
+   key and its password in repo secrets `TAURI_SIGNING_PRIVATE_KEY` / `_PASSWORD`, plus `bundle.createUpdaterArtifacts: true`.
+   Keep a copy of the private key in a password manager: **lose it and installed copies can never update again**
+   (they'd need a manual reinstall). This is not Windows code signing (SmartScreen); that stays out.
+5. The draft is the gate: install its assets by hand on the home Linux PC, then press Publish on GitHub. Only a published,
+   non-prerelease release is what `releases/latest/download/latest.json` points at, so the church PCs never see a draft.
+
+**Windows installer: MSI or NSIS.** The updater handles both. MSI installs per machine, so every update asks for an
+admin password (UAC); NSIS (`setup.exe`, per user) updates silently. Recommended: switch to NSIS. One-time move on the
+church PC: uninstall the MSI, install the NSIS `setup.exe`; the library and settings live in the app data folder
+(keyed by the identifier) and survive. Linux: only the AppImage self-updates (it must sit in a folder the user can write).
+
+**In the app** (Rust side, like everything else; no JS plugin, no capabilities file)
+- `tauri-plugin-updater` + `tauri-plugin-process` (restart). Endpoint
+  `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`.
+- Check: at startup and then once a day, in its own task (never blocks sync or the screen). Offline or GitHub down =
+  silently "no news". Per-PC switch «Controlla aggiornamenti» (Settings → Generale, default on).
+- `GET /api/update` → `{current, available: {version, notes} | null, state: idle|downloading|error, progress}`;
+  `POST /api/update/install`. The POST goes through `pc_only` (phones can't trigger it).
+- Install is **only on a click**, never by itself: it restarts the app and the projector goes black for a few seconds.
+  Sequence: take the sync/backup lock (409 if busy) → a backup tagged `-update` (fails = no update) → download with
+  progress → install → restart. On Windows the installer closes and relaunches the app.
+- UI: next to the version in the bottom-left of Settings: «Disponibile la 0.12.0 · Aggiorna e riavvia», with a
+  confirm («L'app si riavvia e lo schermo si spegne per qualche secondo. Non farlo durante il culto.»), the notes and a
+  progress bar. A small dot on the Settings button in the operator window when an update is waiting. Phone: nothing.
+  No keyboard shortcut (not used live). IT/EN strings.
+- Sync already says «file di una versione più recente, aggiorna il programma» when another PC is ahead: that message
+  gets the same «Aggiorna» button.
+
+**Rollback**: the updater never goes back a version. A bad release is fixed by publishing a newer one (revert + patch
+bump). In an emergency: download the old installer from Releases and restore the `-update` backup.
+
+**Tests**: the version-vs-tag check in CI; one Rust test that the update endpoint refuses a non-loopback POST.
+End to end by hand: a debug-only env var `CD_UPDATE_URL` points the updater at a local `latest.json`
+(`python -m http.server`) so 0.x → 0.x+1 can be tried without publishing anything.
+
+**Not doing**: beta/prerelease channels, delta updates, forced or scheduled installs, macOS packages.
+
 ## Operator UI (one screen)
 ```
 ┌ Search [songs | bible] ─┬─ Slides of selected item ─┬─ Live ──────────┐
@@ -235,6 +288,7 @@ Documenti store, tab, preview and phone list, and adds one new live kind.
 - Production test in church: 2026-12-01.
 
 **M2**
+- Auto-update from GitHub Releases (see "Auto-update (M2)"). Blocked on the private repo and the MSI/NSIS choice.
 - Confidence monitor (current + next slide, clock).
 - OpenLP import.
 - PDF display ✔ built (see "PDF display" above and kb/pdf.md); checked in Chromium, still to check on WebKitGTK (Linux) and on the church PC.
@@ -252,6 +306,7 @@ Small issues raised during use, not yet scheduled.
   the part on screen. Alternatives: an arrow pad shown only when zoomed, or leave framing to the operator.
 
 ## Risks
+- **Updater signing key**: if the private key is lost, installed copies can't update any more. Keep a copy outside GitHub.
 - **VideoPsalm format is undocumented**: verify in M0 with real files.
 - **Folder sync tools**: they upload files late or half-written. Write to a temp name and rename; skip unreadable files and retry next round.
 - **Output monitor on Wayland**: GNOME reports no primary monitor and ignores app-set window positions. Pick the monitor the operator window is *not* on, and use `set_fullscreen_on_monitor`, never `position()`. GNOME (Mutter 51) also ignores the monitor in fullscreen requests, so the chosen monitor only works there by luck; Super+Shift+arrow moves it by hand. On Windows, verified with two monitors (see kb/windows.md).
@@ -262,6 +317,7 @@ Small issues raised during use, not yet scheduled.
 - **Audio device**: video sound goes to the system's default output, not necessarily the projector's HDMI.
 
 ## Open decisions
+- **Auto-update**: make the repo public or use a separate public releases repo; keep MSI or move the church PC to NSIS.
 - **What else goes in Settings** beyond the output monitor, themes, sync folder and language (e.g. remote address).
 - **innari.it integration**: what exactly to integrate (library sync, master/follower live sync, or import), and how we get access
   (no public API documented; needs an agreement, credentials or an export format from the people who run it).
