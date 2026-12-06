@@ -255,6 +255,9 @@
     s.active_logo = l.id;
     save();
   }
+  const pickLogo = (id) => ((s.active_logo = id), save());
+  let activeLogo = $derived(s?.logos.find((l) => l.id === s.active_logo));
+  let defaultTheme = $derived(s?.themes.find((x) => x.id === s.default_theme));
   function removeLogo(id) {
     s.logos = s.logos.filter((l) => l.id !== id);
     if (s.active_logo === id) s.active_logo = '';
@@ -598,26 +601,29 @@
   {:else if tab === 'logos'}
     <div class="page">
       <h3 class="first">{t('Loghi')}</h3>
-      <p class="hint">{t('Il pulsante Logo mostra il logo attivo, qualunque cosa sia in onda. Si cambia anche dal menu accanto al pulsante.')}</p>
-      <div class="monitors">
-        <label class="mon" class:cur={!s.active_logo}>
-          <input type="radio" name="logo" value="" bind:group={s.active_logo} onchange={save} />
-          <span><b>{t('Nessun logo')}</b><small>{t('Il pulsante Logo mostra solo lo sfondo nero')}</small></span>
-        </label>
+      <p class="hint">{t('Il pulsante Logo mostra il logo attivo, qualunque cosa sia in onda. Clicca un logo per renderlo attivo; si cambia anche dal ▾ sul pulsante Logo.')}</p>
+      <div class="lstrip">
+        <button class="card lcard" class:cur={!s.active_logo} aria-pressed={!s.active_logo} onclick={() => pickLogo('')}>
+          <span class="mini"><Screen logo /></span>
+          <b>{t('Nessun logo')}</b><small>{t('Solo nero')}</small>
+        </button>
         {#each s.logos as l (l.id)}
-          <div class="mon logo" class:cur={s.active_logo === l.id}>
-            <input type="radio" name="logo" value={l.id} bind:group={s.active_logo} onchange={save} aria-label={l.name} />
-            <img src={assetUrl(l.image)} alt="" />
-            <span>
-              <input type="text" bind:value={l.name} onchange={save} aria-label={t('Nome')} />
-              <label class="chk"><input type="checkbox" bind:checked={l.full} onchange={save} />{t('A schermo intero')}</label>
-              <label class="chk"><input type="checkbox" checked={!l.plain} onchange={(e) => ((l.plain = !e.currentTarget.checked), save())} />{t('Sfondo del tema predefinito (invece del nero)')}</label>
-            </span>
-            <button onclick={() => removeLogo(l.id)}><Icon name="x" />{t('Elimina')}</button>
-          </div>
+          <button class="card lcard" class:cur={s.active_logo === l.id} aria-pressed={s.active_logo === l.id} onclick={() => pickLogo(l.id)}>
+            <span class="mini"><Screen logo logoArt={l} logoBg={defaultTheme} /></span>
+            <b>{l.name}</b><small>{s.active_logo === l.id ? t('Attivo') : '\u00a0'}</small>
+          </button>
         {/each}
+        <label class="card lcard add"><Icon name="plus" />{t('Aggiungi logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>
       </div>
-      <label class="file"><Icon name="image" />{t('Aggiungi logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>
+      {#if activeLogo}
+        <div class="ledit">
+          <label class="lname"><span class="cap">{t('Nome')}</span><input type="text" bind:value={activeLogo.name} onchange={save} /></label>
+          <label class="chk"><input type="checkbox" bind:checked={activeLogo.full} onchange={save} />{t('A schermo intero')}</label>
+          <label class="chk"><input type="checkbox" checked={!activeLogo.plain} onchange={(e) => ((activeLogo.plain = !e.currentTarget.checked), save())} />{t('Sfondo del tema predefinito (invece del nero)')}</label>
+          <span class="grow"></span>
+          <button class="danger" onclick={() => removeLogo(activeLogo.id)}><Icon name="trash" />{t('Elimina')}</button>
+        </div>
+      {/if}
       {#if uploadError}<p class="error">{uploadError}</p>{/if}
     </div>
   {:else if tab === 'general'}
@@ -936,7 +942,12 @@
   .mon.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 13px; }
   .mon span { display: flex; flex-direction: column; }
   .mon small { color: var(--muted); }
-  .mon.logo { align-items: center; gap: 0.6rem; }
-  .mon.logo img { width: 6rem; height: 3.4rem; object-fit: contain; background: #000; border-radius: 4px; }
-  .mon.logo span { flex: 1; display: flex; flex-direction: column; gap: 0.25rem; }
+  .lstrip { display: flex; flex-wrap: wrap; gap: 10px; }
+  .lcard { width: 176px; }
+  .lcard.add { position: relative; min-height: 128px; cursor: pointer; border: 1px dashed var(--control-border); border-radius: 10px; color: var(--accent-ink); flex-direction: row; }
+  .lcard.add input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .ledit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); }
+  .lname { flex-direction: row; align-items: center; gap: 10px; }
+  .lname input { width: 14rem; }
+  .ledit .danger { color: var(--live-ink); }
 </style>
