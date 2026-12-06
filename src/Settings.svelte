@@ -333,8 +333,8 @@
     save();
   }
 
-  // Ctrl 1…7 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
-  const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import', 'backups'];
+  // Ctrl 1…8 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
+  const TABS = ['general', 'themes', 'defaults', 'logos', 'output', 'sync', 'import', 'backups'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape' && (big || menuOpen || confirmDelete || askLeave)) return e.preventDefault(), (big = menuOpen = confirmDelete = askLeave = false);
@@ -406,7 +406,7 @@
 
   <div class="body">
   <nav>
-    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]] as [id, icon, label], i (id)}
+    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['logos', 'image', t('Loghi')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]] as [id, icon, label], i (id)}
       <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
     <small class="app-version">ChurchDisplay {__APP_VERSION__}</small>
@@ -595,6 +595,31 @@
         {/each}
       </div>
     </div>
+  {:else if tab === 'logos'}
+    <div class="page">
+      <h3 class="first">{t('Loghi')}</h3>
+      <p class="hint">{t('Il pulsante Logo mostra il logo attivo, qualunque cosa sia in onda. Si cambia anche dal menu accanto al pulsante.')}</p>
+      <div class="monitors">
+        <label class="mon" class:cur={!s.active_logo}>
+          <input type="radio" name="logo" value="" bind:group={s.active_logo} onchange={save} />
+          <span><b>{t('Nessun logo')}</b><small>{t('Il pulsante Logo mostra solo lo sfondo nero')}</small></span>
+        </label>
+        {#each s.logos as l (l.id)}
+          <div class="mon logo" class:cur={s.active_logo === l.id}>
+            <input type="radio" name="logo" value={l.id} bind:group={s.active_logo} onchange={save} aria-label={l.name} />
+            <img src={assetUrl(l.image)} alt="" />
+            <span>
+              <input type="text" bind:value={l.name} onchange={save} aria-label={t('Nome')} />
+              <label class="chk"><input type="checkbox" bind:checked={l.full} onchange={save} />{t('A schermo intero')}</label>
+              <label class="chk"><input type="checkbox" checked={!l.plain} onchange={(e) => ((l.plain = !e.currentTarget.checked), save())} />{t('Sfondo del tema predefinito (invece del nero)')}</label>
+            </span>
+            <button onclick={() => removeLogo(l.id)}><Icon name="x" />{t('Elimina')}</button>
+          </div>
+        {/each}
+      </div>
+      <label class="file"><Icon name="image" />{t('Aggiungi logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>
+      {#if uploadError}<p class="error">{uploadError}</p>{/if}
+    </div>
   {:else if tab === 'general'}
     <div class="page">
       <!-- Named in both languages: whoever can't read the current one still finds it. -->
@@ -733,28 +758,6 @@
           <p class="hint">{t('«{name}» non è collegato: finché non torna si usa la scelta automatica.', { name: s.output_monitor })}</p>
         {/if}
       </div>
-      <h3>{t('Loghi')}</h3>
-      <p class="hint">{t('Il pulsante Logo mostra il logo attivo, qualunque cosa sia in onda. Si cambia anche dal menu accanto al pulsante.')}</p>
-      <div class="monitors">
-        <label class="mon" class:cur={!s.active_logo}>
-          <input type="radio" name="logo" value="" bind:group={s.active_logo} onchange={save} />
-          <span><b>{t('Nessun logo')}</b><small>{t('Il pulsante Logo mostra solo lo sfondo nero')}</small></span>
-        </label>
-        {#each s.logos as l (l.id)}
-          <div class="mon logo" class:cur={s.active_logo === l.id}>
-            <input type="radio" name="logo" value={l.id} bind:group={s.active_logo} onchange={save} aria-label={l.name} />
-            <img src={assetUrl(l.image)} alt="" />
-            <span>
-              <input type="text" bind:value={l.name} onchange={save} aria-label={t('Nome')} />
-              <label class="chk"><input type="checkbox" bind:checked={l.full} onchange={save} />{t('A schermo intero')}</label>
-              <label class="chk"><input type="checkbox" checked={!l.plain} onchange={(e) => ((l.plain = !e.currentTarget.checked), save())} />{t('Sfondo del tema predefinito (invece del nero)')}</label>
-            </span>
-            <button onclick={() => removeLogo(l.id)}><Icon name="x" />{t('Elimina')}</button>
-          </div>
-        {/each}
-      </div>
-      <label class="file"><Icon name="image" />{t('Aggiungi logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>
-      {#if uploadError}<p class="error">{uploadError}</p>{/if}
       <h3>{t("All'avvio")}</h3>
       <p class="hint">{t("Cosa mostra il proiettore all'avvio del programma.")}</p>
       <div class="monitors">

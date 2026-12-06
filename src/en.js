@@ -230,7 +230,7 @@ export const EN = {
   'A schermo intero': 'Full screen',
   'Sfondo del tema predefinito (invece del nero)': 'Default theme background (instead of black)',
   'Aggiungi logo': 'Add logo',
-  'Aggiungi logo…': 'Add logo…',
+  'Scegli il logo': 'Choose the logo',
   'Il logo attivo': 'The active logo',
   'Nome': 'Name',
   'Carattere': 'Font',

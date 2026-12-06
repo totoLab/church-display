@@ -242,7 +242,7 @@
       ['Ctrl S', t("nell'editor: salva")],
       ['Esc', t("nell'editor: chiudi (o «Resta» se chiede conferma)")],
     ]],
-    [t('Altro'), [['Ctrl ,', t('impostazioni (Esc o di nuovo Ctrl , per chiudere)')], ['Ctrl ←  /  Ctrl →', t('nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 6)')], ['Ctrl S', t('nelle impostazioni: salva (se il salvataggio automatico è spento)')], [t('?  oppure  F1'), t('questo elenco')]]],
+    [t('Altro'), [['Ctrl ,', t('impostazioni (Esc o di nuovo Ctrl , per chiudere)')], ['Ctrl ←  /  Ctrl →', t('nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 8)')], ['Ctrl S', t('nelle impostazioni: salva (se il salvataggio automatico è spento)')], [t('?  oppure  F1'), t('questo elenco')]]],
   ];
 
   // Keys in KEYS are separated by two spaces; these words go between the chips, not in them.
@@ -252,17 +252,10 @@
   let slide = $derived(live.slides[live.index]);
   let activeLogo = $derived(live.logos.find((l) => l.id === live.active_logo));
   let logoMenu = $state(false);
+  let logoBox = $state();
   async function pickLogo(id) {
     logoMenu = false;
     await post('/api/logo', { active: id });
-  }
-  async function addLogo(e) {
-    const file = e.currentTarget.files?.[0];
-    e.currentTarget.value = '';
-    logoMenu = false;
-    if (!file) return;
-    const r = await post('/api/assets', file);
-    if (!r.error) await post('/api/logo', { name: file.name.replace(/\.[^.]+$/, ''), image: r.hash });
   }
   let pdf = $derived(livePdf());
   let pannable = $derived(!!pdf && pdfPannable());
@@ -319,7 +312,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} oncd-drag={ondrag} onpointerdown={(e) => newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
+<svelte:window onkeydown={onkey} oncd-drag={ondrag} onpointerdown={(e) => (logoMenu &&= !!logoBox?.contains(e.target)) || newMenu && !newMenu.contains(e.target) && newMenu.removeAttribute('open')} />
 
 <div class="app">
   <header>
@@ -445,20 +438,21 @@
       </label>
       <div class="btns">
         <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />{t('Schermo vuoto')}<small>B</small></button>
-        <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}>
-          {#if activeLogo}<img class="thumb" src={assetUrl(activeLogo.image)} alt="" />{:else}<Icon name="image" />{/if}Logo<small>L</small>
-        </button>
-      </div>
-      <details class="logos" bind:open={logoMenu}>
-        <summary>{activeLogo ? activeLogo.name : t('Nessun logo')}</summary>
-        <div class="menu">
-          {#each live.logos as l (l.id)}
-            <button class:on={l.id === live.active_logo} onclick={() => pickLogo(l.id)}><img class="thumb" src={assetUrl(l.image)} alt="" />{l.name}</button>
-          {/each}
-          <button class:on={!live.active_logo} onclick={() => pickLogo('')}><Icon name="x" />{t('Nessun logo')}</button>
-          <label class="file"><Icon name="plus" />{t('Aggiungi logo…')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>
+        <div class="logobtn" bind:this={logoBox}>
+          <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}>
+            {#if activeLogo}<img class="thumb" src={assetUrl(activeLogo.image)} alt="" />{:else}<Icon name="image" />{/if}Logo<small>L</small>
+          </button>
+          <button class="pick" aria-label={t('Scegli il logo')} title={t('Scegli il logo')} aria-expanded={logoMenu} onclick={() => (logoMenu = !logoMenu)}>▾</button>
+          {#if logoMenu}
+            <div class="menu">
+              {#each live.logos as l (l.id)}
+                <button class:on={l.id === live.active_logo} onclick={() => pickLogo(l.id)}><img class="thumb" src={assetUrl(l.image)} alt="" />{l.name}</button>
+              {/each}
+              <button class:on={!live.active_logo} onclick={() => pickLogo('')}><Icon name="x" />{t('Nessun logo')}</button>
+            </div>
+          {/if}
         </div>
-      </details>
+      </div>
       <div class="remote">
         <div class="qr" role="img" aria-label={t('Codice QR del telecomando')}>{@html qr}</div>
         <div>
@@ -605,13 +599,12 @@
   .btns button { min-height: 88px; padding: 8px 6px; line-height: 1.15; font-size: 1.1rem; font-weight: 700; border-width: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .btns button :global(.icon) { width: 1.5em; height: 1.5em; margin-bottom: 2px; }
   .btns .thumb { width: 3.2em; height: 1.8em; object-fit: contain; background: #000; border-radius: 3px; margin-bottom: 2px; }
-  .logos { margin-top: -4px; }
-  .logos summary { cursor: pointer; font-size: 0.85rem; opacity: 0.8; }
-  .logos .menu { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-  .logos .menu button, .logos .menu .file { display: flex; flex-direction: row; align-items: center; gap: 8px; justify-content: flex-start; min-height: 40px; }
-  .logos .menu .thumb { width: 3.2em; height: 1.8em; object-fit: contain; background: #000; border-radius: 3px; }
-  .logos .file { position: relative; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; }
-  .logos .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .logobtn { position: relative; display: flex; }
+  .logobtn > button:first-child { flex: 1; }
+  .logobtn .pick { position: absolute; right: 4px; bottom: 4px; min-height: 0; width: 26px; height: 22px; padding: 0; border-width: 1px; font-size: 0.8rem; font-weight: 400; }
+  .logobtn .menu { position: absolute; right: 0; bottom: 100%; z-index: 5; margin-bottom: 4px; min-width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--bg); border: 1px solid #888; border-radius: 10px; box-shadow: 0 4px 16px #0006; }
+  .logobtn .menu button { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 40px; padding: 0 10px; font-size: 0.95rem; white-space: nowrap; }
+  .logobtn .menu .thumb { width: 3.2em; height: 1.8em; margin: 0; }
   .btns small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .remote { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
   .qr { width: 96px; flex: none; background: #fff; padding: 6px; border-radius: 6px; }
