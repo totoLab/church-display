@@ -768,7 +768,8 @@ impl Db {
     }
 
     /// Song search: every word must appear (as a word prefix, accent-insensitive) in the title, the lyrics,
-    /// or be the song number. Songs whose title (or number) matches every word come first, then library order.
+    /// or be the song number. An exact title (or, for a numeric query, exact song number) comes first, then songs whose title (or number)
+    /// matches every word, then library order.
     /// An empty query lists songs in library order (browsing a songbook).
     pub fn search(&self, q: &str, book: Option<&str>, limit: usize) -> Result<Vec<SongRef>> {
         let words: Vec<String> = q
@@ -787,10 +788,11 @@ impl Db {
         let sql = format!(
             "SELECT s.id, s.title, s.book, s.number FROM songs_fts f JOIN songs s ON s.rowid = f.rowid
              WHERE songs_fts MATCH ?1 AND (?2 IS NULL OR s.book = ?2)
-             ORDER BY s.rowid NOT IN (SELECT rowid FROM songs_fts WHERE songs_fts MATCH ?3), {order}
+             ORDER BY (lower(s.title) = lower(?5) OR (?6 > 0 AND s.number = ?6)) DESC,
+                      s.rowid NOT IN (SELECT rowid FROM songs_fts WHERE songs_fts MATCH ?3), {order}
              LIMIT ?4"
         );
-        self.conn.prepare(&sql)?.query_map(params![all, book, in_title, limit as i64], row)?.collect()
+        self.conn.prepare(&sql)?.query_map(params![all, book, in_title, limit as i64, q.trim(), q.trim().parse::<u32>().unwrap_or(0)], row)?.collect()
     }
 
     /// Songbook names with their song counts, alphabetical.
@@ -940,6 +942,7 @@ mod tests {
         assert_eq!(ids(db.search("CITTÀ lont", None, 10).unwrap()), ["b"]); // all words, prefixes
         assert_eq!(ids(db.search("12", None, 10).unwrap()), ["d"]); // song number, exact
         assert_eq!(ids(db.search("1", None, 10).unwrap()), ["b"]);
+        assert_eq!(ids(db.search("città sul monte", None, 10).unwrap())[0], "a"); // exact title first
         assert_eq!(ids(db.search("citta", Some("Libro B"), 10).unwrap()), Vec::<String>::new());
         assert_eq!(ids(db.search("", Some("Libro B"), 10).unwrap()), ["d", "c"]); // numbered first, unnumbered last
         assert_eq!(ids(db.search("\"*:(", None, 10).unwrap()), ["b", "a", "d", "c"]); // FTS syntax can't break a query
