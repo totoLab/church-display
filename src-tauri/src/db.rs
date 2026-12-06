@@ -102,11 +102,14 @@ pub struct Defaults {
     #[serde(default)]
     pub pdf_theme: String,
     pub book_themes: std::collections::BTreeMap<String, String>,
+    /// The logo list travels with the defaults (which one is active stays per PC). `None` in changes logged by older versions.
+    #[serde(default)]
+    pub logos: Option<Vec<crate::settings::Logo>>,
 }
 
 impl Defaults {
     fn of(s: &Settings) -> Self {
-        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone() }
+        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone(), logos: Some(s.logos.clone()) }
     }
 }
 
@@ -222,6 +225,14 @@ impl Db {
         )?;
         let mut db = Db { conn, machine, clock };
         db.log_existing_settings()?;
+        // Logos used to belong to themes: fill the list once (every PC derives the same ids, so they agree).
+        if db.meta("logos_migrated")?.is_none() {
+            let mut s = db.settings()?;
+            if s.migrate_logos() {
+                db.save_settings(&s)?;
+            }
+            db.set_meta("logos_migrated", "1")?;
+        }
         Ok(db)
     }
 
@@ -466,7 +477,7 @@ impl Db {
     /// Per-PC settings (monitor, startup screen, preview), the machine id and the sync folder stay.
     pub fn reset_synced(&mut self) -> Result<()> {
         let (mut s, fresh) = (self.settings()?, Settings::default());
-        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes);
+        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.logos) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes, fresh.logos);
         // One transaction: a crash after the log is gone but before the settings are reset would make the next start
         // log the discarded themes again, as the newest edits.
         self.conn.execute_batch(
@@ -607,7 +618,11 @@ impl Db {
         }
         if let Some(Some(json)) = self.latest("defaults", "defaults")? {
             let d: Defaults = serde_json::from_str(&json).map_err(json_err)?;
+            // Changes logged before the logo list have none: keep this PC's.
             (s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (d.default_theme, d.bible_theme, d.pdf_theme, d.book_themes);
+            if let Some(logos) = d.logos {
+                s.logos = logos;
+            }
         }
         let Ok(s) = s.validated() else { return Ok(false) };
         let changed = s != self.settings()?;
@@ -1059,6 +1074,8 @@ mod tests {
         s.bible_theme = "t2".into();
         s.output_monitor = "HDMI-1".into();
         s.preview = true;
+        s.logos.push(crate::settings::Logo { id: "l1".into(), name: "L".into(), image: "a".repeat(64), ..Default::default() });
+        s.active_logo = "l1".into();
         here.save_settings(&s).unwrap();
         let mut theirs = there.settings().unwrap();
         theirs.output_monitor = "DP-2".into();
@@ -1069,6 +1086,7 @@ mod tests {
         let got = there.settings().unwrap();
         assert_eq!((got.themes.len(), got.themes[0].size, got.bible_theme.as_str(), got.output_monitor.as_str()), (2, 150, "t2", "DP-2"));
         assert!(!got.preview); // per PC, like the monitor
+        assert_eq!((got.logos.len(), got.active_logo.as_str()), (1, "")); // the list syncs, the logo in use is per PC
         assert_eq!(got.themes[0].id, "default"); // order kept, new theme last
 
         // Deleting a theme syncs; deleting every theme is refused rather than wiping the other PC.

@@ -51,7 +51,7 @@ Size limits (layout review 2026-11-28): the window can't go below 960×600 (`tau
 `minmax(200px, saved width)` and the middle `minmax(340px, 1fr)`, so a narrow window shrinks the sides instead of
 crushing the slides (dragging alone used to guarantee this, resizing the window didn't). Titles in the song list
 wrap anywhere (an unbreakable name made the list scroll sideways); the on-air title stops at 2 lines (full on hover).
-Settings tabs sit in a left column, 268px so the labels never wrap and the muted Ctrl 1…7 hints stay visible (user's call: no icon rail, no hover-only hints, both would break CLAUDE.md rules). Temi is editor | preview: the preview column is resizable like the operator's (drag the divider or ←/→ on it; `localStorage` `churchdisplay-settings-preview`, default `clamp(340px, 28vw, 460px)`, at least 300px, and the editor keeps 420px, so a narrower window shrinks the preview first): theme cards wrap across the top, then Nome + an Azioni menu (Duplica, Cronologia, Elimina set apart in red), then sub-tabs Testo/Ombra/Disposizione/Sfondo/Riferimento/Transizione with Ripristina predefiniti (images are kept). Under 1250px the preview becomes a strip on top. Sliders carry an editable number; colours carry a hex field and offer the colours other themes use (`<datalist>`, swatches in Chromium only); controls that depend on a toggle are greyed (disabled `<fieldset>`), not hidden. Delete shows a toast with Ripristina for 8 s. A failed save puts a red dot on the tab. The operator header drops the
+Settings tabs sit in a left column, 268px so the labels never wrap and the muted Ctrl 1…8 hints stay visible (user's call: no icon rail, no hover-only hints, both would break CLAUDE.md rules). Temi is editor | preview: the preview column is resizable like the operator's (drag the divider or ←/→ on it; `localStorage` `churchdisplay-settings-preview`, default `clamp(340px, 28vw, 460px)`, at least 300px, and the editor keeps 420px, so a narrower window shrinks the preview first): theme cards wrap across the top, then Nome + an Azioni menu (Duplica, Cronologia, Elimina set apart in red), then sub-tabs Testo/Ombra/Disposizione/Sfondo/Riferimento/Transizione with Ripristina predefiniti (images are kept). Under 1250px the preview becomes a strip on top. Sliders carry an editable number; colours carry a hex field and offer the colours other themes use (`<datalist>`, swatches in Chromium only); controls that depend on a toggle are greyed (disabled `<fieldset>`), not hidden. Delete shows a toast with Ripristina for 8 s. A failed save puts a red dot on the tab. The operator header drops the
 "Ctrl ," hint under 1100px (with sync on, the two status chips pushed the page 13px sideways at 960). Settings tabs
 other than Temi use the full window width (no 760px cap); label/value rows keep the value next to its label
 (`max-content` + ≤ 420px) instead of flinging it to the far edge. Every list scrolls on its
@@ -99,7 +99,7 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   (a video is one slide, so next/previous do nothing).
 - **Settings:** Ctrl , opens them (not while the help sheet is open); Esc or Ctrl , again closes.
   Inside, Ctrl S saves when autosave is off (Settings' handler is `onkeydowncapture` and `preventDefault`s, so the song
-  editor underneath ignores the same Esc / Ctrl S). Ctrl 1…7 picks a tab in nav order (1 = Generale, 2 = Temi … 6 = Importa, 7 = Backup) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
+  editor underneath ignores the same Esc / Ctrl S). Ctrl 1…8 picks a tab in nav order (1 = Generale, 2 = Temi, 3 = Tema per contenuto, 4 = Loghi, 5 = Schermo … 7 = Importa, 8 = Backup) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
 - **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
   Ctrl ← / Ctrl → step through Canti / Bibbia / File (no wrap; also Ctrl 1 / 2 / 3) and focus that search; not in
   the editor's fields (word jump). Ctrl O opens the file picker in File.
@@ -112,9 +112,9 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   showing (it used to discard on the second Esc). Esc in a search box or on the help sheet is `preventDefault`ed and the
   editor skips events with `defaultPrevented` (Svelte's delegated input handlers run before `svelte:window` ones).
 
-## Phone theme picker
+## Phone logo picker
 
-The phone's On air header has a theme picker (the "Connesso" word is hidden under 500 px to make room).
+The phone's On air header has a logo picker (a select: logos + Nessun logo; `POST /api/logo`). It replaced the theme picker on 2026-12-06 on request: the theme of what is on air is changed from the PC. (the "Connesso" word is hidden under 500 px to make room).
 
 ## Documents (PDF)
 
@@ -191,7 +191,7 @@ Bottom tabs: **In onda | Canti | Bibbia**.
 Drawn by `Screen.svelte` with the theme on air: background colour/image with effects, text that shrinks to fit,
 the reference in a fixed strip at the bottom (or top) edge, so it never moves with the text: `Giovanni 3:16` for a verse,
 `12. Titolo (Raccolta)` for a song (no number when it has none). Per theme in Settings → Riferimento: show, In basso/In alto,
-alignment, size. The text box keeps the strip clear. Logo shows the theme's logo image (the app name as text if none). «Logo a schermo intero» (theme → Sfondo, `logo_full`) drops the 15% margin; still `contain`, so nothing is cropped. «Nessuno sfondo dietro il logo» (`logo_plain`) swaps colour, image and tint for black while the logo is up.
+alignment, size. The text box keeps the strip clear. Logo shows the active logo from the library list (Settings → Loghi tab, between Tema per contenuto and Schermo: a strip of 16:9 cards drawn by `Screen` like the theme cards, a dashed Aggiungi logo last; clicking a card selects it for the edit row under the strip, never makes it active (marked «In uso» if it is); none = plain black). Each logo has `full` (drops the 15% margin; still `contain`, never cropped) and `plain` (black behind it, default; off = the default theme's background, sent as `live.logo_bg`). The Logo button shows the active logo's thumbnail, and a ▾ in the button's bottom-right corner (operator window) opens a menu to pick another logo or none, and the phone's header has a select for the same; the list itself (add, rename, delete) lives only in the Loghi tab, which can't change the logo in use.
 
 ## Changes after the canvas
 

@@ -120,7 +120,7 @@ pub fn restore(db: &mut Db, dir: &Path, name: &str, assets: &Path) -> Result<Cou
         let before = db.settings().map_err(e)?;
         let bk = src.settings().map_err(e)?;
         let mut s = before.clone();
-        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (bk.themes, bk.default_theme, bk.bible_theme, bk.pdf_theme, bk.book_themes);
+        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.logos) = (bk.themes, bk.default_theme, bk.bible_theme, bk.pdf_theme, bk.book_themes, bk.logos);
         let s = s.validated()?;
         n.themes = s.themes.iter().filter(|t| !before.themes.contains(t)).count() + before.themes.iter().filter(|t| !s.themes.iter().any(|x| x.id == t.id)).count();
         db.save_settings(&s).map_err(e)?;

@@ -22,7 +22,7 @@ use axum::{
 use bible::BibleIndex;
 use db::Db;
 use serde::{Deserialize, Serialize};
-use settings::{Settings, Theme};
+use settings::{Logo, Settings, Theme};
 use std::sync::{atomic::{AtomicUsize, Ordering}, mpsc, Arc, Mutex, RwLock};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::sync::broadcast;
@@ -78,6 +78,11 @@ struct Live {
     theme: Theme,
     /// This PC's preview setting: the operator window and the phones open a pick off air first.
     preview: bool,
+    /// The logo list and the active one, for the Logo button's menu. `logo_bg`: the default theme, drawn behind a logo
+    /// that doesn't use plain black.
+    logos: Vec<Logo>,
+    active_logo: String,
+    logo_bg: Option<Theme>,
     /// Songbook of the song on air (picks its default theme).
     #[serde(skip)]
     book: String,
@@ -212,6 +217,9 @@ impl Core {
         let s = self.settings.lock().unwrap();
         l.theme = s.theme_for(&l.kind, &l.book, l.chosen.as_deref());
         l.preview = s.preview;
+        l.logos = s.logos.clone();
+        l.active_logo = s.active_logo.clone();
+        l.logo_bg = s.active_logo().filter(|g| !g.plain).map(|_| s.theme_for("", "", None));
     }
 
     fn broadcast(&self) {
@@ -1004,6 +1012,27 @@ async fn deleted_themes(State(core): State<Shared>) -> Response {
     }
 }
 
+/// The Logo button's menu (operator window or phone): make a logo the active one (`""` = none).
+#[derive(Deserialize)]
+struct LogoBody {
+    active: String,
+}
+
+async fn set_logo(State(core): State<Shared>, Json(b): Json<LogoBody>) -> Response {
+    let saved = {
+        let mut db = core.db.lock().unwrap();
+        db.settings().and_then(|mut s| {
+            s.active_logo = b.active;
+            let s = s.validated().map_err(rusqlite::Error::InvalidParameterName)?;
+            db.save_settings(&s).map(|_| s)
+        })
+    };
+    match saved {
+        Ok(s) => Json(core.settings_changed(s)).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 /// Bring back an old version of a theme (or a deleted theme) as a new change. Answers with the new settings.
 async fn restore_theme(State(core): State<Shared>, Path(id): Path<String>, Json(b): Json<RestoreBody>) -> Response {
     let r = core.db.lock().unwrap().restore_theme(&id, &b.hlc);
@@ -1471,6 +1500,7 @@ fn main() {
                 .route("/api/bibles/delete", post(delete_bible))
                 .route("/api/import/songs", post(import_songs).layer(DefaultBodyLimit::max(MAX_IMPORT)))
                 .route("/api/settings", get(get_settings).post(save_settings))
+                .route("/api/logo", post(set_logo))
                 .route("/api/assets", post(upload_asset).layer(DefaultBodyLimit::max(MAX_ASSET)))
                 .route("/api/assets/{hash}", get(get_asset))
                 .route("/api/docs", get(docs_list).post(doc_add))

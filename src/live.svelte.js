@@ -32,7 +32,7 @@ export const thumbUrl = (hash, page) => `${base}/api/docs/${hash}/thumb/${page}`
 
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, ip: '', connected: false,
-  theme: null, song_id: '', library: 0, docs: 0, pdf: null, video: null, videoAt: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null, busy: '', backup_error: '', away: [] },
+  theme: null, logos: [], active_logo: '', logo_bg: null, song_id: '', library: 0, docs: 0, pdf: null, video: null, videoAt: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null, busy: '', backup_error: '', away: [] },
 });
 
 /** The "offline for a long time" question, put off with «Decidi dopo» (until the header status is clicked). */

@@ -44,8 +44,8 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Backgrounds: solid colour and image.
 - Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
 - Blank screen and logo screen. At startup the projector shows a blank screen by default; Settings → Schermo picks blank, logo or theme background (per PC).
-- The logo image sits inside a margin by default; a per-theme switch shows it full screen (whole image, never cropped).
-- A per-theme switch drops the background behind the logo (plain black); default off.
+- Logos are a library list (synced), not part of themes: each has a name, an image, a full-screen switch (whole image, never cropped; default: inside a margin) and a background (plain black by default, or the default theme's).
+- One logo is active, or «Nessun logo» (Logo then shows only the black/background). The list is managed only in Settings → Loghi, which never changes the active logo; the operator picks the active one from a ▾ in the bottom-right corner of the Logo button (which shows its thumbnail); the choice is per PC (like the monitor), not synced.
 - Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse with its translation, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
 - PDF display (post-MVP). No PowerPoint: export it to PDF. PDF: loaded by file picker or drag-and-drop in a new File tab; next/previous page; zoom in/out and pan; layout modes fit, fill, fit width, plus a per-document "trim white margins" toggle.
@@ -63,7 +63,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Remote control
 - Phone browser, no app install, no PIN.
-- Can do: search and show a song, next/previous slide, search and show Bible verses, switch the active Bible, next/previous verse, blank, logo, change the theme of what is on air.
+- Can do: search and show a song, next/previous slide, search and show Bible verses, switch the active Bible, next/previous verse, blank, logo, pick the active logo (a picker in the header replaces the theme picker; the theme of what is on air is changed from the PC).
 - Live screen shows the whole song as a scrollable list (verse on air highlighted, list follows it) so the reader can see every verse. Tapping the «In onda» tab brings the list back to the slide on air.
 - Phone or tablet held sideways: the tabs form a rail and the live controls (previous/next, blank, logo) a vertical column; each can be put on the left or right (both on one side allowed), per device, from a layout menu in the header. Default: tabs left, controls right.
 - Bible tab: phone held sideways puts the search and steps in a left column and the picker on the right; tablets (either way round) show book, chapter and verse side by side, no steps.
@@ -73,7 +73,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
-- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, Files = PDF and video). Per PC: the output monitor, the startup screen and documents (PDF, video; never synced).
+- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, Files = PDF and video), the logo list. Per PC: the output monitor, the startup screen, the logo in use and documents (PDF, video; never synced).
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 - A PC back after a long time offline (over 30 days without news from the other PCs; a reachable Drive mirror doesn't count) holds its new edits back, and when the others' edits arrive asks first: send them (last edit wins as usual) or discard them and resync the library from the folder (per-PC settings and documents are kept).
 

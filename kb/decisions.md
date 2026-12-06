@@ -9,7 +9,8 @@ Newest first. One line of decision, one line of why.
 - 2026-12-04: The phone's «In onda» header has a theme picker (`set_theme`). Why: user could not change the theme from the phone.
 - 2026-12-04: PDFs follow the preview setting (click opens the pages off air, tap/Enter puts one on air, double click goes straight on air) and have the progress line. Why: user wants everything added on `main` while the PDF branch was idle to work with documents too.
 - 2026-12-04: PDF page list is two columns at most, one when two would be unreadable; thumbnails rendered up to 640 px (was 360). Documents imported earlier keep the small ones until deleted and added again.
-- 2026-12-04: Full-screen logo is a per-theme switch (`logo_full`) using `contain`, not `cover`. Why: it belongs with the logo image, which is per theme, and a logo must never be cropped.
+- 2026-12-04: Full-screen logo uses `contain`, not `cover`. Why: a logo must never be cropped. (2026-12-06: the switch moved from the theme to each logo, see below.)
+- 2026-12-06: Logos are a synced library list with one active, not a per-theme field; Logo always shows the active one, none = plain black, picked from a ▾ corner menu on the Logo button; the list is managed only in Settings. Why: the logo followed whatever theme was on air (songbook/Bible/File defaults), so the wrong one appeared; the service has no logo while youth group changes weekly. The logo in use is per PC and is picked only from the Logo button (operator ▾ or phone header), never in Settings; no shortcut for picking.
 - 2026-12-04: Bible books are always two equal columns (PC, phone, tablet); long names wrap instead of spanning both. Why: the user found the grid looked scattered, as spanning names left gaps.
 ## 2026-11-25
 
@@ -177,3 +178,4 @@ Newest first. One line of decision, one line of why.
 - 2026-12-05: Sync folder compaction: each PC folds only its own files (latest per item + 90 days) after 50 files; a PC offline >30 days with unsent edits asks to send them or discard and resync. Why: the folder grew one file per push forever; a stale PC's old edits could overwrite newer fixes silently.
 - 2026-12-05: Sync and backup actions only from the PC, never from a phone (loopback check). Why: no PIN on the remote; a phone could discard a PC's library.
 - 2026-12-05: "Away" means no news from the other PCs (a new change file or daily heartbeat `<machine>.alive`) for 30 days, not an unreachable folder; while silent, own edits are held back, and the question fires on the round that brings the others' edits, before pushing. Why: Drive/Dropbox mirrors are always reachable, so the old check never fired and months-old edits uploaded blindly.
+- 2026-12-06: The phone's header picker switches the active logo instead of the on-air theme. Why: user's call; the crew changes the logo from the phone, themes from the PC.

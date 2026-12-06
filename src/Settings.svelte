@@ -243,6 +243,28 @@
     save();
   }
 
+  async function addLogo(e) {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+    uploadError = '';
+    const r = await post('/api/assets', file);
+    if (r.error) return (uploadError = r.error);
+    const l = { id: `l${Date.now()}`, name: file.name.replace(/\.[^.]+$/, ''), image: r.hash, full: false, plain: true };
+    s.logos.push(l);
+    curLogo = l.id;
+    save();
+  }
+  // Settings only edits the list; which logo is active is picked live, from the Logo button (operator window or phone).
+  let curLogo = $state('');
+  let activeLogo = $derived(s?.logos.find((l) => l.id === curLogo) ?? s?.logos[0]);
+  let defaultTheme = $derived(s?.themes.find((x) => x.id === s.default_theme));
+  function removeLogo(id) {
+    s.logos = s.logos.filter((l) => l.id !== id);
+    if (s.active_logo === id) s.active_logo = '';
+    save();
+  }
+
   const usage = (id) =>
     [id === s.default_theme && t('predefinito'), id === s.bible_theme && t('Bibbia'), id === s.pdf_theme && t('File'), ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
       .filter(Boolean)
@@ -315,8 +337,8 @@
     save();
   }
 
-  // Ctrl 1…7 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
-  const TABS = ['general', 'themes', 'defaults', 'output', 'sync', 'import', 'backups'];
+  // Ctrl 1…8 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
+  const TABS = ['general', 'themes', 'defaults', 'logos', 'output', 'sync', 'import', 'backups'];
   function onkey(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape' && (big || menuOpen || confirmDelete || askLeave)) return e.preventDefault(), (big = menuOpen = confirmDelete = askLeave = false);
@@ -388,7 +410,7 @@
 
   <div class="body">
   <nav>
-    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]] as [id, icon, label], i (id)}
+    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['logos', 'image', t('Loghi')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]] as [id, icon, label], i (id)}
       <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
     <small class="app-version">ChurchDisplay {__APP_VERSION__}</small>
@@ -508,10 +530,6 @@
               </fieldset>
               {@render color(t('Velatura'), 'tint')}
               {@render slider(t('Intensità velatura'), 'tint_strength', 0, 100, 5, '%')}
-              <h4>{t('Logo (pulsante Logo)')}</h4>
-              {@render image('logo', t('Scegli logo'), t('Cambia logo'), t('Togli logo'))}
-              <fieldset class="dep" disabled={!theme.logo}>{@render check(t('Logo a schermo intero'), 'logo_full')}</fieldset>
-              {@render check(t('Nessuno sfondo dietro il logo'), 'logo_plain')}
               {#if uploadError}<p class="error">{uploadError}</p>{/if}
             {:else if sub === 'ref'}
               {@render check(t('Mostra il riferimento'), 'ref_show')}
@@ -536,11 +554,11 @@
         <!-- Its own column (a strip on top when narrow), so it stays in view while the controls change. -->
         <section class="side" class:big>
           <div class="seg" role="group" aria-label={t('Anteprima')}>
-            {#each [['text', t('Testo')], ['logo', t('Logo')], ['ref', t('Riferimento')]] as [id, label] (id)}
+            {#each [['text', t('Testo')], ['ref', t('Riferimento')]] as [id, label] (id)}
               <button aria-pressed={pv === id} class:cur={pv === id} onclick={() => (pv = id)}>{label}</button>
             {/each}
           </div>
-          <div class="preview"><Screen {theme} logo={pv === 'logo'} text={SAMPLES[demo]} reference={pv === 'ref' ? t('Giovanni 3:16 (Traduzione)') : t('12. Canto di prova (Raccolta)')} animate={trying} /></div>
+          <div class="preview"><Screen {theme} text={SAMPLES[demo]} reference={pv === 'ref' ? t('Giovanni 3:16 (Traduzione)') : t('12. Canto di prova (Raccolta)')} animate={trying} /></div>
           <div class="row btns">
             <button class="primary" onclick={tryTransition}><Icon name="play" />{t("Prova nell'anteprima")}</button>
             <button aria-pressed={big} onclick={() => (big = !big)}><Icon name="monitor" />{t(big ? 'Anteprima ridotta' : 'Schermo intero')}</button>
@@ -580,6 +598,30 @@
           </select>
         {/each}
       </div>
+    </div>
+  {:else if tab === 'logos'}
+    <div class="page">
+      <h3 class="first">{t('Loghi')}</h3>
+      <p class="hint">{t('Il pulsante Logo mostra il logo in uso, qualunque cosa sia in onda. Quale usare si sceglie dalla schermata principale, con il ▾ sul pulsante Logo.')}</p>
+      <div class="lstrip">
+        {#each s.logos as l (l.id)}
+          <button class="card lcard" class:cur={activeLogo?.id === l.id} aria-pressed={activeLogo?.id === l.id} onclick={() => (curLogo = l.id)}>
+            <span class="mini"><Screen logo logoArt={l} logoBg={defaultTheme} /></span>
+            <b>{l.name}</b><small>{s.active_logo === l.id ? t('In uso') : '\u00a0'}</small>
+          </button>
+        {/each}
+        <label class="card lcard add"><Icon name="plus" />{t('Aggiungi logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>
+      </div>
+      {#if activeLogo}
+        <div class="ledit">
+          <label class="lname"><span class="cap">{t('Nome')}</span><input type="text" bind:value={activeLogo.name} onchange={save} /></label>
+          <label class="chk"><input type="checkbox" bind:checked={activeLogo.full} onchange={save} />{t('A schermo intero')}</label>
+          <label class="chk"><input type="checkbox" checked={!activeLogo.plain} onchange={(e) => ((activeLogo.plain = !e.currentTarget.checked), save())} />{t('Sfondo del tema predefinito (invece del nero)')}</label>
+          <span class="grow"></span>
+          <button class="danger" onclick={() => removeLogo(activeLogo.id)}><Icon name="trash" />{t('Elimina')}</button>
+        </div>
+      {/if}
+      {#if uploadError}<p class="error">{uploadError}</p>{/if}
     </div>
   {:else if tab === 'general'}
     <div class="page">
@@ -722,7 +764,7 @@
       <h3>{t("All'avvio")}</h3>
       <p class="hint">{t("Cosa mostra il proiettore all'avvio del programma.")}</p>
       <div class="monitors">
-        {#each [['blank', t('Schermo vuoto'), t('Niente sul proiettore finché non mandi qualcosa')], ['logo', t('Logo'), t('Il logo del tema predefinito')], ['theme', t('Sfondo del tema'), t('Lo sfondo del tema predefinito, senza testo')]] as [v, label, info] (v)}
+        {#each [['blank', t('Schermo vuoto'), t('Niente sul proiettore finché non mandi qualcosa')], ['logo', t('Logo'), t('Il logo attivo')], ['theme', t('Sfondo del tema'), t('Lo sfondo del tema predefinito, senza testo')]] as [v, label, info] (v)}
           <label class="mon" class:cur={s.startup_screen === v}>
             <input type="radio" name="start" value={v} bind:group={s.startup_screen} onchange={save} />
             <span><b>{label}</b><small>{info}</small></span>
@@ -897,4 +939,12 @@
   .mon.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 13px; }
   .mon span { display: flex; flex-direction: column; }
   .mon small { color: var(--muted); }
+  .lstrip { display: flex; flex-wrap: wrap; gap: 10px; }
+  .lcard { width: 176px; }
+  .lcard.add { position: relative; min-height: 128px; cursor: pointer; border: 1px dashed var(--control-border); border-radius: 10px; color: var(--accent-ink); flex-direction: row; }
+  .lcard.add input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .ledit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); }
+  .lname { flex-direction: row; align-items: center; gap: 10px; }
+  .lname input { width: 14rem; }
+  .ledit .danger { color: var(--live-ink); }
 </style>

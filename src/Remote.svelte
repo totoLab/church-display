@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
+  import { live, send, post, assetUrl, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
@@ -47,12 +47,6 @@
   $effect(() => {
     if (!live.preview) preview = null;
   });
-  // Themes for the picker in the header; reloaded when themes change.
-  let themes = $state([]);
-  $effect(() => {
-    live.library;
-    api('/api/settings').then((r) => (themes = r.settings?.themes ?? []));
-  });
   const FIT_NAMES = { fit: t('Adatta'), fill: t('Riempi'), width: t('Larghezza') };
   let pdf = $derived(live.kind === 'pdf' ? live.pdf : null);
 </script>
@@ -74,9 +68,10 @@
       </div>
       <span class="status"><i class="dot" class:ok={live.connected}></i><span class="word">{t(live.connected ? 'Connesso' : 'Non connesso')}</span></span>
       <label class="theme">
-        <Icon name="palette" />
-        <select aria-label={t('Tema')} value={live.theme?.id ?? ''} onchange={(e) => send({ cmd: 'set_theme', id: e.currentTarget.value })}>
-          {#each themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
+        <Icon name="image" />
+        <select aria-label={t('Logo')} value={live.active_logo} onchange={(e) => post('/api/logo', { active: e.currentTarget.value })}>
+          <option value="">{t('Nessun logo')}</option>
+          {#each live.logos as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
         </select>
       </label>
       {#if sideways.current || tabletUpright.current}
@@ -141,7 +136,7 @@
         {/if}
         <div class="pair small">
           <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />{t('Schermo vuoto')}</button>
-          <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo</button>
+          <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}>{#if live.logos.find((l) => l.id === live.active_logo)}<img class="thumb" src={assetUrl(live.logos.find((l) => l.id === live.active_logo).image)} alt="" />{:else}<Icon name="image" />{/if}Logo</button>
         </div>
       </div>
     </main>
@@ -159,6 +154,7 @@
 </div>
 
 <style>
+  .thumb { width: 2.2em; height: 1.3em; object-fit: contain; background: #000; border-radius: 3px; }
   .app { height: 100dvh; display: flex; flex-direction: column; }
   header { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
   .titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }

@@ -51,11 +51,9 @@ pub struct Theme {
     pub tint: String,
     /// 0 = no tint.
     pub tint_strength: u8,
-    /// Asset hash of the logo shown by the Logo button; "" = the app name as text.
+    /// Legacy: logos used to belong to themes. Only read once, to fill the logo list (see `Settings::migrate_logos`).
     pub logo: String,
-    /// The logo image fills the screen (never cropped) instead of sitting inside a margin.
     pub logo_full: bool,
-    /// The Logo screen drops the background (colour, image, tint): plain black behind the logo.
     pub logo_plain: bool,
     /// Show the reference (Bible verse, or song number, title and songbook) on screen.
     pub ref_show: bool,
@@ -115,10 +113,34 @@ impl Default for Theme {
     }
 }
 
+/// A logo for the Logo button. The library keeps a list; one is active.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Logo {
+    pub id: String,
+    pub name: String,
+    /// Asset hash of the image.
+    pub image: String,
+    /// The image fills the screen (never cropped) instead of sitting inside a margin.
+    pub full: bool,
+    /// Plain black behind the logo (default); off = the default theme's background.
+    pub plain: bool,
+}
+
+impl Default for Logo {
+    fn default() -> Self {
+        Logo { id: String::new(), name: String::new(), image: String::new(), full: false, plain: true }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub themes: Vec<Theme>,
+    /// Logos for the Logo button (synced with the defaults), and the one in use on this PC (per PC, like the monitor;
+    /// picked from the Logo button); "" = none (the Logo screen is plain black).
+    pub logos: Vec<Logo>,
+    pub active_logo: String,
     /// Theme for content without its own default.
     pub default_theme: String,
     /// "" = use the global default.
@@ -137,7 +159,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { themes: vec![Theme::default()], default_theme: "default".into(), bible_theme: String::new(), pdf_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into(), preview: false }
+        Settings { themes: vec![Theme::default()], logos: vec![], active_logo: String::new(), default_theme: "default".into(), bible_theme: String::new(), pdf_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into(), preview: false }
     }
 }
 
@@ -201,6 +223,19 @@ impl Settings {
             t.brightness = t.brightness.clamp(20, 200);
             t.tint_strength = t.tint_strength.min(100);
         }
+        let mut ids = std::collections::HashSet::new();
+        for l in &mut self.logos {
+            if l.id.is_empty() || !l.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || !ids.insert(l.id.clone()) || l.image.is_empty() || !asset_ref(&l.image) {
+                return Err(format!("logo non valido: {:?}", l.name));
+            }
+            l.name = l.name.trim().to_string();
+            if l.name.is_empty() {
+                l.name = "Logo".into();
+            }
+        }
+        if !self.logos.iter().any(|l| l.id == self.active_logo) {
+            self.active_logo.clear();
+        }
         if !["blank", "logo", "theme"].contains(&self.startup_screen.as_str()) {
             self.startup_screen = "blank".into();
         }
@@ -239,7 +274,19 @@ impl Settings {
                 None => s.themes.retain(|x| x.id != id),
             }
         }
-        for (field, b, m) in [(&mut s.default_theme, &base.default_theme, &mine.default_theme), (&mut s.bible_theme, &base.bible_theme, &mine.bible_theme), (&mut s.pdf_theme, &base.pdf_theme, &mine.pdf_theme), (&mut s.output_monitor, &base.output_monitor, &mine.output_monitor), (&mut s.startup_screen, &base.startup_screen, &mine.startup_screen)] {
+        let ids: std::collections::BTreeSet<_> = base.logos.iter().chain(&mine.logos).map(|l| l.id.clone()).collect();
+        for id in ids {
+            let (b, m) = (base.logos.iter().find(|l| l.id == id), mine.logos.iter().find(|l| l.id == id));
+            if b == m {
+                continue;
+            }
+            match (m, s.logos.iter_mut().find(|x| x.id == id)) {
+                (Some(l), Some(x)) => *x = l.clone(),
+                (Some(l), None) => s.logos.push(l.clone()),
+                (None, _) => s.logos.retain(|x| x.id != id),
+            }
+        }
+        for (field, b, m) in [(&mut s.active_logo, &base.active_logo, &mine.active_logo), (&mut s.default_theme, &base.default_theme, &mine.default_theme), (&mut s.bible_theme, &base.bible_theme, &mine.bible_theme), (&mut s.pdf_theme, &base.pdf_theme, &mine.pdf_theme), (&mut s.output_monitor, &base.output_monitor, &mine.output_monitor), (&mut s.startup_screen, &base.startup_screen, &mine.startup_screen)] {
             if b != m {
                 *field = m.clone();
             }
@@ -255,6 +302,29 @@ impl Settings {
             }
         }
         s
+    }
+
+    /// Libraries from before the logo list: each theme's logo becomes a list entry (same image and switches = one entry),
+    /// and the default theme's is the active one. Ids come from the content, so every PC that migrates gets the same list.
+    /// Returns whether it filled the list.
+    pub fn migrate_logos(&mut self) -> bool {
+        if !self.logos.is_empty() {
+            return false;
+        }
+        for t in self.themes.iter().filter(|t| !t.logo.is_empty()) {
+            let id = format!("{}-{}{}", &t.logo[..8], t.logo_full as u8, t.logo_plain as u8);
+            if !self.logos.iter().any(|l| l.id == id) {
+                self.logos.push(Logo { id: id.clone(), name: t.name.clone(), image: t.logo.clone(), full: t.logo_full, plain: t.logo_plain });
+            }
+            if t.id == self.default_theme {
+                self.active_logo = id;
+            }
+        }
+        !self.logos.is_empty()
+    }
+
+    pub fn active_logo(&self) -> Option<&Logo> {
+        self.logos.iter().find(|l| l.id == self.active_logo)
     }
 
     fn by_id(&self, id: &str) -> Option<&Theme> {
@@ -332,6 +402,19 @@ mod tests {
         assert_eq!(s.theme_for("song", "Libro B", Some("c")).id, "c"); // live choice wins
         assert_eq!(s.theme_for("song", "Libro B", Some("gone")).id, "b"); // deleted live choice falls back
         assert_eq!(s.theme_for("", "", None).id, "a");
+    }
+
+    #[test]
+    fn logos_migrate_from_themes_and_validate() {
+        let h = "a".repeat(64);
+        let mut s = Settings { themes: vec![Theme { logo: h.clone(), logo_full: true, ..theme("a") }, Theme { logo: h.clone(), logo_full: true, ..theme("b") }, theme("c")], default_theme: "a".into(), ..Settings::default() };
+        assert!(s.migrate_logos());
+        assert_eq!((s.logos.len(), s.active_logo.as_str(), s.logos[0].full, s.logos[0].plain), (1, s.logos[0].id.as_str(), true, false));
+        assert!(!s.migrate_logos()); // once
+        s.active_logo = "gone".into();
+        assert_eq!(s.clone().validated().unwrap().active_logo, "");
+        s.logos[0].image = "../x".into();
+        assert!(s.validated().is_err());
     }
 
     #[test]
