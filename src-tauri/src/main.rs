@@ -1012,26 +1012,17 @@ async fn deleted_themes(State(core): State<Shared>) -> Response {
     }
 }
 
-/// The Logo button's menu: make a logo the active one (`""` = none), or add one from an uploaded image and make it active.
+/// The Logo button's menu (operator window or phone): make a logo the active one (`""` = none).
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum LogoBody {
-    Add { name: String, image: String },
-    Pick { active: String },
+struct LogoBody {
+    active: String,
 }
 
 async fn set_logo(State(core): State<Shared>, Json(b): Json<LogoBody>) -> Response {
     let saved = {
         let mut db = core.db.lock().unwrap();
         db.settings().and_then(|mut s| {
-            match b {
-                LogoBody::Pick { active } => s.active_logo = active,
-                LogoBody::Add { name, image } => {
-                    let id = format!("l{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()));
-                    s.logos.push(Logo { id: id.clone(), name, image, ..Logo::default() });
-                    s.active_logo = id;
-                }
-            }
+            s.active_logo = b.active;
             let s = s.validated().map_err(rusqlite::Error::InvalidParameterName)?;
             db.save_settings(&s).map(|_| s)
         })

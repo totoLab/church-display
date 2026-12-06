@@ -252,11 +252,12 @@
     if (r.error) return (uploadError = r.error);
     const l = { id: `l${Date.now()}`, name: file.name.replace(/\.[^.]+$/, ''), image: r.hash, full: false, plain: true };
     s.logos.push(l);
-    s.active_logo = l.id;
+    curLogo = l.id;
     save();
   }
-  const pickLogo = (id) => ((s.active_logo = id), save());
-  let activeLogo = $derived(s?.logos.find((l) => l.id === s.active_logo));
+  // Settings only edits the list; which logo is active is picked live, from the Logo button (operator window or phone).
+  let curLogo = $state('');
+  let activeLogo = $derived(s?.logos.find((l) => l.id === curLogo) ?? s?.logos[0]);
   let defaultTheme = $derived(s?.themes.find((x) => x.id === s.default_theme));
   function removeLogo(id) {
     s.logos = s.logos.filter((l) => l.id !== id);
@@ -601,16 +602,12 @@
   {:else if tab === 'logos'}
     <div class="page">
       <h3 class="first">{t('Loghi')}</h3>
-      <p class="hint">{t('Il pulsante Logo mostra il logo attivo, qualunque cosa sia in onda. Clicca un logo per renderlo attivo; si cambia anche dal ▾ sul pulsante Logo.')}</p>
+      <p class="hint">{t('Il pulsante Logo mostra il logo in uso, qualunque cosa sia in onda. Quale usare si sceglie dalla schermata principale, con il ▾ sul pulsante Logo.')}</p>
       <div class="lstrip">
-        <button class="card lcard" class:cur={!s.active_logo} aria-pressed={!s.active_logo} onclick={() => pickLogo('')}>
-          <span class="mini"><Screen logo /></span>
-          <b>{t('Nessun logo')}</b><small>{t('Solo nero')}</small>
-        </button>
         {#each s.logos as l (l.id)}
-          <button class="card lcard" class:cur={s.active_logo === l.id} aria-pressed={s.active_logo === l.id} onclick={() => pickLogo(l.id)}>
+          <button class="card lcard" class:cur={activeLogo?.id === l.id} aria-pressed={activeLogo?.id === l.id} onclick={() => (curLogo = l.id)}>
             <span class="mini"><Screen logo logoArt={l} logoBg={defaultTheme} /></span>
-            <b>{l.name}</b><small>{s.active_logo === l.id ? t('Attivo') : '\u00a0'}</small>
+            <b>{l.name}</b><small>{s.active_logo === l.id ? t('In uso') : '\u00a0'}</small>
           </button>
         {/each}
         <label class="card lcard add"><Icon name="plus" />{t('Aggiungi logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>

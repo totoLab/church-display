@@ -137,7 +137,8 @@ impl Default for Logo {
 #[serde(default)]
 pub struct Settings {
     pub themes: Vec<Theme>,
-    /// Logos for the Logo button (synced with the defaults) and the one in use; "" = none (the Logo screen is just the background).
+    /// Logos for the Logo button (synced with the defaults), and the one in use on this PC (per PC, like the monitor;
+    /// picked from the Logo button); "" = none (the Logo screen is plain black).
     pub logos: Vec<Logo>,
     pub active_logo: String,
     /// Theme for content without its own default.

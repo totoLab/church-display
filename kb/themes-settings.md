@@ -5,7 +5,7 @@ Code: `src-tauri/src/settings.rs` (model, validation, which theme applies), `mai
 
 ## Logos
 
-`Settings.logos` (`Logo {id, name, image, full, plain}`) + `active_logo`: not part of themes. They sync inside the `defaults` change (`Defaults.logos` is an `Option`: `None` = logged by an older version, keep this PC's list). `Theme.logo*` are legacy fields, read once by `Settings::migrate_logos` (ids derived from the image hash + switches, so every PC migrating gets the same list; flag `meta.logos_migrated`). Menu endpoint: `POST /api/logo` `{active}`.
+`Settings.logos` (`Logo {id, name, image, full, plain}`) + `active_logo`: not part of themes. The list syncs inside the `defaults` change; `active_logo` is per PC (like the monitor: not synced, not restored, kept by a resync) (`Defaults.logos` is an `Option`: `None` = logged by an older version, keep this PC's list). `Theme.logo*` are legacy fields, read once by `Settings::migrate_logos` (ids derived from the image hash + switches, so every PC migrating gets the same list; flag `meta.logos_migrated`). Menu endpoint: `POST /api/logo` `{active}`.
 
 ## Model
 
