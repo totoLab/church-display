@@ -112,9 +112,9 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   showing (it used to discard on the second Esc). Esc in a search box or on the help sheet is `preventDefault`ed and the
   editor skips events with `defaultPrevented` (Svelte's delegated input handlers run before `svelte:window` ones).
 
-## Phone theme picker
+## Phone logo picker
 
-The phone's On air header has a theme picker (the "Connesso" word is hidden under 500 px to make room).
+The phone's On air header has a logo picker (a select: logos + Nessun logo; `POST /api/logo`). It replaced the theme picker on 2026-12-06 on request: the theme of what is on air is changed from the PC. (the "Connesso" word is hidden under 500 px to make room).
 
 ## Documents (PDF)
 

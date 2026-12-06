@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, assetUrl, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
+  import { live, send, post, assetUrl, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
@@ -47,12 +47,6 @@
   $effect(() => {
     if (!live.preview) preview = null;
   });
-  // Themes for the picker in the header; reloaded when themes change.
-  let themes = $state([]);
-  $effect(() => {
-    live.library;
-    api('/api/settings').then((r) => (themes = r.settings?.themes ?? []));
-  });
   const FIT_NAMES = { fit: t('Adatta'), fill: t('Riempi'), width: t('Larghezza') };
   let pdf = $derived(live.kind === 'pdf' ? live.pdf : null);
 </script>
@@ -74,9 +68,10 @@
       </div>
       <span class="status"><i class="dot" class:ok={live.connected}></i><span class="word">{t(live.connected ? 'Connesso' : 'Non connesso')}</span></span>
       <label class="theme">
-        <Icon name="palette" />
-        <select aria-label={t('Tema')} value={live.theme?.id ?? ''} onchange={(e) => send({ cmd: 'set_theme', id: e.currentTarget.value })}>
-          {#each themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
+        <Icon name="image" />
+        <select aria-label={t('Logo')} value={live.active_logo} onchange={(e) => post('/api/logo', { active: e.currentTarget.value })}>
+          <option value="">{t('Nessun logo')}</option>
+          {#each live.logos as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
         </select>
       </label>
       {#if sideways.current || tabletUpright.current}
