@@ -1032,7 +1032,7 @@ async fn set_logo(State(core): State<Shared>, Json(b): Json<LogoBody>) -> Respon
                     s.active_logo = id;
                 }
             }
-            let s = s.validated().map_err(|e| rusqlite::Error::InvalidParameterName(e))?;
+            let s = s.validated().map_err(rusqlite::Error::InvalidParameterName)?;
             db.save_settings(&s).map(|_| s)
         })
     };
