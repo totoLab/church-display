@@ -191,7 +191,7 @@ Bottom tabs: **In onda | Canti | Bibbia**.
 Drawn by `Screen.svelte` with the theme on air: background colour/image with effects, text that shrinks to fit,
 the reference in a fixed strip at the bottom (or top) edge, so it never moves with the text: `Giovanni 3:16` for a verse,
 `12. Titolo (Raccolta)` for a song (no number when it has none). Per theme in Settings → Riferimento: show, In basso/In alto,
-alignment, size. The text box keeps the strip clear. Logo shows the theme's logo image (the app name as text if none). «Logo a schermo intero» (theme → Sfondo, `logo_full`) drops the 15% margin; still `contain`, so nothing is cropped. «Nessuno sfondo dietro il logo» (`logo_plain`) swaps colour, image and tint for black while the logo is up.
+alignment, size. The text box keeps the strip clear. Logo shows the active logo from the library list (Settings → Schermo → Loghi; none = plain black). Each logo has `full` (drops the 15% margin; still `contain`, never cropped) and `plain` (black behind it, default; off = the default theme's background, sent as `live.logo_bg`). The Logo button shows the active logo's thumbnail, and a menu under it (operator window) picks another, none, or adds one from an image. The phone's button shows the thumbnail only.
 
 ## Changes after the canvas
 

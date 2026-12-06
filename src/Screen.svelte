@@ -4,7 +4,7 @@
     font: 'sans', size: 100, color: '#ffffff', weight: 'bold', italic: false, uppercase: false, outline: 0, outline_color: '#000000',
     shadow: true, shadow_color: '#000000', shadow_opacity: 75, shadow_blur: 15, shadow_distance: 4,
     align: 'center', valign: 'middle', line_height: 100, letter_spacing: 0, band: false, band_color: '#000000', band_opacity: 50,
-    bg_color: '#000000', bg_image: '', blur: 0, brightness: 100, tint: '#000000', tint_strength: 0, logo: '', logo_full: false, logo_plain: false,
+    bg_color: '#000000', bg_image: '', blur: 0, brightness: 100, tint: '#000000', tint_strength: 0,
     ref_show: true, ref_position: 'bottom', ref_align: 'center', ref_size: 100, transition: 'fade', transition_ms: 400,
   };
 </script>
@@ -23,7 +23,7 @@
   // `pdf`: a PDF page instead of text ({ hash, page (1-based), fit, zoom, cx, cy, trim, crops }, from the live state);
   // the theme still gives the background around it. `video`: a video instead of text (`live.video`); with `animate`
   // (the projector) it has sound. `report`: this is the live view on this device (see PdfPage).
-  let { theme = null, text = '', reference = '', blank = false, logo = false, animate = false, fit = $bindable(), pdf = null, video = null, report = false } = $props();
+  let { theme = null, text = '', reference = '', blank = false, logo = false, logoArt = null, logoBg = null, animate = false, fit = $bindable(), pdf = null, video = null, report = false } = $props();
 
   const FONTS = {
     sans: '"Inter Variable", Inter, system-ui, "Segoe UI", Arial, sans-serif',
@@ -31,15 +31,17 @@
     condensed: '"Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", "Nimbus Sans Narrow", sans-serif',
   };
   const t = $derived({ ...DEFAULT, ...(theme ?? {}) });
-  // Stays plain under blank, so Blank → Logo never flashes the theme background.
-  const plain = $derived((logo || blank) && t.logo_plain);
+  // The logo's own background: plain black (default), or the default theme's (`logoBg`). Stays plain under blank, so
+  // Blank → Logo never flashes the theme background. No logo: just black.
+  const plain = $derived((logo || blank) && (!logoArt || logoArt.plain));
+  const bgT = $derived(logo && logoArt && !logoArt.plain && logoBg ? { ...DEFAULT, ...logoBg } : t);
 
   const WEIGHTS = { light: 300, normal: 400, bold: 650 };
   const rgba = (hex, pct) => {
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${pct / 100})`;
   };
-  // Text look shared by the lyrics, the reference and the text logo. Units are em, so effects scale with the auto-fit size.
+  // Text look shared by the lyrics and the reference. Units are em, so effects scale with the auto-fit size.
   let look = $derived({ color: t.color, 'font-family': FONTS[t.font] ?? FONTS.sans, 'font-style': t.italic ? 'italic' : 'normal' });
   let shadow = $derived(t.shadow ? `0 ${t.shadow_distance / 100}em ${t.shadow_blur / 100}em ${rgba(t.shadow_color, t.shadow_opacity)}` : 'none');
   // With an outline the text is drawn twice (see `layers`): a back copy with the stroke and the shadow, and the plain
@@ -100,9 +102,9 @@
   let refTop = $derived(t.ref_position === 'top');
   let inset = $derived(showRef ? (refTop ? `${7 + refSize * 1.3}cqh 6cqw 6cqh` : `6cqh 6cqw ${7 + refSize * 1.3}cqh`) : '6cqh 6cqw');
 
-  let bg = $derived(assetUrl(t.bg_image));
+  let bg = $derived(assetUrl(bgT.bg_image));
   // Blur is set for a 1080-line screen and scales with the box.
-  let filter = $derived(`blur(${(t.blur / 10.8).toFixed(2)}cqh) brightness(${t.brightness}%)`);
+  let filter = $derived(`blur(${(bgT.blur / 10.8).toFixed(2)}cqh) brightness(${bgT.brightness}%)`);
 </script>
 
 {#snippet layers(content)}
@@ -111,21 +113,19 @@
 {/snippet}
 
 <div class="screen">
-  {#key `${plain} ${t.bg_color} ${bg} ${filter} ${t.blur} ${t.tint} ${t.tint_strength}`}
-    <div class="layer-full" style:background={plain ? '#000' : t.bg_color} transition:fadeT>
-      {#if bg && !plain}<img class="bg" src={bg} alt="" style:filter={filter} style:transform={t.blur ? 'scale(1.06)' : ''} />{/if}
-      {#if t.tint_strength && !plain}<div class="tint" style:background={t.tint} style:opacity={t.tint_strength / 100}></div>{/if}
+  {#key `${plain} ${bgT.bg_color} ${bg} ${filter} ${bgT.blur} ${bgT.tint} ${bgT.tint_strength}`}
+    <div class="layer-full" style:background={plain ? '#000' : bgT.bg_color} transition:fadeT>
+      {#if bg && !plain}<img class="bg" src={bg} alt="" style:filter={filter} style:transform={bgT.blur ? 'scale(1.06)' : ''} />{/if}
+      {#if bgT.tint_strength && !plain}<div class="tint" style:background={bgT.tint} style:opacity={bgT.tint_strength / 100}></div>{/if}
     </div>
   {/key}
   <!-- A new page fades like a new verse; zoom and pan of the same page don't (they redraw in place). -->
   <!-- Nothing is drawn under blank: while the black fades, Blank ↔ Logo must not let the slide show through. -->
-  {#key blank ? '' : logo ? `logo ${t.logo}` : pdf ? `pdf ${pdf.hash} ${pdf.page}` : video ? `video ${video.hash}` : text}
+  {#key blank ? '' : logo ? `logo ${logoArt?.image}` : pdf ? `pdf ${pdf.hash} ${pdf.page}` : video ? `video ${video.hash}` : text}
     {#if blank}
     {:else if logo}
-      {#if t.logo}
-        <img class="logo" class:full={t.logo_full} src={assetUrl(t.logo)} alt="Logo" transition:fadeT|global />
-      {:else}
-        <div class="fit" style={lookCss} transition:fadeT|global><div class="text" style={textCss}>{@render layers('ChurchDisplay')}</div></div>
+      {#if logoArt}
+        <img class="logo" class:full={logoArt.full} src={assetUrl(logoArt.image)} alt="Logo" transition:fadeT|global />
       {/if}
     {:else if pdf}
       <div class="layer-full" in:riseIn|global out:riseOut|global>

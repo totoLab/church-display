@@ -44,8 +44,8 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Backgrounds: solid colour and image.
 - Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
 - Blank screen and logo screen. At startup the projector shows a blank screen by default; Settings → Schermo picks blank, logo or theme background (per PC).
-- The logo image sits inside a margin by default; a per-theme switch shows it full screen (whole image, never cropped).
-- A per-theme switch drops the background behind the logo (plain black); default off.
+- Logos are a library list (synced), not part of themes: each has a name, an image, a full-screen switch (whole image, never cropped; default: inside a margin) and a background (plain black by default, or the default theme's).
+- One logo is active, or «Nessun logo» (Logo then shows only the black/background). The operator picks it from a menu on the Logo button (which shows its thumbnail) and can add a new logo there; the choice is synced, so it can be set up at home.
 - Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse with its translation, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
 - PDF display (post-MVP). No PowerPoint: export it to PDF. PDF: loaded by file picker or drag-and-drop in a new File tab; next/previous page; zoom in/out and pan; layout modes fit, fill, fit width, plus a per-document "trim white margins" toggle.

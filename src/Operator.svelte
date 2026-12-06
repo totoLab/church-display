@@ -4,7 +4,7 @@
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, api, post, liveKey, awayPrompt, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
+  import { live, send, assetUrl, api, post, liveKey, awayPrompt, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import { panned } from './pdfmath.js';
   import DocsPanel from './DocsPanel.svelte';
@@ -250,6 +250,20 @@
 
   const pages = (p) => `PDF · ${plural(p.slides.length, '{n} pagina', '{n} pagine')}`;
   let slide = $derived(live.slides[live.index]);
+  let activeLogo = $derived(live.logos.find((l) => l.id === live.active_logo));
+  let logoMenu = $state(false);
+  async function pickLogo(id) {
+    logoMenu = false;
+    await post('/api/logo', { active: id });
+  }
+  async function addLogo(e) {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    logoMenu = false;
+    if (!file) return;
+    const r = await post('/api/assets', file);
+    if (!r.error) await post('/api/logo', { name: file.name.replace(/\.[^.]+$/, ''), image: r.hash });
+  }
   let pdf = $derived(livePdf());
   let pannable = $derived(!!pdf && pdfPannable());
 
@@ -402,7 +416,7 @@
       <div class="cap air">{t('IN ONDA')}</div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="preview" class:on={!live.blank} class:pan={pannable && !live.blank && !live.logo} class:dragging onpointerdown={grab} ondblclick={(e) => pdf && !e.target.closest('button') && pdfReset()} {@attach wheel}>
-        <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} {pdf} video={live.video} report />
+        <Screen theme={live.theme} text={slide?.text ?? ''} reference={slide?.reference ?? ''} blank={live.blank} logo={live.logo} logoArt={live.logos.find((l) => l.id === live.active_logo)} logoBg={live.logo_bg} {pdf} video={live.video} report />
         {#if pdf}
           <!-- Map-style zoom on the page itself; the % shows the whole page again. Drag (when zoomed) and wheel work too. -->
           <div class="zoom">
@@ -431,8 +445,20 @@
       </label>
       <div class="btns">
         <button class:on={live.blank} onclick={() => send({ cmd: 'blank' })}><Icon name="screen-off" />{t('Schermo vuoto')}<small>B</small></button>
-        <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}><Icon name="image" />Logo<small>L</small></button>
+        <button class:on={live.logo} onclick={() => send({ cmd: 'logo' })}>
+          {#if activeLogo}<img class="thumb" src={assetUrl(activeLogo.image)} alt="" />{:else}<Icon name="image" />{/if}Logo<small>L</small>
+        </button>
       </div>
+      <details class="logos" bind:open={logoMenu}>
+        <summary>{activeLogo ? activeLogo.name : t('Nessun logo')}</summary>
+        <div class="menu">
+          {#each live.logos as l (l.id)}
+            <button class:on={l.id === live.active_logo} onclick={() => pickLogo(l.id)}><img class="thumb" src={assetUrl(l.image)} alt="" />{l.name}</button>
+          {/each}
+          <button class:on={!live.active_logo} onclick={() => pickLogo('')}><Icon name="x" />{t('Nessun logo')}</button>
+          <label class="file"><Icon name="plus" />{t('Aggiungi logo…')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>
+        </div>
+      </details>
       <div class="remote">
         <div class="qr" role="img" aria-label={t('Codice QR del telecomando')}>{@html qr}</div>
         <div>
@@ -578,6 +604,14 @@
   /* min-height, not height: in a very narrow column a label can still wrap, and the icon and key must fit. */
   .btns button { min-height: 88px; padding: 8px 6px; line-height: 1.15; font-size: 1.1rem; font-weight: 700; border-width: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .btns button :global(.icon) { width: 1.5em; height: 1.5em; margin-bottom: 2px; }
+  .btns .thumb { width: 3.2em; height: 1.8em; object-fit: contain; background: #000; border-radius: 3px; margin-bottom: 2px; }
+  .logos { margin-top: -4px; }
+  .logos summary { cursor: pointer; font-size: 0.85rem; opacity: 0.8; }
+  .logos .menu { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .logos .menu button, .logos .menu .file { display: flex; flex-direction: row; align-items: center; gap: 8px; justify-content: flex-start; min-height: 40px; }
+  .logos .menu .thumb { width: 3.2em; height: 1.8em; object-fit: contain; background: #000; border-radius: 3px; }
+  .logos .file { position: relative; padding: 0 14px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent-ink); font-weight: 600; cursor: pointer; }
+  .logos .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .btns small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
   .remote { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
   .qr { width: 96px; flex: none; background: #fff; padding: 6px; border-radius: 6px; }

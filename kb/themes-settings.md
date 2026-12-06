@@ -3,10 +3,14 @@
 Code: `src-tauri/src/settings.rs` (model, validation, which theme applies), `main.rs` (`/api/settings`, `/api/assets`,
 `place_output`, `Cmd::SetTheme`), `src/Screen.svelte` (rendering), `src/Settings.svelte` (the screen).
 
+## Logos
+
+`Settings.logos` (`Logo {id, name, image, full, plain}`) + `active_logo`: not part of themes. They sync inside the `defaults` change (`Defaults.logos` is an `Option`: `None` = logged by an older version, keep this PC's list). `Theme.logo*` are legacy fields, read once by `Settings::migrate_logos` (ids derived from the image hash + switches, so every PC migrating gets the same list; flag `meta.logos_migrated`). Menu endpoint: `POST /api/logo` `{active}` or `{name, image}`.
+
 ## Model
 
 - `Theme`: font (sans/serif/condensed), size %, text colour, text effects (below), shadow, background colour, background image (asset hash),
-  blur, brightness, tint colour + strength, logo image (asset hash). All values are validated in the core
+  blur, brightness, tint colour + strength. All values are validated in the core
   (`Settings::validated`): colours must be `#rrggbb` and asset refs 64 hex chars, because they end up in CSS/URLs on every screen.
 - `Settings`: themes, `default_theme`, `bible_theme`, `pdf_theme` ("" = global default; shown as «File», used by PDF and video), `book_themes` (songbook name → theme id),
   `output_monitor` ("" = automatic). Saved whole as JSON under `meta.key = 'settings'`. Unreadable saved settings fall back to

@@ -243,6 +243,24 @@
     save();
   }
 
+  async function addLogo(e) {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+    uploadError = '';
+    const r = await post('/api/assets', file);
+    if (r.error) return (uploadError = r.error);
+    const l = { id: `l${Date.now()}`, name: file.name.replace(/\.[^.]+$/, ''), image: r.hash, full: false, plain: true };
+    s.logos.push(l);
+    s.active_logo = l.id;
+    save();
+  }
+  function removeLogo(id) {
+    s.logos = s.logos.filter((l) => l.id !== id);
+    if (s.active_logo === id) s.active_logo = '';
+    save();
+  }
+
   const usage = (id) =>
     [id === s.default_theme && t('predefinito'), id === s.bible_theme && t('Bibbia'), id === s.pdf_theme && t('File'), ...Object.entries(s.book_themes).filter(([, v]) => v === id).map(([k]) => k)]
       .filter(Boolean)
@@ -508,10 +526,6 @@
               </fieldset>
               {@render color(t('Velatura'), 'tint')}
               {@render slider(t('Intensità velatura'), 'tint_strength', 0, 100, 5, '%')}
-              <h4>{t('Logo (pulsante Logo)')}</h4>
-              {@render image('logo', t('Scegli logo'), t('Cambia logo'), t('Togli logo'))}
-              <fieldset class="dep" disabled={!theme.logo}>{@render check(t('Logo a schermo intero'), 'logo_full')}</fieldset>
-              {@render check(t('Nessuno sfondo dietro il logo'), 'logo_plain')}
               {#if uploadError}<p class="error">{uploadError}</p>{/if}
             {:else if sub === 'ref'}
               {@render check(t('Mostra il riferimento'), 'ref_show')}
@@ -536,11 +550,11 @@
         <!-- Its own column (a strip on top when narrow), so it stays in view while the controls change. -->
         <section class="side" class:big>
           <div class="seg" role="group" aria-label={t('Anteprima')}>
-            {#each [['text', t('Testo')], ['logo', t('Logo')], ['ref', t('Riferimento')]] as [id, label] (id)}
+            {#each [['text', t('Testo')], ['ref', t('Riferimento')]] as [id, label] (id)}
               <button aria-pressed={pv === id} class:cur={pv === id} onclick={() => (pv = id)}>{label}</button>
             {/each}
           </div>
-          <div class="preview"><Screen {theme} logo={pv === 'logo'} text={SAMPLES[demo]} reference={pv === 'ref' ? t('Giovanni 3:16 (Traduzione)') : t('12. Canto di prova (Raccolta)')} animate={trying} /></div>
+          <div class="preview"><Screen {theme} text={SAMPLES[demo]} reference={pv === 'ref' ? t('Giovanni 3:16 (Traduzione)') : t('12. Canto di prova (Raccolta)')} animate={trying} /></div>
           <div class="row btns">
             <button class="primary" onclick={tryTransition}><Icon name="play" />{t("Prova nell'anteprima")}</button>
             <button aria-pressed={big} onclick={() => (big = !big)}><Icon name="monitor" />{t(big ? 'Anteprima ridotta' : 'Schermo intero')}</button>
@@ -719,10 +733,32 @@
           <p class="hint">{t('«{name}» non è collegato: finché non torna si usa la scelta automatica.', { name: s.output_monitor })}</p>
         {/if}
       </div>
+      <h3>{t('Loghi')}</h3>
+      <p class="hint">{t('Il pulsante Logo mostra il logo attivo, qualunque cosa sia in onda. Si cambia anche dal menu accanto al pulsante.')}</p>
+      <div class="monitors">
+        <label class="mon" class:cur={!s.active_logo}>
+          <input type="radio" name="logo" value="" bind:group={s.active_logo} onchange={save} />
+          <span><b>{t('Nessun logo')}</b><small>{t('Il pulsante Logo mostra solo lo sfondo nero')}</small></span>
+        </label>
+        {#each s.logos as l (l.id)}
+          <div class="mon logo" class:cur={s.active_logo === l.id}>
+            <input type="radio" name="logo" value={l.id} bind:group={s.active_logo} onchange={save} aria-label={l.name} />
+            <img src={assetUrl(l.image)} alt="" />
+            <span>
+              <input type="text" bind:value={l.name} onchange={save} aria-label={t('Nome')} />
+              <label class="chk"><input type="checkbox" bind:checked={l.full} onchange={save} />{t('A schermo intero')}</label>
+              <label class="chk"><input type="checkbox" checked={!l.plain} onchange={(e) => ((l.plain = !e.currentTarget.checked), save())} />{t('Sfondo del tema predefinito (invece del nero)')}</label>
+            </span>
+            <button onclick={() => removeLogo(l.id)}><Icon name="x" />{t('Elimina')}</button>
+          </div>
+        {/each}
+      </div>
+      <label class="file"><Icon name="image" />{t('Aggiungi logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>
+      {#if uploadError}<p class="error">{uploadError}</p>{/if}
       <h3>{t("All'avvio")}</h3>
       <p class="hint">{t("Cosa mostra il proiettore all'avvio del programma.")}</p>
       <div class="monitors">
-        {#each [['blank', t('Schermo vuoto'), t('Niente sul proiettore finché non mandi qualcosa')], ['logo', t('Logo'), t('Il logo del tema predefinito')], ['theme', t('Sfondo del tema'), t('Lo sfondo del tema predefinito, senza testo')]] as [v, label, info] (v)}
+        {#each [['blank', t('Schermo vuoto'), t('Niente sul proiettore finché non mandi qualcosa')], ['logo', t('Logo'), t('Il logo attivo')], ['theme', t('Sfondo del tema'), t('Lo sfondo del tema predefinito, senza testo')]] as [v, label, info] (v)}
           <label class="mon" class:cur={s.startup_screen === v}>
             <input type="radio" name="start" value={v} bind:group={s.startup_screen} onchange={save} />
             <span><b>{label}</b><small>{info}</small></span>
@@ -897,4 +933,7 @@
   .mon.cur { border: 2px solid var(--accent); background: var(--accent-soft); padding: 13px; }
   .mon span { display: flex; flex-direction: column; }
   .mon small { color: var(--muted); }
+  .mon.logo { align-items: center; gap: 0.6rem; }
+  .mon.logo img { width: 6rem; height: 3.4rem; object-fit: contain; background: #000; border-radius: 4px; }
+  .mon.logo span { flex: 1; display: flex; flex-direction: column; gap: 0.25rem; }
 </style>

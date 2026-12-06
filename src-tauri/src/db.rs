@@ -102,11 +102,16 @@ pub struct Defaults {
     #[serde(default)]
     pub pdf_theme: String,
     pub book_themes: std::collections::BTreeMap<String, String>,
+    /// The logo list and the active one travel with the defaults. Missing in changes logged by older versions.
+    #[serde(default)]
+    pub logos: Option<Vec<crate::settings::Logo>>,
+    #[serde(default)]
+    pub active_logo: String,
 }
 
 impl Defaults {
     fn of(s: &Settings) -> Self {
-        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone() }
+        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone(), logos: Some(s.logos.clone()), active_logo: s.active_logo.clone() }
     }
 }
 
@@ -222,6 +227,14 @@ impl Db {
         )?;
         let mut db = Db { conn, machine, clock };
         db.log_existing_settings()?;
+        // Logos used to belong to themes: fill the list once (every PC derives the same ids, so they agree).
+        if db.meta("logos_migrated")?.is_none() {
+            let mut s = db.settings()?;
+            if s.migrate_logos() {
+                db.save_settings(&s)?;
+            }
+            db.set_meta("logos_migrated", "1")?;
+        }
         Ok(db)
     }
 
@@ -466,7 +479,7 @@ impl Db {
     /// Per-PC settings (monitor, startup screen, preview), the machine id and the sync folder stay.
     pub fn reset_synced(&mut self) -> Result<()> {
         let (mut s, fresh) = (self.settings()?, Settings::default());
-        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes);
+        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.logos, s.active_logo) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes, fresh.logos, fresh.active_logo);
         // One transaction: a crash after the log is gone but before the settings are reset would make the next start
         // log the discarded themes again, as the newest edits.
         self.conn.execute_batch(
@@ -607,7 +620,11 @@ impl Db {
         }
         if let Some(Some(json)) = self.latest("defaults", "defaults")? {
             let d: Defaults = serde_json::from_str(&json).map_err(json_err)?;
+            // Changes logged before the logo list have none: keep this PC's.
             (s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (d.default_theme, d.bible_theme, d.pdf_theme, d.book_themes);
+            if let Some(logos) = d.logos {
+                (s.logos, s.active_logo) = (logos, d.active_logo);
+            }
         }
         let Ok(s) = s.validated() else { return Ok(false) };
         let changed = s != self.settings()?;
