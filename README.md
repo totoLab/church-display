@@ -21,9 +21,10 @@ npm run tauri dev
 | Platform | Command | Output |
 |---|---|---|
 | Linux AppImage | `npx tauri build --bundles appimage` | `src-tauri/target/release/bundle/appimage/` |
-| Windows MSI | `npx tauri build --bundles msi` | `src-tauri\target\release\bundle\msi\` |
+| Windows installer | `npx tauri build --bundles nsis` | `src-tauri\target\release\bundle\nsis\` |
 
-- The MSI can only be built on Windows. The first build downloads WiX, so it needs internet.
+- The Windows installer is built on Windows. The first build downloads NSIS, so it needs internet.
+- Builds sign the update files: set `TAURI_SIGNING_PRIVATE_KEY` (see [kb/updates.md](kb/updates.md)).
 - On Arch, if the AppImage step fails while stripping, prefix the command with `NO_STRIP=true`.
 - An AppImage runs only on distros with the same or a newer glibc than the build machine. For one to share, use the CI build.
 

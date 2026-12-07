@@ -179,3 +179,5 @@ Newest first. One line of decision, one line of why.
 - 2026-12-05: Sync and backup actions only from the PC, never from a phone (loopback check). Why: no PIN on the remote; a phone could discard a PC's library.
 - 2026-12-05: "Away" means no news from the other PCs (a new change file or daily heartbeat `<machine>.alive`) for 30 days, not an unreachable folder; while silent, own edits are held back, and the question fires on the round that brings the others' edits, before pushing. Why: Drive/Dropbox mirrors are always reachable, so the old check never fired and months-old edits uploaded blindly.
 - 2026-12-06: The phone's header picker switches the active logo instead of the on-air theme. Why: user's call; the crew changes the logo from the phone, themes from the PC.
+- 2026-12-07: Auto-update: repo goes public; Windows ships NSIS instead of MSI (updates without admin); CI uses tauri-action (replaces the 2026-11-28 "no tauri-action").
+- 2026-12-07: Update status travels in the live state like sync (no `GET /api/update`), restart is `app.restart()` (no process plugin).

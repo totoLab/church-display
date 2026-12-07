@@ -338,6 +338,17 @@ export const EN = {
   "Copie": "Copies",
   "Manuale": "Manual",
   "Prima di un ripristino": "Before a restore",
+  'Prima di un aggiornamento': 'Before an update',
+  'Aggiornamenti': 'Updates',
+  'Controlla aggiornamenti': 'Check for updates',
+  'Controlla ora': 'Check now',
+  'Controllo in corso…': 'Checking…',
+  'Hai già l’ultima versione.': 'You already have the latest version.',
+  'Quando c’è una versione nuova compare in basso a sinistra. Si installa solo se lo chiedi.': 'A new version shows up in the bottom-left corner. It is installed only when you ask.',
+  'Disponibile la {v}': '{v} is available',
+  'Aggiorna e riavvia': 'Update and restart',
+  'L’app si riavvia e lo schermo si spegne per qualche secondo. Non farlo durante il culto.': 'The app restarts and the screen goes off for a few seconds. Don’t do this during the service.',
+  'Scarico la {v}… {n}%': 'Downloading {v}… {n}%',
   "Ripristinare il backup del {date}? Canti, temi e Bibbie tornano come erano; le modifiche successive restano nella cronologia. Quando riaccendi la sincronizzazione, il ripristino arriva anche agli altri PC. Prima si fa un backup di adesso.": "Restore the backup from {date}? Songs, themes and Bibles go back to how they were; later changes stay in the history. When you turn sync back on, the restore also reaches the other PCs. A backup of the current state is taken first.",
   "Ancora nessun backup.": "No backups yet.",
   'Le ultime sincronizzazioni che hanno inviato o ricevuto qualcosa, la più recente in alto.':
@@ -506,6 +517,8 @@ export const EN = {
 
 // Messages the core (Rust) sends, always in Italian. Exact ones first, then the ones with values in them.
 export const SERVER = {
+  'Controllo non riuscito: verifica la connessione': 'Check failed: verify the connection',
+  'Nessun aggiornamento disponibile': 'No update available',
   'Per ripristinare un backup spegni prima la sincronizzazione': 'To restore a backup, turn sync off first',
   'Sincronizzazione o backup in corso': 'Sync or backup in progress',
   'backup non trovato': 'backup not found',

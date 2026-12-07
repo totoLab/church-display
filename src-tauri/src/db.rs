@@ -395,6 +395,14 @@ impl Db {
         self.set_meta("backup_keep", &n.to_string())
     }
 
+    pub fn update_auto(&self) -> Result<bool> {
+        Ok(self.meta("update_auto")?.as_deref() != Some("0"))
+    }
+
+    pub fn set_update_auto(&self, on: bool) -> Result<()> {
+        self.set_meta("update_auto", if on { "1" } else { "0" })
+    }
+
     /// Every song, for restoring a backup.
     pub fn all_songs(&self) -> Result<Vec<Song>> {
         let ids: Vec<String> = self.conn.prepare("SELECT id FROM songs")?.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
