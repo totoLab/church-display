@@ -281,6 +281,15 @@
   // Backups: this PC's local copies of the library; restoring saves one's content as new edits (and syncs).
   let askUpdate = $state(false);
   let updateError = $state('');
+  let checking = $state(false);
+  let checkResult = $state('');
+  async function checkUpdate() {
+    checking = true;
+    checkResult = '';
+    const r = await post('/api/update/check', {});
+    checkResult = r.error ?? (r.found ? '' : t('Hai già l’ultima versione.'));
+    checking = false;
+  }
   async function installUpdate() {
     updateError = '';
     if (!(await saveNow())) return; // the restart would drop edits still waiting
@@ -669,6 +678,8 @@
       <p class="hint">{t('Vale solo per questo PC.')}</p>
       <label class="chk"><input type="checkbox" checked={live.update.auto} onchange={(e) => post('/api/update/auto', { on: e.currentTarget.checked })} />{t('Controlla aggiornamenti')}</label>
       <p class="hint sub">{t('Quando c’è una versione nuova compare in basso a sinistra. Si installa solo se lo chiedi.')}</p>
+      <div class="actions"><button disabled={checking} onclick={checkUpdate}><Icon name="refresh" />{checking ? t('Controllo in corso…') : t('Controlla ora')}</button></div>
+      {#if checkResult}<p class="hint" role="status">{checkResult}</p>{/if}
       <h3>{t('Anteprima')}</h3>
       <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
       <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>

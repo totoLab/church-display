@@ -341,6 +341,9 @@ export const EN = {
   'Prima di un aggiornamento': 'Before an update',
   'Aggiornamenti': 'Updates',
   'Controlla aggiornamenti': 'Check for updates',
+  'Controlla ora': 'Check now',
+  'Controllo in corso…': 'Checking…',
+  'Hai già l’ultima versione.': 'You already have the latest version.',
   'Quando c’è una versione nuova compare in basso a sinistra. Si installa solo se lo chiedi.': 'A new version shows up in the bottom-left corner. It is installed only when you ask.',
   'Disponibile la {v}': '{v} is available',
   'Aggiorna e riavvia': 'Update and restart',
@@ -514,6 +517,7 @@ export const EN = {
 
 // Messages the core (Rust) sends, always in Italian. Exact ones first, then the ones with values in them.
 export const SERVER = {
+  'Controllo non riuscito: verifica la connessione': 'Check failed: verify the connection',
   'Nessun aggiornamento disponibile': 'No update available',
   'Per ripristinare un backup spegni prima la sincronizzazione': 'To restore a backup, turn sync off first',
   'Sincronizzazione o backup in corso': 'Sync or backup in progress',

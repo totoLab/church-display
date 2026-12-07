@@ -1386,9 +1386,19 @@ async fn update_auto(State(core): State<Shared>, Json(b): Json<AutoBody>) -> Res
     }
     core.broadcast();
     if b.on {
-        tauri::async_runtime::spawn(update::check(core));
+        tauri::async_runtime::spawn(update::check_quietly(core));
     }
     Json(serde_json::json!({ "ok": true })).into_response()
+}
+
+async fn update_check(State(core): State<Shared>) -> Response {
+    match update::check(&core).await {
+        Ok(found) => Json(serde_json::json!({ "found": found })).into_response(),
+        Err(e) => {
+            eprintln!("update check: {e}");
+            err(StatusCode::BAD_GATEWAY, "Controllo non riuscito: verifica la connessione")
+        }
+    }
 }
 
 async fn update_install(State(core): State<Shared>) -> Response {
@@ -1555,6 +1565,7 @@ fn main() {
                 .route("/api/backups/keep", post(backups_keep))
                 .route("/api/backups/{name}/restore", post(backup_restore))
                 .route("/api/update/auto", post(update_auto))
+                .route("/api/update/check", post(update_check))
                 .route("/api/update/install", post(update_install))
                 .route("/api/sync/pick", post(sync_pick))
                 .route("/api/sync/now", post(sync_now))

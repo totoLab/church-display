@@ -62,7 +62,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Confidence/stage monitor (post-MVP).
 
 ### Updates
-- The app checks GitHub Releases for a new version (per-PC switch, default on) and offers it in Settings; it installs only when the operator clicks (the app restarts), never on its own, after a backup.
+- The app checks GitHub Releases for a new version (per-PC switch, default on; «Controlla ora» checks on demand) and offers it in Settings; it installs only when the operator clicks (the app restarts), never on its own, after a backup.
 
 ### Remote control
 - Phone browser, no app install, no PIN.

@@ -30,15 +30,18 @@ async fn find(core: &Shared) -> Result<Option<Update>, String> {
     b.build().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())
 }
 
-/// Ask GitHub. Offline or GitHub down = no news, silently.
-pub async fn check(core: Shared) {
-    match find(&core).await {
-        Ok(u) => set(&core, |s| {
-            if s.auto {
-                (s.version, s.notes) = u.map(|u| (u.version, u.body.unwrap_or_default())).unwrap_or_default();
-            }
-        }),
-        Err(e) => eprintln!("update check: {e}"),
+/// Ask GitHub and show what it says. `true` = a newer version is waiting.
+pub async fn check(core: &Shared) -> Result<bool, String> {
+    let u = find(core).await?;
+    let found = u.is_some();
+    set(core, |s| (s.version, s.notes) = u.map(|u| (u.version, u.body.unwrap_or_default())).unwrap_or_default());
+    Ok(found)
+}
+
+/// The check nobody asked for: offline or GitHub down = no news, silently.
+pub async fn check_quietly(core: Shared) {
+    if let Err(e) = check(&core).await {
+        eprintln!("update check: {e}");
     }
 }
 
@@ -46,7 +49,7 @@ pub async fn check(core: Shared) {
 pub fn check_loop(core: Shared) {
     loop {
         if core.live.lock().unwrap().update.auto {
-            tauri::async_runtime::block_on(check(core.clone()));
+            tauri::async_runtime::block_on(check_quietly(core.clone()));
         }
         std::thread::sleep(Duration::from_secs(24 * 3600));
     }

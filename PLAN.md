@@ -213,7 +213,7 @@ church PC: uninstall the MSI, install the NSIS `setup.exe`; the library and sett
   `https://github.com/totoLab/church-display/releases/latest/download/latest.json`.
 - Check: at startup and then once a day, in its own task (never blocks sync or the screen). Offline or GitHub down =
   silently "no news". Per-PC switch «Controlla aggiornamenti» (Settings → Generale, default on).
-- State is `update` in the live broadcast (like sync); `POST /api/update/auto` and `/install`, both PC only.
+- State is `update` in the live broadcast (like sync); `POST /api/update/auto`, `/check` («Controlla ora») and `/install`, all PC only.
 - Install is **only on a click**, never by itself: it restarts the app and the projector goes black for a few seconds.
   Sequence: take the sync/backup lock (409 if busy) → a backup tagged `-update` (fails = no update) → download with
   progress → install → restart. On Windows the installer closes and relaunches the app.
