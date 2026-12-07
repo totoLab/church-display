@@ -6,7 +6,7 @@ GNOME/Wayland blocks screenshots from terminal tools, so these are the ways to c
 ## 1. `GET /api/debug` (debug builds only)
 
 ```
-curl -s localhost:7777/api/debug
+curl -s localhost:7778/api/debug   # 7777 in a packaged debug build
 ```
 Returns monitors (name, position, size, scale), `primary`, and every window with its real position, size, current monitor,
 fullscreen and visibility as the compositor placed it. This is how the Wayland monitor bug was found
