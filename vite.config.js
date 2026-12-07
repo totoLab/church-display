@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pkg from './package.json' with { type: 'json' };
 
-// Dev: Vite serves the UI on :1420 (also to phones on the LAN) and proxies to the Rust core on :7777.
+// Dev: Vite serves the UI on :1420 (also to phones on the LAN) and proxies to the Rust core on :7778.
 // CD_CORE points a second dev server at a test instance (see kb/debugging.md).
-const core = process.env.CD_CORE ?? 'http://127.0.0.1:7777';
+const core = process.env.CD_CORE ?? 'http://127.0.0.1:7778';
 
 // pdf.js loads its fonts, character maps, colour profiles and decoders by URL at run time. They ship with the app
 // under /pdfjs/ so a PDF renders offline, never from a CDN during a service.

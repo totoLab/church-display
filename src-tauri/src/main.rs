@@ -31,7 +31,8 @@ use tokio::sync::broadcast;
 /// Fixed port (ponytail: make it a setting if it ever clashes). `CHURCHDISPLAY_PORT` overrides it, so a second
 /// test instance can run next to `tauri dev` (see kb/debugging.md).
 fn port() -> u16 {
-    std::env::var("CHURCHDISPLAY_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7777)
+    // `tauri dev` gets its own port, so its UI can never talk to the installed app's core.
+    std::env::var("CHURCHDISPLAY_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(if tauri::is_dev() { 7778 } else { 7777 })
 }
 
 /// Dev tool: `CHURCHDISPLAY_HEADLESS=1` opens no windows (core and web server only). Never in release builds.
@@ -1488,6 +1489,11 @@ fn main() {
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
+    // Debug builds get their own data folder (library, settings, sync folder), never the installed app's.
+    let mut context = tauri::generate_context!();
+    if cfg!(debug_assertions) {
+        context.config_mut().identifier.push_str("-dev");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1617,7 +1623,7 @@ fn main() {
                 w.app_handle().exit(0);
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running ChurchDisplay");
 }
 

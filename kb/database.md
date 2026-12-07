@@ -1,6 +1,8 @@
 # Library database (SQLite)
 
 Code: `src-tauri/src/db.rs`. File: `<app data dir>/library.sqlite` (Linux: `~/.local/share/org.churchdisplay.app/`).
+Debug builds use `org.churchdisplay.app-dev/` instead (identifier changed in `main()`), so dev never touches the installed
+app's library or sync folder. Don't pick the production sync folder in dev.
 Uses `rusqlite` with the `bundled` feature, so SQLite (with FTS5) is compiled in and no system library is needed on Windows.
 
 ## Tables
@@ -48,6 +50,6 @@ Release build not measured yet.
 
 ## Pitfalls
 - `rusqlite` 0.39 has no `ToSql`/`FromSql` for `usize`: go through `i64`.
-- Debugging with `tauri dev` running: it rebuilds on save and opens the real `library.sqlite`, and holds port 7777. A second instance
+- Debugging with `tauri dev` running: it rebuilds on save and opens the dev `library.sqlite`, and holds port 7778. A second instance
   still opens the DB (WAL allows it) but its web server panics on the busy port. For a clean first-run test, point
   `XDG_DATA_HOME` at a temporary folder and delete it afterwards.

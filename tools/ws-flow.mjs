@@ -1,6 +1,6 @@
-// Drives the live state over the WebSocket (changes what is on screen!). Needs the core on :7777 with the samples loaded.
+// Drives the live state over the WebSocket (changes what is on screen!). Needs the core on :7778 with the samples loaded.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const open = (role) => new Promise((res) => { const w = new WebSocket(`ws://127.0.0.1:7777/ws?role=${role}`); w.last = null; w.onmessage = (e) => (w.last = JSON.parse(e.data)); w.onopen = () => res(w); });
+const open = (role) => new Promise((res) => { const w = new WebSocket(`ws://127.0.0.1:7778/ws?role=${role}`); w.last = null; w.onmessage = (e) => (w.last = JSON.parse(e.data)); w.onopen = () => res(w); });
 const view = await open('view');
 const phone = await open('remote');
 await wait(200);
@@ -12,7 +12,7 @@ console.log(await cmd({ cmd: 'prev' }));   // back to John 3:36
 console.log(await cmd({ cmd: 'logo' }));
 console.log(await cmd({ cmd: 'blank' }));
 console.log(await cmd({ cmd: 'goto', index: 0 }));
-const songs = await (await fetch('http://127.0.0.1:7777/api/songs?q=lode')).json();
+const songs = await (await fetch('http://127.0.0.1:7778/api/songs?q=lode')).json();
 console.log(await cmd({ cmd: 'show_song', id: songs[0].id }));
 console.log(await cmd({ cmd: 'next' }));
 console.log(view.last.slides.map((s) => s.label).join(' '));

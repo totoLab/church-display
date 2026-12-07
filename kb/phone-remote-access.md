@@ -6,13 +6,13 @@ A touch-screen browser gets the remote even without `#/remote` (`src/main.js`); 
 Symptom "the phone shows the desktop screen cut to size": the page loaded the operator view. Before the touch
 default this happened whenever the `#/remote` fragment was missing from the address.
 
-- **Dev (`npm run tauri dev`)**: open port **1420** (Vite). Vite proxies `/api` and `/ws` to the Rust core on 7777 server-side,
+- **Dev (`npm run tauri dev`)**: open port **1420** (Vite). Vite proxies `/api` and `/ws` to the Rust core on 7778 server-side,
   so the phone only needs 1420.
 - **Release build**: the core serves the UI itself on **7777**.
 
 ## Checklist when the phone can't connect
 
-1. **Is the app up?** `ss -ltn | grep -E ':(1420|7777)'`. During a Rust rebuild the core (7777) is down and the remote's
+1. **Is the app up?** `ss -ltn | grep -E ':(1420|7777|7778)'`. During a Rust rebuild the dev core (7778) is down and the remote's
    WebSocket fails even though the Vite page loads.
 2. **Firewall (firewalld on this laptop).** The Wi-Fi interface is in the `public` zone, which drops unlisted ports.
    ```
