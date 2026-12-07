@@ -18,12 +18,14 @@ struct Args {
     quiet: bool,
     predict: bool,
     hints: Option<String>,
+    words: Option<String>,
 }
 
 fn usage() -> ! {
     eprintln!(
         "usage: autopilot-spike --model DIR --song FILE (--wav FILE | --mic) [--free] [--predict] [--hints FILE] [--truth FILE] [--quiet]\n\
          --free   no word list (open vocabulary), to compare\n\
+         --words FILE  Whisper as the ears instead of Vosk (whisper-words.py), with --wav for the length; --model not needed\n\
          --hints FILE  background check results (whisper-hints.py): 'seconds<TAB>words' lines\n\
          --predict  also move on when a slide's predicted end has passed (see follow::Pace)\n\
          --truth  expected slide start times, one 'seconds slide' per line, to score the run"
@@ -32,7 +34,7 @@ fn usage() -> ! {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None };
+    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None, words: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         match k.as_str() {
@@ -44,11 +46,12 @@ fn parse_args() -> Args {
             "--free" => a.free = true,
             "--quiet" => a.quiet = true,
             "--predict" => a.predict = true,
+            "--words" => a.words = Some(it.next().unwrap_or_else(|| usage())),
             "--hints" => a.hints = Some(it.next().unwrap_or_else(|| usage())),
             _ => usage(),
         }
     }
-    if a.model.is_empty() || a.song.is_empty() || (a.wav.is_none() == !a.mic) {
+    if (a.model.is_empty() && a.words.is_none()) || a.song.is_empty() || (a.wav.is_none() == !a.mic) {
         usage();
     }
     a
@@ -187,6 +190,11 @@ impl Run {
             }
             self.note(a, t);
         }
+        self.tick(t);
+    }
+
+    /// Held-back changes and `--predict` moves, once per chunk.
+    fn tick(&mut self, t: f32) {
         if let Some((at, a)) = self.pending {
             if t >= at || (self.follower.current == a.to && self.follower.progress().0 > 0) {
                 self.pending = None;
@@ -202,6 +210,19 @@ impl Run {
                 self.note(a, t);
             }
         }
+    }
+
+    /// Whisper's words (whisper-words.py) fed as if they were Vosk final results.
+    fn feed_words(&mut self, words: &mut std::collections::VecDeque<(f32, String)>, t: f32) {
+        while words.front().is_some_and(|h| h.0 <= t) {
+            let (_, text) = words.pop_front().unwrap();
+            if !self.quiet {
+                println!("{t:7.2}s  final    {text}");
+            }
+            let a = self.follower.finalize(&text);
+            self.note(a, t);
+        }
+        self.tick(t);
     }
 
     fn recognise(&mut self, rec: &mut Recognizer, chunk: &[i16], t: f32) {
@@ -283,6 +304,24 @@ fn main() {
     vosk::set_log_level(vosk::LogLevel::Error);
     let slides = load_song(&args.song);
     println!("song: {} slides", slides.len());
+
+    if let Some(words_file) = &args.words {
+        let mut words = load_hints(words_file);
+        let wav = args.wav.as_deref().expect("--words needs --wav (for the length)");
+        let reader = hound::WavReader::open(wav).expect("open wav");
+        let secs = reader.duration() as f32 / reader.spec().sample_rate as f32;
+        let mut run = Run { follower: Follower::new(&slides, Params::default()), pace: Default::default(), events: Vec::new(), last_partial: String::new(), quiet: args.quiet, predict: args.predict, pending: None, hints: Default::default(), last_change: (0.0, None) };
+        println!("{:7.2}s  >>> slide 1 (start)", 0.0);
+        let mut t = 0.1;
+        while t <= secs + 5.0 {
+            run.feed_words(&mut words, t);
+            t += 0.1;
+        }
+        if let Some(truth) = &args.truth {
+            score(&load_truth(truth), &run.events);
+        }
+        return;
+    }
 
     let t0 = Instant::now();
     let mut model = Model::new(args.model.as_str()).expect("load model");
