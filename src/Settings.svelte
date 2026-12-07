@@ -279,6 +279,14 @@
   }
 
   // Backups: this PC's local copies of the library; restoring saves one's content as new edits (and syncs).
+  let askUpdate = $state(false);
+  let updateError = $state('');
+  async function installUpdate() {
+    updateError = '';
+    if (!(await saveNow())) return; // the restart would drop edits still waiting
+    updateError = (await post('/api/update/install', {})).error ?? '';
+  }
+
   let bk = $state({ keep: 10, dir: '', list: [] });
   let bkError = $state('');
   let bkDone = $state('');
@@ -308,7 +316,7 @@
     if (!r.error) bkDone = t('Backup ripristinato: {songs} canti, {themes} temi, {bibles} Bibbie cambiati.', r);
     api('/api/backups').then((b) => (bk = b));
   }
-  const KINDS = { auto: 'Automatico', manual: 'Manuale', restore: 'Prima di un ripristino' }; // i18n-keys
+  const KINDS = { auto: 'Automatico', manual: 'Manuale', restore: 'Prima di un ripristino', update: 'Prima di un aggiornamento' }; // i18n-keys
   const stamp = (at) => new Date(at.slice(0, 10) + 'T' + at.slice(11, 13) + ':' + at.slice(13, 15) + ':' + at.slice(15, 17)).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
   const mb = (n) => (n / 1048576).toLocaleString(locale, { maximumFractionDigits: 1 }) + ' MB';
 
@@ -414,6 +422,23 @@
       <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
     {/each}
     <small class="app-version">ChurchDisplay {__APP_VERSION__}</small>
+    {#if live.update.version}
+      <div class="update">
+        {#if live.update.progress != null}
+          <span>{t('Scarico la {v}… {n}%', { v: live.update.version, n: live.update.progress })}</span>
+          <progress max="100" value={live.update.progress}></progress>
+        {:else if askUpdate}
+          <p>{t('L’app si riavvia e lo schermo si spegne per qualche secondo. Non farlo durante il culto.')}</p>
+          {#if live.update.notes}<p class="notes">{live.update.notes}</p>{/if}
+          <button class="primary" disabled={!!live.sync.busy} onclick={installUpdate}><Icon name="download" />{t('Aggiorna e riavvia')}</button>
+          <button onclick={() => (askUpdate = false)}>{t('No')}</button>
+        {:else}
+          <span>{t('Disponibile la {v}', { v: live.update.version })}</span>
+          <button class="primary" onclick={() => (askUpdate = true)}><Icon name="download" />{t('Aggiorna e riavvia')}</button>
+        {/if}
+        {#if updateError}<p class="error">{updateError}</p>{/if}
+      </div>
+    {/if}
   </nav>
 
   <div class="content">
@@ -640,6 +665,10 @@
       <p class="hint sub">{t('Spento: le modifiche aspettano «Salva» (Ctrl S) e il proiettore le mostra solo dopo.')}</p>
       <label class="chk"><input type="checkbox" checked={prefs.songAutosave} onchange={(e) => setPref('songAutosave', e.currentTarget.checked)} />{t('Canti: salva da solo mentre scrivi')}</label>
       <p class="hint sub">{t('Salva un paio di secondi dopo che smetti di scrivere. Ogni salvataggio è una versione nella cronologia del canto.')}</p>
+      <h3>{t('Aggiornamenti')}</h3>
+      <p class="hint">{t('Vale solo per questo PC.')}</p>
+      <label class="chk"><input type="checkbox" checked={live.update.auto} onchange={(e) => post('/api/update/auto', { on: e.currentTarget.checked })} />{t('Controlla aggiornamenti')}</label>
+      <p class="hint sub">{t('Quando c’è una versione nuova compare in basso a sinistra. Si installa solo se lo chiedi.')}</p>
       <h3>{t('Anteprima')}</h3>
       <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
       <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
@@ -712,6 +741,9 @@
         {/if}
       </div>
       {#if syncError}<p class="error">{syncError}</p>{/if}
+      {#if live.update.version && live.sync.message.startsWith('file di una versione più recente')}
+        <div class="actions"><button onclick={() => (askUpdate = true)}><Icon name="download" />{t('Aggiorna e riavvia')}</button></div>
+      {/if}
 
       <h3>{t('Registro')}</h3>
       <p class="hint">{t('Le ultime sincronizzazioni che hanno inviato o ricevuto qualcosa, la più recente in alto.')}</p>
@@ -786,6 +818,11 @@
   /* Tabs down the side: six Italian labels never fit across a 960px header, and a column costs only ~200px. */
   nav { flex: none; width: 268px; overflow-y: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--panel); border-right: 1px solid var(--border); }
   .app-version { margin-top: auto; padding: 8px 12px 0; color: var(--muted); font-size: 0.75rem; user-select: text; }
+  .update { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 0; font-size: 0.85rem; }
+  .update p { margin: 0; }
+  .update .notes { max-height: 120px; overflow-y: auto; white-space: pre-wrap; color: var(--muted); }
+  .update button { justify-content: center; }
+  .update progress { width: 100%; }
   nav button { position: relative; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 0; background: transparent; font-weight: 600; text-align: left; white-space: nowrap; }
   nav button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   nav button small { opacity: .5; font-weight: 400; font-size: 0.75rem; }

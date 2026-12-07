@@ -334,7 +334,7 @@
       <button class="open" onclick={() => docsPanel.pick()}><Icon name="folder" />{t('Apri file…')}<small>Ctrl O</small></button>
     {/if}
     <span class="grow"></span>
-    <button class="gear" onclick={() => (settingsOpen = true)}><Icon name="gear" />{t('Impostazioni')}<small>Ctrl ,</small></button>
+    <button class="gear" class:news={!!live.update.version} title={live.update.version ? t('Disponibile la {v}', { v: live.update.version }) : undefined} onclick={() => (settingsOpen = true)}><Icon name="gear" />{t('Impostazioni')}<small>Ctrl ,</small></button>
     <LiveStatus />
   </header>
 
@@ -593,7 +593,8 @@
   .zoom button + button { border-left: 1px solid rgb(0 0 0 / 0.12); }
   .zoom .pct { font-size: 0.8rem; font-variant-numeric: tabular-nums; min-width: 52px; }
   .zoom button:disabled { color: #999; cursor: default; }
-  .gear { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
+  .gear.news::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
+  .gear { position: relative; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   /* min-height, not height: in a very narrow column a label can still wrap, and the icon and key must fit. */
   .btns button { min-height: 88px; padding: 8px 6px; line-height: 1.15; font-size: 1.1rem; font-weight: 700; border-width: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
