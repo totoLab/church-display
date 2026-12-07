@@ -9,7 +9,7 @@ usage: whisper-words.py AUDIO.wav > words.txt   [--model large-v3-turbo] [--wind
 Needs faster-whisper (README: separate venv). No lyrics prompt (it makes Whisper write lines nobody sang).
 Prints real lyrics: keep the output out of git.
 """
-import argparse, re, sys, time, wave
+import argparse, json, os, re, subprocess, sys, tempfile, time, wave
 
 import numpy as np
 from faster_whisper import WhisperModel
@@ -20,6 +20,9 @@ ap.add_argument("--model", default="large-v3-turbo")
 ap.add_argument("--window", type=float, default=8.0)
 ap.add_argument("--threads", type=int, default=8)
 ap.add_argument("--step", type=float, default=1.0, help="seconds between passes (at most one per step)")
+ap.add_argument("--engine", choices=["fw", "cpp"], default="fw", help="fw = faster-whisper (CPU), cpp = whisper.cpp (Vulkan GPU)")
+ap.add_argument("--cpp-dir", default=os.path.expanduser("~/.local/share/whispercpp"))
+ap.add_argument("--cpp-model", default="ggml-large-v3-turbo-q5_0.bin")
 ap.add_argument("--ideal", action="store_true", help="results available at audio time, compute ignored")
 a = ap.parse_args()
 
@@ -27,7 +30,33 @@ with wave.open(a.audio) as f:
     assert f.getframerate() == 16000 and f.getnchannels() == 1, "need 16 kHz mono WAV"
     pcm = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).astype(np.float32) / 32768
 rate, length = 16000, len(pcm) / 16000
-model = WhisperModel(a.model, device="cpu", compute_type="int8", cpu_threads=a.threads)
+model = WhisperModel(a.model, device="cpu", compute_type="int8", cpu_threads=a.threads) if a.engine == "fw" else None
+TMP = tempfile.mkdtemp()
+
+
+def transcribe_cpp(chunk, start):
+    """whisper.cpp, one word per segment. Cost = its own timings minus the model load (a live
+    integration keeps the model loaded)."""
+    wav = os.path.join(TMP, "w.wav")
+    with wave.open(wav, "wb") as f:
+        f.setnchannels(1); f.setsampwidth(2); f.setframerate(16000)
+        f.writeframes((chunk * 32767).astype(np.int16).tobytes())
+    out = os.path.join(TMP, "w")
+    r = subprocess.run([f"{a.cpp_dir}/src/build/bin/whisper-cli", "-m", f"{a.cpp_dir}/{a.cpp_model}", "-l", "it",
+                        "-f", wav, "-bs", "1", "-ml", "1", "-oj", "-of", out], capture_output=True, text=True)
+    t = {k: float(v) for k, v in re.findall(r"(load|total) time =\s+([\d.]+) ms", r.stderr)}
+    ws = []  # a token starting with a space begins a new word; the others continue the last one
+    for x in json.load(open(out + ".json"))["transcription"]:
+        if not re.search(r"\w", x["text"]):
+            continue
+        end = start + x["offsets"]["to"] / 1000
+        if ws and not x["text"].startswith(" "):
+            ws[-1] = (end, ws[-1][1] + x["text"])
+        else:
+            ws.append((end, x["text"].strip()))
+    return ws, (t["total"] - t["load"]) / 1000
+
+
 
 
 WORD = r"[\w’']+"
@@ -46,10 +75,14 @@ while True:
     clock = min(clock, length)
     start = max(0.0, clock - a.window)
     c0 = time.monotonic()
-    segs, _ = model.transcribe(pcm[int(start * rate):int(clock * rate)], language="it", word_timestamps=True,
-                               beam_size=1, vad_filter=False, condition_on_previous_text=False)
-    ws = [(start + w.end, w.word) for s in segs for w in (s.words or [])]
-    cost = time.monotonic() - c0
+    chunk = pcm[int(start * rate):int(clock * rate)]
+    if a.engine == "cpp":
+        ws, cost = transcribe_cpp(chunk, start)
+    else:
+        segs, _ = model.transcribe(chunk, language="it", word_timestamps=True,
+                                   beam_size=1, vad_filter=False, condition_on_previous_text=False)
+        ws = [(start + w.end, w.word) for s in segs for w in (s.words or [])]
+        cost = time.monotonic() - c0
     costs.append(cost)
     ready = clock if a.ideal else clock + cost
     fresh = [w for e, w in ws if e > last_end]
@@ -65,5 +98,5 @@ while True:
     clock = clock + a.step if a.ideal else max(ready, clock + a.step)
 
 c = np.array(costs)
-print(f"whisper {a.model}{' (ideal)' if a.ideal else ''}: {len(c)} passes, {kept} kept, {dropped} dropped as invented; "
+print(f"whisper {a.engine}:{a.model}{' (ideal)' if a.ideal else ''}: {len(c)} passes, {kept} kept, {dropped} dropped as invented; "
       f"compute median {np.median(c):.2f}s, 90th pct {np.percentile(c, 90):.2f}s, max {c.max():.2f}s", file=sys.stderr)

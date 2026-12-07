@@ -287,3 +287,70 @@ Live per test (`made, wrong | delta per change`):
 Also tried, not kept: seeding the running statistics with the reference's, worth `w` frames (env `PRIOR`, all 11 tests):
 w=0 48/52 made, 18 wrong; w=50 44/52, 12 wrong; w=300 38/52, 11 wrong; w=1000 33/52, 5 wrong. No weight helps
 consistently, and choosing one here would be tuning on the test set again.
+
+## Setup, desktop (2026-12-08): 12 threads, 15 GB RAM, AMD RX 5700 XT (8 GB, Vulkan/RADV, no CUDA)
+
+| Piece | Where | How |
+|---|---|---|
+| faster-whisper venv | `~/.local/share/autopilot-whisper/` | as in the laptop setup above; models `large-v3-turbo`, `medium` in the Hugging Face cache |
+| whisper.cpp with Vulkan | `~/.local/share/whispercpp/src/build/bin/whisper-cli`, model `~/.local/share/whispercpp/ggml-large-v3-turbo-q5_0.bin` (574 MB, Hugging Face `ggerganov/whisper.cpp`) | `cmake -B build -DGGML_VULKAN=1 -DCMAKE_PREFIX_PATH=...`; the SPIRV-Headers package was missing, so it was built into `whispercpp/prefix` (no root needed; on Arch `spirv-headers` does the same) |
+| sherpa-onnx venv | `~/.local/share/sherpa/` (`venv/`, models next to it) | `uv pip install sherpa-onnx`; models from the sherpa-onnx `asr-models` GitHub release: `sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11`, `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8` (about 650 MB each) |
+| Scripts | `spikes/autopilot/` | `whisper-words.py` (`--engine fw|cpp`, `--ideal`, `--step`), `sherpa-words.py` (`--engine nemotron|parakeet`), `research/whisper-board.sh` (faster-whisper only), `research/gpu-sample.sh` (GPU busy/VRAM/power from sysfs while a command runs) |
+
+All three engines write the same words file (`SECONDS<TAB>words`, SECONDS = audio time + measured compute, with backlog) and are
+scored by the spike with `--words FILE --predict --truth T`, which skips Vosk and feeds the lines to `follower.finalize`.
+Information only flows forward (each pass sees audio up to its clock) and compute time delays the words, but it is a replay of a
+file, not a live run: whisper-cli reloads the model on every call (about 0.57 s, subtracted from the cost), and nothing else
+competes for the CPU/GPU.
+
+## T15. Whisper large-v3-turbo as the ears, 2026-12-08
+`whisper-words.py REC.wav --engine cpp > REC.words` (whisper.cpp, Vulkan GPU, q5_0, 8 s window, one pass per second at most,
+Italian forced, no prompt, `-ml 1` with sub-word tokens merged on the leading space), then the spike with `--words`.
+Without the merge the words came out as fragments ("ir à") and 171 scored 0/2.
+
+| Test (user's marks) | Whisper turbo, GPU | Vosk (T14) |
+|---|---|---|
+| 171 rec1003 | 2/2, 2 wrong: +7.6 s, then slide 3 24 s early | 2/2, 0 wrong |
+| 127 rec368 | **5/5, 0 wrong**: −4.3 −2.4 −5.4 −3.8 −2.3 s (all early: `--predict`/end-of-slide rules) | 0/5 |
+| 371 rec304 | 8/9, 4 wrong: +7.8 +1.3 −0.1 −0.5, then slides 6 and 7 about 17 s early, 8 missed, last two +10 to +12 s | 1/9, 2 wrong |
+
+Slides 2, 4, 6, 8 of 371 have identical text, which probably explains the early moves at 6 and 7 (not checked in `follow.rs`).
+- Speed on the GPU: compute median 0.45-0.47 s per 8 s window (90th pct 0.48 s, max 1.46 s). The same model on the CPU:
+  faster-whisper int8 8 threads 6.2 s per window (median, 171, ideal run); whisper.cpp CPU 11.8 s for one window.
+- GPU while running 127 (238 s of audio, sampled every 0.5 s): busy avg 54% (above 5% in 64% of samples), peak 99%; VRAM peak 1438 MB
+  of 8176 (idle desktop 524 MB, so the model is about 0.9 GB); card power avg 120 W, peak 237 W. Includes the per-call model reload.
+- First faster-whisper "ideal" run (zero compute time) on 171: 2/2, 2 wrong, so the early jump on 171 is the follower, not latency.
+
+## T16. CPU-only engines, sherpa-onnx, 2026-12-08
+`sherpa-words.py REC.wav --engine nemotron|parakeet`, 8 threads, int8.
+- **Nemotron 3.5 multilingual streaming** (560 ms chunks): true streaming in 100 ms chunks, `set_option("language", "it")`.
+  The option works: same clip gives Italian spelling with `it`, Spanish spelling with `auto` and `es`, nothing with `en`.
+- **Parakeet TDT 0.6B v3**: offline model, so the Whisper window scheme (8 s, one pass per second). The sherpa API has no language
+  option; its output on a test line leaned to Spanish spelling.
+
+| Test | Nemotron 3.5 | Parakeet v3 |
+|---|---|---|
+| 171 rec1003 | **2/2, 0 wrong**, +1.9 +1.6 s | 2/2, 2 wrong (slide 2 at −36.9 s) |
+| 127 rec368 | 2/5, 0 wrong (−4.2, −8.3, rest missed) | 2/5, 0 wrong (−3.8, −11.3, rest missed) |
+| 371 rec304 | 3/9, 0 wrong (+12.3, −0.7, +16.9) | 1/9, 3 wrong (+5.0) |
+
+| Cost (whole recording, wall time includes the replay) | Nemotron 3.5 | Parakeet v3 |
+|---|---|---|
+| Wall time per audio time | about 0.2x (5x real time) | about 0.5x (2x real time) |
+| CPU, average cores | 1.8-2.0 | 4.4-4.6 |
+| Compute | 0.10-0.16 s per 100 ms chunk that triggers a decode | 0.51-0.52 s per 8 s window (max 1.5 s once) |
+| Peak RSS | about 1.0 GB | about 1.2 GB |
+
+Both keep up with real time on this CPU. Nemotron never made a wrong move but hears little of the middle of a song.
+
+## T17. Hotwords on Nemotron (not scored), 2026-12-08
+sherpa-onnx `hotwords_file` with the song's distinctive words, `modeling_unit="bpe"`, `bpe_vocab=tokens.txt` (the real sentencepiece
+model was not available), on one 8 s clip. The config is accepted. `modified_beam_search` without hotwords returned nothing;
+with hotwords at score 2 the text equalled greedy decoding; at score 6 it wrote song words in loops. No gain, so no board run.
+Not tried: scores between 2 and 6, the model's real tokenizer, hotwords on Parakeet.
+
+## Not tested yet (added 2026-12-08)
+- Whisper medium, and faster-whisper with the honest (non-ideal) latency on the full set; 171 rec379 and the other marked copies for the GPU and sherpa engines.
+- Moonshine (no official Italian; only a community fine-tune of the small streaming model), Nemotron on CUDA (needs an NVIDIA card).
+- A live microphone run with Whisper, a persistent model instead of a process per window, the church PC's GPU.
+- Fuzzy-matching heard words to the nearest song word before the follower sees them.

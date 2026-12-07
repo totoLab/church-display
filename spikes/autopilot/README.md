@@ -51,11 +51,23 @@ target/release/autopilot-spike --model ... --song SONG.txt --wav REC.wav --hints
 `--predict` moves on when a slide's predicted end has passed. Every run so far and its score:
 [../../kb/autopilot-tests.md](../../kb/autopilot-tests.md).
 
+## Other engines as the ears (`--words`)
+`--words FILE` replaces Vosk with any engine that writes `SECONDS<TAB>words` lines (needs `--wav` for the length; `--model` not needed).
+Each engine charges its own compute time to the timestamps, so latency is honest. Setup and paths: [../../kb/autopilot-tests.md](../../kb/autopilot-tests.md#setup-desktop-2026-12-08-12-threads-15-gb-ram-amd-rx-5700-xt-8-gb-vulkanradv-no-cuda).
+```
+whisper-words.py REC.wav [--engine fw|cpp] [--model large-v3-turbo] [--ideal] [--step S] > REC.words   # fw = faster-whisper CPU, cpp = whisper.cpp (Vulkan GPU)
+sherpa-words.py  REC.wav --engine nemotron|parakeet > REC.words                                       # sherpa-onnx, CPU
+target/release/autopilot-spike --song SONG.txt --wav REC.wav --words REC.words --truth t.txt --predict
+research/gpu-sample.sh COMMAND...      # prints GPU busy / VRAM / power while COMMAND runs (AMD, sysfs)
+research/whisper-board.sh MODEL [--ideal] [--step S]   # faster-whisper on every marked recording (slow on the CPU)
+```
+
 ## Code
 - `src/follow.rs`: the follower (pure logic, unit-tested): position inside the slide, repeats, jumps.
 - `src/main.rs`: Vosk setup, word list, WAV / microphone input, scoring.
 - `whisper-hints.py`: Whisper tiny as a late background check of which slide is sung (`--hints`).
 - `whisper-stream.py`: Whisper as simulated streaming against a Vosk log (lyric words heard, compute per step).
+- `whisper-words.py`, `sherpa-words.py`: other engines as the ears (see above), same follower, scored by `--words`.
 - `drive.py`: replays the autopilot on the app over its WebSocket, or records the operator's timing.
 - `vp-song.py`: one song from a VideoPsalm songbook in the spike's format (same parsing as `src-tauri/src/import.rs`).
 - `mark.py`: record the operator's timing without the app (plays the file, shows the slides, Enter = next slide).

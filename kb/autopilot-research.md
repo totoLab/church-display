@@ -40,7 +40,12 @@ Songs are numbered by their songbook (Grande è il Signore: 127, 171, 204; Inni 
 | Whisper tiny as a background "which slide" check (T6) | Helps a little in T3/T4, never decisive | Dropped |
 | Lyrics CTC model for full mixes, w2v-BERT 0.6B int8 ONNX (T9) | Best ears: whole phrases through the loudest part of 127 where Vosk heard ~8 words. 1.9x real time, 1.3 GB RAM (30 s windows ran out of memory). Toy follower 5/5 in order but ~10 s late | Promising ears, too heavy and too late as tried |
 | Voxtral Realtime (Mistral, 4B) | Italian streaming, < 0.5 s, but needs a ~16 GB GPU | Wrong hardware |
-| Parakeet TDT v3, sherpa-onnx streaming Zipformer | Parakeet is batch-only; no Italian streaming Zipformer exists | Not applicable |
+| Whisper large-v3-turbo on a Vulkan GPU (whisper.cpp q5_0, T15) | 0.45 s per 8 s window on an RX 5700 XT (the same model: 6 s on the CPU). 127: 5/5, 0 wrong; 371: 8/9, 4 wrong; 171: 2/2, 2 wrong. GPU busy about half the time, 1.4 GB VRAM peak | Best ears so far; needs a Vulkan GPU, follower rules not tuned for it |
+| Nemotron 3.5 multilingual streaming int8, sherpa-onnx, CPU (T16) | True streaming, 2 cores, 1 GB. 171 2/2 with 0 wrong; 127 2/5 and 371 3/9, never a wrong move | The CPU-only candidate: safe, hears little mid-song |
+| Parakeet TDT 0.6B v3 int8, sherpa-onnx, CPU (T16) | Offline model run on windows; 4.5 cores; Spanish-leaning, no language option. 5 of 16 changes, some wrong | Weaker than Nemotron |
+| Moonshine v2 | No official Italian; community fine-tune of the small model only | Not tested |
+| Nemotron streaming on CUDA | Needs an NVIDIA GPU | Not testable here |
+| sherpa-onnx streaming Zipformer | No Italian model found | Not applicable |
 
 ### The follower (words → slides, `spikes/autopilot/src/follow.rs`)
 Tracks the position inside the slide on air (forward only, up to 6 words ahead per heard word), moves on when 1 content

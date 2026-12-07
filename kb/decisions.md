@@ -197,3 +197,4 @@ Newest first. One line of decision, one line of why.
 - 2026-12-07: Auto-update: repo goes public; Windows ships NSIS instead of MSI (updates without admin); CI uses tauri-action (replaces the 2026-11-28 "no tauri-action").
 - 2026-12-07: Update status travels in the live state like sync (no `GET /api/update`), restart is `app.restart()` (no process plugin).
 - 2026-12-07: Debug builds use their own data folder (`…app-dev`) and `tauri dev` uses port 7778. Why: dev was syncing to the production folder, and Vite could proxy to the installed app's core.
+- 2026-12-08: Autopilot spike: no engine chosen for the app yet; direction (not decided): Whisper large-v3-turbo through whisper.cpp/Vulkan as the best ears where a GPU exists, Nemotron 3.5 streaming (sherpa-onnx, CPU) as the safe fallback, Vosk stays the spike's default. Why: T15/T16 in kb/autopilot-tests.md; the church PC's GPU is unknown.

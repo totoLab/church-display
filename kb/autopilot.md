@@ -176,6 +176,19 @@ separate venv), every 2 s transcribe the last 8 s with the song's lyrics as prom
   [autopilot-tests.md](autopilot-tests.md).
 - Compute on the laptop: median 0.7 s per pass, 90th percentile 2-8 s, worst 9-25 s.
 
+## Bigger ears on a GPU, and CPU-only engines (2026-12-08)
+User: "can we try the approach with a bigger transcription model?" then "can it run live?", "why not the GPU?", then a list of CPU-friendly engines.
+Full tables: [autopilot-tests.md](autopilot-tests.md) T15-T17.
+- **Whisper large-v3-turbo is too slow on this CPU (6 s per 8 s window) but fast on a GPU**: whisper.cpp with Vulkan on an AMD RX 5700 XT
+  takes 0.45 s, so it can keep up live. (faster-whisper cannot use this card: CTranslate2 is CUDA only.) With a quantized model: 127 5/5,
+  371 8/9, 171 2/2 (0 to 4 wrong moves). Its transcripts are far better than Vosk's on room recordings.
+- **The remaining errors are the follower's**: early moves on repeated or identical sections (371 slides 6-8, 171 slide 3), and every
+  change on 127 about 2-5 s early. The follower was built around Vosk's word-by-word output; Whisper delivers whole lines in bursts.
+- **CPU-only: Nemotron 3.5 streaming is the one worth keeping** (2 cores, 1 GB, real time, no wrong moves in 3 recordings, but it misses
+  much of 127 and 371). Parakeet v3 is weaker and heavier. Moonshine has no official Italian.
+- Not yet decided: which engine the app would ship, and whether it can assume a GPU. The church PC's hardware is unknown.
+- Caveats: replays of files (whisper-cli reloads the model on each call; the 0.57 s load is subtracted from the cost), three recordings, one pass each.
+
 ## Still to verify
 Speech-to-text items (word-list vocabulary gaps, `--predict` threshold, 108 marks) are on hold since 2026-11-27.
 For reference following, see "Still open" in [autopilot-research.md](autopilot-research.md#conclusions):
