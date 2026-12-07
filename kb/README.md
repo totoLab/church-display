@@ -35,3 +35,4 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [sessions/2026-11-29.md](sessions/2026-11-29.md) | First Windows release build; installed app loading forever (CORS) |
 | [sessions/2026-11-30.md](sessions/2026-11-30.md) | Roadmap review; Italian/English UI; PDF display |
 | [sessions/2026-12-05.md](sessions/2026-12-05.md) | Local backups and restore |
+| [sessions/2026-12-08.md](sessions/2026-12-08.md) | Autopilot: Whisper on a GPU, CPU-only engines (Nemotron, Parakeet) |

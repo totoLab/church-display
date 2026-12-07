@@ -22,10 +22,11 @@ has to decide between "still this slide", "next slide" and "back to the chorus".
 | Option | Streaming | Italian | Runs on a plain CPU | Verdict |
 |---|---|---|---|---|
 | Vosk, small Italian model (~50 MB), word list = the song | yes, partial results under 1 s | yes | yes | **chosen for the spike** |
-| Whisper split at pauses + "local agreement" (whisper_streaming, SimulStreaming, WhisperLiveKit) | simulated, ~3 s delay | good | barely (small models) | fallback; mostly Python, would need a Rust rebuild on `whisper-rs` |
+| Whisper split at pauses + "local agreement" (whisper_streaming, SimulStreaming, WhisperLiveKit) | simulated, ~3 s delay | good | barely (small models); large-v3-turbo runs in 0.45 s per window on a Vulkan GPU (whisper.cpp) | fallback; mostly Python, would need a Rust rebuild on `whisper-rs`. Tested as windows on the GPU 2026-12-08 (T15) |
 | Voxtral Realtime (Mistral, open weights, Apache 2.0) | yes, < 0.5 s | yes | no (4B params, ~16 GB GPU) | wrong hardware |
-| NVIDIA Parakeet TDT v3 | no (batch) | yes | yes | not streaming |
-| sherpa-onnx streaming Zipformer | yes | no Italian model found | yes | only if one appears |
+| NVIDIA Parakeet TDT v3 | no (batch; run on 8 s windows in T16) | yes, no way to force it | yes (4.5 cores) | weaker than Nemotron 3.5 (T16) |
+| sherpa-onnx streaming Zipformer | yes | no Italian model found | yes | none exists |
+| NVIDIA Nemotron 3.5 multilingual streaming int8 (sherpa-onnx, 2026-06 release) | yes, 560 ms chunks | yes (`it`), 19 transcription-ready locales | yes (2 cores, 1 GB) | safe CPU option, hears little mid-song (T16) |
 
 Integration plan: `cpal` mic capture → 16 kHz mono → `vosk` crate (MIT; ship `libvosk` DLL/.so as a Tauri resource,
 download the model on first use) with the word list of the song on air, reloaded when the song changes → fuzzy match of
@@ -150,7 +151,7 @@ separate venv), every 2 s transcribe the last 8 s with the song's lyrics as prom
 - The lyrics prompt makes it hallucinate: it writes out lines not being sung, or loops one (slide 4's opening line three times in one result). Never trust
   a Whisper result that is longer than the audio could hold.
 - "small" was killed for running out of memory (7 GB laptop with the app and the editor open); the spikes are likely memory too.
-- Direction: Vosk stays the live engine (timing); Whisper tiny as a slower background check of *which slide* is sung.
+- Direction (2026-11-26, superseded 2026-12-08, see the last section): Vosk stays the live engine (timing); Whisper tiny as a slower background check of *which slide* is sung.
   Re-measure on the church PC before deciding.
 
 ### Background check with Whisper tiny (2026-11-27)

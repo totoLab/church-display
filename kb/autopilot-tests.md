@@ -155,7 +155,7 @@ transformers for `SeamlessM4TFeatureExtractor`; golden front-end check matches e
 ## Not tested yet
 - 108 against the user's timing.
 - Microphone input live (`--features mic`), Windows, the church PC.
-- Whisper on a faster PC, or with more memory free.
+- ~~Whisper on a faster PC, or with more memory free.~~ Done 2026-12-08 on a desktop, large-v3-turbo on a GPU: T15.
 
 ## T10. Multitrack vocals (vocals-only bus), 2026-11-27
 Per-singer WAVs (48 kHz mono) in `samples/autopilot/multitrack/<recording>/`, mixed with ffmpeg `amix=normalize=0` + `alimiter`

@@ -65,6 +65,7 @@ how few slides hold them). Fixes found from the user's marks (T11):
 
 Where words get through it is accurate; where the room is loud or the recording older, it goes deaf, and no engine
 that runs on this laptop hears enough better. A bigger or slower model would not fix the live timing.
+*(Updated 2026-12-08: on a Vulkan GPU large-v3-turbo runs in 0.45 s per window and hears far more than Vosk, e.g. 127 5/5 with 0 wrong; the limit then moves to the follower's rules. CPU-only, Nemotron 3.5 is safe but hears little. See T15-T16.)*
 
 ## Approach 2: follow the audio against an earlier performance (no transcription)
 

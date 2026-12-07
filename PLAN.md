@@ -312,7 +312,7 @@ Small issues raised during use, not yet scheduled.
 - **Video codecs differ per webview**: WebView2 plays H.264/AAC MP4 and WebM; WebKitGTK needs GStreamer plugins
   (`gst-libav` for H.264), otherwise only WebM plays. Import rejects what this PC can't play. HEVC/.mov are not promised.
 - **Audio device**: video sound goes to the system's default output, not necessarily the projector's HDMI.
-- **Autopilot on the band's singing in a live room**: tested on 11 marked recordings, neither engine is reliable enough to drive the screen alone (kb/autopilot-research.md). If that holds, it ships as a suggestion the operator confirms, not an automatic advance.
+- **Autopilot on the band's singing in a live room**: tested on 11 marked recordings, neither engine is reliable enough to drive the screen alone (kb/autopilot-research.md). Whisper large-v3-turbo on a Vulkan GPU hears much better (127 5/5) but is untuned and needs a GPU the church PC may not have; the CPU-only Nemotron 3.5 never moved wrongly but hears little (kb/autopilot-tests.md T15-T16). If that holds, it ships as a suggestion the operator confirms, not an automatic advance.
 
 ## Open decisions
 - **What else goes in Settings** beyond the output monitor, themes, sync folder and language (e.g. remote address).
