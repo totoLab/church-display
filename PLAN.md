@@ -187,10 +187,7 @@ Documenti store, tab, preview and phone list, and adds one new live kind.
 ## Auto-update (M2)
 Tauri's own updater (`tauri-plugin-updater`) reading GitHub Releases. Nothing of ours runs on a server.
 
-**Blocker: the repo is private.** The updater downloads `latest.json` and the installers without logging in, and a token
-can't ship inside an open-source app. Either make `church-display` public (MIT anyway; `samples/` was never committed:
-check the history first with `git log --all -- samples`), or publish releases to a second, public repo
-(`church-display-releases`; CI pushes there with a fine-grained token). Recommended: make it public.
+Needs the repo to be public (decided: it will be). How-to and key handling: [kb/updates.md](kb/updates.md).
 
 **Release pipeline** (`.github/workflows/build.yml`, already runs on `v*` tags)
 1. The version-bump PR merges as today (`npm version X.Y.Z --no-git-tag-version`), then `git tag vX.Y.Z && git push --tags`.
@@ -206,18 +203,17 @@ check the history first with `git log --all -- samples`), or publish releases to
 5. The draft is the gate: install its assets by hand on the home Linux PC, then press Publish on GitHub. Only a published,
    non-prerelease release is what `releases/latest/download/latest.json` points at, so the church PCs never see a draft.
 
-**Windows installer: MSI or NSIS.** The updater handles both. MSI installs per machine, so every update asks for an
-admin password (UAC); NSIS (`setup.exe`, per user) updates silently. Recommended: switch to NSIS. One-time move on the
+**Windows installer: NSIS** (decided). The updater handles both. MSI installs per machine, so every update asks for an
+admin password (UAC); NSIS (`setup.exe`, per user) updates silently. One-time move on the
 church PC: uninstall the MSI, install the NSIS `setup.exe`; the library and settings live in the app data folder
 (keyed by the identifier) and survive. Linux: only the AppImage self-updates (it must sit in a folder the user can write).
 
 **In the app** (Rust side, like everything else; no JS plugin, no capabilities file)
-- `tauri-plugin-updater` + `tauri-plugin-process` (restart). Endpoint
-  `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`.
+- `tauri-plugin-updater`; restart with `app.restart()`. Endpoint
+  `https://github.com/totoLab/church-display/releases/latest/download/latest.json`.
 - Check: at startup and then once a day, in its own task (never blocks sync or the screen). Offline or GitHub down =
   silently "no news". Per-PC switch «Controlla aggiornamenti» (Settings → Generale, default on).
-- `GET /api/update` → `{current, available: {version, notes} | null, state: idle|downloading|error, progress}`;
-  `POST /api/update/install`. The POST goes through `pc_only` (phones can't trigger it).
+- State is `update` in the live broadcast (like sync); `POST /api/update/auto` and `/install`, both PC only.
 - Install is **only on a click**, never by itself: it restarts the app and the projector goes black for a few seconds.
   Sequence: take the sync/backup lock (409 if busy) → a backup tagged `-update` (fails = no update) → download with
   progress → install → restart. On Windows the installer closes and relaunches the app.
@@ -288,7 +284,7 @@ End to end by hand: a debug-only env var `CD_UPDATE_URL` points the updater at a
 - Production test in church: 2026-12-01.
 
 **M2**
-- Auto-update from GitHub Releases (see "Auto-update (M2)"). Blocked on the private repo and the MSI/NSIS choice.
+- Auto-update from GitHub Releases (see "Auto-update (M2)"). Built; first signed release still to be tried.
 - Confidence monitor (current + next slide, clock).
 - OpenLP import.
 - PDF display ✔ built (see "PDF display" above and kb/pdf.md); checked in Chromium, still to check on WebKitGTK (Linux) and on the church PC.
@@ -317,7 +313,6 @@ Small issues raised during use, not yet scheduled.
 - **Audio device**: video sound goes to the system's default output, not necessarily the projector's HDMI.
 
 ## Open decisions
-- **Auto-update**: make the repo public or use a separate public releases repo; keep MSI or move the church PC to NSIS.
 - **What else goes in Settings** beyond the output monitor, themes, sync folder and language (e.g. remote address).
 - **innari.it integration**: what exactly to integrate (library sync, master/follower live sync, or import), and how we get access
   (no public API documented; needs an agreement, credentials or an export format from the people who run it).
