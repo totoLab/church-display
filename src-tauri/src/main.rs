@@ -6,6 +6,7 @@ mod docs;
 mod import;
 mod settings;
 mod sync;
+mod update;
 
 use axum::{
     body::Bytes,
@@ -71,6 +72,7 @@ struct Live {
     /// Bumped when this PC's document list changes (a PDF added, re-measured or removed): clients reload it.
     docs: u64,
     sync: SyncState,
+    update: update::UpdateState,
     /// Bible only: the chapter on screen, so Next/Prev can roll into the next/previous one.
     #[serde(skip)]
     chapter: Option<(u8, u16)>,
@@ -1366,11 +1368,47 @@ fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn st
 /// The packaged app's pages are served from `tauri.localhost` (Windows) or `tauri://` (Linux), so their calls to this
 /// server are cross-origin and the webview drops the replies without these headers. Only those two origins are allowed,
 /// so a website open in a browser can't read the library.
-/// Sync and backups change or wipe the whole library: only from this PC (its window talks to 127.0.0.1), never from a
+#[derive(Deserialize)]
+struct AutoBody {
+    on: bool,
+}
+
+async fn update_auto(State(core): State<Shared>, Json(b): Json<AutoBody>) -> Response {
+    if let Err(e) = core.db.lock().unwrap().set_update_auto(b.on) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    {
+        let mut l = core.live.lock().unwrap();
+        l.update.auto = b.on;
+        if !b.on {
+            (l.update.version, l.update.notes) = Default::default();
+        }
+    }
+    core.broadcast();
+    if b.on {
+        tauri::async_runtime::spawn(update::check(core));
+    }
+    Json(serde_json::json!({ "ok": true })).into_response()
+}
+
+async fn update_install(State(core): State<Shared>) -> Response {
+    match tokio::task::spawn_blocking(move || exclusive(&core, "update", || update::install(&core))).await {
+        Ok(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Ok(Err(r)) => r,
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+/// POSTs that phones may not make: sync, backups and updates.
+fn local_only(path: &str) -> bool {
+    ["/api/sync/", "/api/backups", "/api/update/"].iter().any(|p| path.starts_with(p))
+}
+
+/// Sync and backups change or wipe the whole library, an update restarts the app: only from this PC (its window talks to 127.0.0.1), never from a
 /// phone on the Wi-Fi (no PIN). In `vite` dev every request comes through the proxy, so this doesn't apply there.
 async fn pc_only(axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, req: Request, next: Next) -> Response {
     let p = req.uri().path();
-    if req.method() == Method::POST && (p.starts_with("/api/sync/") || p.starts_with("/api/backups")) && !peer.ip().is_loopback() {
+    if req.method() == Method::POST && local_only(p) && !peer.ip().is_loopback() {
         return err(StatusCode::FORBIDDEN, "Si può fare solo dal PC");
     }
     next.run(req).await
@@ -1442,6 +1480,7 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let (tx, _) = broadcast::channel(16);
             let t = std::time::Instant::now();
@@ -1465,6 +1504,7 @@ fn main() {
                 (l.blank, l.logo) = (start == "blank", start == "logo");
             }
             core.live.lock().unwrap().sync = SyncState { state: if folder.is_empty() { "off" } else { "ok" }.into(), folder, ..Default::default() };
+            core.live.lock().unwrap().update.auto = core.db.lock().unwrap().update_auto()?;
             // Libraries from before sync, or from before several Bibles: log their Bibles once, so other PCs get them.
             let (unlogged, active) = core.db.lock().unwrap().unlogged_bibles()?;
             for t in unlogged {
@@ -1483,6 +1523,8 @@ fn main() {
             std::thread::spawn(move || sync_loop(c, kicked));
             let c = core.clone();
             std::thread::spawn(move || ip_loop(c));
+            let c = core.clone();
+            std::thread::spawn(move || update::check_loop(c));
             let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs).post(save_song))
                 .route("/api/songs/deleted", get(deleted_songs))
                 .route("/api/songs/{id}", get(song_detail))
@@ -1512,6 +1554,8 @@ fn main() {
                 .route("/api/backups", get(backups_get).post(backup_now))
                 .route("/api/backups/keep", post(backups_keep))
                 .route("/api/backups/{name}/restore", post(backup_restore))
+                .route("/api/update/auto", post(update_auto))
+                .route("/api/update/install", post(update_install))
                 .route("/api/sync/pick", post(sync_pick))
                 .route("/api/sync/now", post(sync_now))
                 .route("/api/sync/away", post(sync_away))
@@ -1564,4 +1608,13 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running ChurchDisplay");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn phones_cannot_install_updates() {
+        assert!(super::local_only("/api/update/install") && super::local_only("/api/update/auto"));
+        assert!(!super::local_only("/api/songs"));
+    }
 }

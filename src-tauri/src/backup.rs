@@ -1,6 +1,6 @@
 //! Local backups of this PC's library (never synced), and restoring one.
 //!
-//! `<app data>/backups/library-YYYY-MM-DD_HHMMSS[-manual|-restore].sqlite`, written with `VACUUM INTO` (a consistent copy
+//! `<app data>/backups/library-YYYY-MM-DD_HHMMSS[-manual|-restore|-update].sqlite`, written with `VACUUM INTO` (a consistent copy
 //! while the app runs). "Already backed up today" and the age order are read from the names, so there is no state to keep.
 //! Restoring never swaps the file: the backup's content is saved as new edits, so it syncs and stays in history.
 use crate::db::Db;
@@ -16,7 +16,7 @@ pub struct Item {
     /// `2026-12-05_110203`, local time.
     pub at: String,
     pub size: u64,
-    /// "auto" | "manual" | "restore" (taken just before a restore).
+    /// "auto" | "manual" | "restore" | "update" (taken just before a restore or an app update).
     pub kind: String,
 }
 
@@ -43,7 +43,7 @@ pub fn list(dir: &Path) -> Vec<Item> {
             let (at, kind) = stem.split_at(stem.find('-').and_then(|_| stem.get(..17)).map_or(stem.len(), |a| a.len()));
             let kind = match kind.trim_start_matches('-') {
                 "" => "auto",
-                k @ ("manual" | "restore") => k,
+                k @ ("manual" | "restore" | "update") => k,
                 _ => return None,
             };
             Some(Item { size: f.metadata().map(|m| m.len()).unwrap_or(0), at: at.into(), kind: kind.into(), name })
@@ -75,7 +75,7 @@ pub fn trim(dir: &Path, keep: usize) {
     }
 }
 
-/// A backup now. `kind`: "auto" | "manual" | "restore".
+/// A backup now. `kind`: "auto" | "manual" | "restore" | "update".
 pub fn make(db: &Mutex<Db>, dir: &Path, kind: &str) -> Result<String, String> {
     let (stamp, keep) = {
         let d = db.lock().unwrap();
