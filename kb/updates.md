@@ -22,3 +22,9 @@
 Debug build only: `CD_UPDATE_URL=http://127.0.0.1:8765/latest.json`, served with `python -m http.server`.
 `{"version":"99.0.0","notes":"x","platforms":{"linux-x86_64":{"signature":"…","url":"…"}}}`
 A bad signature fails at install, after the `-update` backup. A full install needs a signed AppImage.
+
+## Test a real update (Windows or Linux)
+`node tools/test-update.mjs`, then follow what it prints. Throwaway key, nothing published.
+- Not on the church PC: the installed test build trusts only the throwaway key. Uninstall it afterwards.
+- Windows uses the PC's real library (a `-update` backup is taken first).
+- 2026-12-07: passed on Linux (AppImage replaced and restarted). Windows not yet tried.
