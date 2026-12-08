@@ -536,3 +536,18 @@ Found in the replay page (`research/viz.sh`, which now lists every marked copy):
 
 Still open: 204 rec637's return to slide 1 at 94 s is late (+5.5 s Whisper, +18.9 s Nemotron) because the melody stays on slide 3
 with 85%. GPU Whisper scores wait for the regenerated words.
+
+## T25. Live pipeline (`research/live.sh`), 2026-12-08
+`live.sh SONG [AUDIO]`: ffmpeg records 16 kHz mono s16le to a growing file (microphone, `MIC=` pulse source; or AUDIO fed at
+real speed with `-re`), and three processes follow it as it grows, each taking its clock from the file's length:
+`whisper-words.py --live` (GPU Whisper, words file), `refalign.py --live` (melody frames, flushed per frame; needs a marked
+reference, else words only) and `autopilot-spike --belief --live RAW` (tails both files, prints the slide changes).
+Default `BELIEF=mel=0.01,melpace=1,melcue=0.5`. Runs are kept in `samples/autopilot/live/DATE-SONG/` (audio, words, mel, trace).
+- ffmpeg writes a file in 256 KB blocks (8 s of audio): `-flush_packets 1` is needed for a live clock.
+- Live melody frames are identical to the offline dump (127 rec274, 1891 frames).
+- 204 rec637 fed at real speed (GPU shared with a Whisper regeneration): 5/5, 0 wrong, share 4.6% (offline replay 4.5%);
+  words reach the follower 1.0 s after they are sung (median; p90 1.2 s, max 1.7 s), model reload included; slowest update 0.1 ms.
+- In the replay page (`research/viz.sh`), tick **live** and press Load: the picked copy goes through `live.sh` as if it were
+  the microphone, the page plays it from the same click and draws each decision as it arrives (frames every 0.5 s, on time).
+  Closing the page or picking another copy stops the run (within a few seconds); the run folder keeps everything.
+- Not yet: a microphone run in the room; `whisper-server` (persistent model, saves ~0.6 s a pass).
