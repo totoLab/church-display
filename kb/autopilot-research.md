@@ -145,3 +145,15 @@ Setup (libvosk, models, venvs): [autopilot-tests.md](autopilot-tests.md#setup-ho
   ONNX export [redbaty/ytm-lyrics-aligner](https://huggingface.co/redbaty/ytm-lyrics-aligner) (MIT)
 - [Voxtral Realtime](https://mistral.ai/news/voxtral-transcribe-2/), [sherpa-onnx pretrained models](https://k2-fsa.github.io/sherpa/onnx/pretrained_models/index.html),
   [Vosk models](https://alphacephei.com/vosk/models)
+
+## How other software does it (web survey, 2026-12-08; claims read, nothing run)
+- **Products** claiming to follow singing: Worship Light, Pewbeam, SundayAssist, Aria, Kerygma, NaveLight (beta). None publishes accuracy.
+  No native feature seen for ProPresenter or EasyWorship (one search, not proof).
+- **[Lyric-Follow](https://github.com/Syrus555555/Lyric-Follow)** (ProPresenter add-on): Whisper, 5 s window each second, fuzzy LCS of the
+  last ~6 words against the current and next 2-3 slides only; advances after 3 words of the next slide; asks for a sound-desk vocal feed.
+- **[church-slides](https://github.com/martinmain93/church-slides)** (MIT, the only one found with measurements): not rules but a forward
+  filter (a probability over every word position, repeats and jumps as transitions), fed by Whisper words plus chords/melody; late words
+  re-filter the past. A switch needs half the probability; going straight back within 4 s needs 0.8; no leaving the blank before a phrase of
+  the song is heard; hold while someone talks; a next-slide step waits for the last words or the next opening. Has an Assist mode (suggests,
+  operator confirms) for slow PCs. Their code comments give wrong-slide shares of about 0.13-0.2 on their English recordings.
+  Their research: vocal separation shelved (triple delay), hosted streaming recognisers deaf to sung band mixes (their `docs/research/`).

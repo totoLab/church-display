@@ -19,6 +19,7 @@ struct Args {
     predict: bool,
     hints: Option<String>,
     words: Option<String>,
+    bursts: bool,
 }
 
 fn usage() -> ! {
@@ -26,6 +27,7 @@ fn usage() -> ! {
         "usage: autopilot-spike --model DIR --song FILE (--wav FILE | --mic) [--free] [--predict] [--hints FILE] [--truth FILE] [--quiet]\n\
          --free   no word list (open vocabulary), to compare\n\
          --words FILE  Whisper as the ears instead of Vosk (whisper-words.py), with --wav for the length; --model not needed\n\
+         --bursts  follower tuned for whole phrases at once (Whisper)\n\
          --hints FILE  background check results (whisper-hints.py): 'seconds<TAB>words' lines\n\
          --predict  also move on when a slide's predicted end has passed (see follow::Pace)\n\
          --truth  expected slide start times, one 'seconds slide' per line, to score the run"
@@ -34,7 +36,7 @@ fn usage() -> ! {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None, words: None };
+    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None, words: None, bursts: false };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         match k.as_str() {
@@ -46,6 +48,7 @@ fn parse_args() -> Args {
             "--free" => a.free = true,
             "--quiet" => a.quiet = true,
             "--predict" => a.predict = true,
+            "--bursts" => a.bursts = true,
             "--words" => a.words = Some(it.next().unwrap_or_else(|| usage())),
             "--hints" => a.hints = Some(it.next().unwrap_or_else(|| usage())),
             _ => usage(),
@@ -201,7 +204,7 @@ impl Run {
                 self.show(a, t);
             }
         }
-        if self.predict && self.pending.is_none() {
+        if self.predict && self.pending.is_none() && !self.follower.frozen {
             let due = self.pace.predict().filter(|e| {
                 e.own_pace && e.sung as f32 >= PREDICT_MIN_SHARE * e.total as f32 && t > e.at + PREDICT_GRACE
             });
@@ -214,6 +217,8 @@ impl Run {
 
     /// Whisper's words (whisper-words.py) fed as if they were Vosk final results.
     fn feed_words(&mut self, words: &mut std::collections::VecDeque<(f32, String)>, t: f32) {
+        let young = !self.events.is_empty() && t - self.last_change.0 < self.follower.params.dwell;
+        self.follower.frozen = young || self.pending.is_some();
         while words.front().is_some_and(|h| h.0 <= t) {
             let (_, text) = words.pop_front().unwrap();
             if !self.quiet {
@@ -310,7 +315,7 @@ fn main() {
         let wav = args.wav.as_deref().expect("--words needs --wav (for the length)");
         let reader = hound::WavReader::open(wav).expect("open wav");
         let secs = reader.duration() as f32 / reader.spec().sample_rate as f32;
-        let mut run = Run { follower: Follower::new(&slides, Params::default()), pace: Default::default(), events: Vec::new(), last_partial: String::new(), quiet: args.quiet, predict: args.predict, pending: None, hints: Default::default(), last_change: (0.0, None) };
+        let mut run = Run { follower: Follower::new(&slides, if args.bursts { Params::bursts() } else { Params::default() }), pace: Default::default(), events: Vec::new(), last_partial: String::new(), quiet: args.quiet, predict: args.predict, pending: None, hints: Default::default(), last_change: (0.0, None) };
         println!("{:7.2}s  >>> slide 1 (start)", 0.0);
         let mut t = 0.1;
         while t <= secs + 5.0 {

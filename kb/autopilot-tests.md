@@ -354,3 +354,43 @@ Not tried: scores between 2 and 6, the model's real tokenizer, hotwords on Parak
 - Moonshine (no official Italian; only a community fine-tune of the small streaming model), Nemotron on CUDA (needs an NVIDIA card).
 - A live microphone run with Whisper, a persistent model instead of a process per window, the church PC's GPU.
 - Fuzzy-matching heard words to the nearest song word before the follower sees them.
+
+## T18. GPU Whisper and Nemotron on every marked copy, 2026-12-08
+`research/engine-board.sh cpp|nemotron` (desktop; same engines and `--predict` follower as T15/T16). Deltas in seconds.
+
+| Test | Whisper turbo, GPU | Nemotron 3.5, CPU |
+|---|---|---|
+| 127 rec1003 | 5/5, 2 wrong: -1.52 +2.38 -4.02 -11.92 +3.28 | 2/5, 1 wrong: -1.92 -4.52 miss miss miss |
+| 127 rec263 | 5/5, 2 wrong: +11.30 -6.90 -1.60 -16.60 -6.10 | 4/5, 0 wrong: miss +18.40 +2.50 -3.40 -2.10 |
+| 127 rec368 | 5/5, 0 wrong: -4.30 -2.40 -5.40 -3.80 -2.30 | 2/5, 0 wrong: -4.20 -8.30 miss miss miss |
+| 127 rec624 | 5/5, 4 wrong: -4.20 -1.90 -3.70 -21.80 -2.10 | 4/5, 1 wrong: -4.50 miss +22.40 -0.70 +28.30 |
+| 171 rec1003 | 2/2, 2 wrong: +7.59 -23.71 | 2/2, 0 wrong: +1.89 +1.59 |
+| 171 rec379 | 2/2, 4 wrong: -66.20 -25.10 | 2/2, 0 wrong: -1.50 -0.70 |
+| 171 rec516 | 2/2, 2 wrong: -33.90 +0.50 | 0/2, 0 wrong: miss miss |
+| 204 rec325 | 5/5, 2 wrong: -3.60 -19.90 +10.00 -2.80 -19.50 | 2/5, 0 wrong: -6.20 miss miss miss -0.10 |
+| 204 rec521 | 4/5, 0 wrong: miss +15.40 +13.00 -3.60 -18.40 | 3/5, 0 wrong: +9.60 -3.50 miss +23.10 miss |
+| 371 rec304 | 8/9, 4 wrong: +7.80 +1.30 -0.10 -0.50 -17.10 -16.40 miss +10.40 +11.80 | 3/9, 0 wrong: miss +12.30 -0.70 +16.90 miss miss miss miss miss |
+| 371 rec640 | 6/7, 2 wrong: miss +9.00 -0.50 -10.80 -1.10 -11.00 +0.30 | 6/7, 0 wrong: miss +11.90 +0.70 +1.30 -1.10 -0.50 +2.00 |
+
+| 11 copies, 52 changes | made | within 5 s | wrong |
+|---|---|---|---|
+| Whisper turbo, GPU | 49 | 23 | 24 |
+| Nemotron 3.5, CPU | 30 | 20 | 2 |
+| Reference following, live (T14) | 48 | 35 | 18 |
+
+Held out only (127 rec624, 171 rec379, 204 rec325, 371 rec640; 19 changes): Whisper 18 made, 9 within 5 s, 12 wrong;
+Nemotron 14, 10, 1; reference following 19, 13, 6; Vosk 18, 10, 0.
+Whisper compute stayed at 0.44-0.46 s median per window (max 1.46 s).
+
+## T19. Follower tuned for Whisper (`--bursts --predict`), 2026-12-08
+`research/sweep.py` (greedy, one parameter at a time) on T18's cached GPU words, tuned on 7 copies, checked on the 4 held-out ones.
+Chosen (`Params::bursts`): window 14 (was 6), lookahead 4 (6), end_remaining 0 (1), jump_share 0.3 (0.5), jump_min 4 (3),
+and a slide stays 6 s before it can be left. Requiring a jump twice in a row did not help (removed).
+The end-of-slide hold stays one word's pace (`Params::default().end_remaining`); using 0 lost 2 changes within 5 s.
+
+| Group (made, within 5 s, wrong) | Before (T18) | `--bursts` |
+|---|---|---|
+| Tuned, 7 copies, 33 changes | 31, 14, 12 | 31, 22, 4 |
+| Held out, 4 copies, 19 changes | 18, 9, 12 | 18, 11, 4 |
+
+Still bad: 171 rec379 and rec516 move to slide 2 35-45 s early (and come back). The default (Vosk, Nemotron) follower is unchanged.

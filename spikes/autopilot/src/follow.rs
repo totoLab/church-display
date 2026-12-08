@@ -49,7 +49,7 @@ pub fn content_words(text: &str) -> Vec<String> {
 }
 
 /// Same word, allowing one edit on longer words (recogniser slips like `canteremo`/`canteremmo`).
-fn same(a: &str, b: &str) -> bool {
+pub fn same(a: &str, b: &str) -> bool {
     if a == b {
         return true;
     }
@@ -103,7 +103,7 @@ fn weighted_lcs(a: &[String], b: &[String], w: &[f32]) -> f32 {
 
 /// Weight of each word of each slide: 1 / number of different slides holding it. Identical slides (the
 /// chorus written out twice) count once, so their words stay distinctive against the verses.
-fn distinctiveness(slides: &[Vec<String>]) -> Vec<Vec<f32>> {
+pub fn distinctiveness(slides: &[Vec<String>]) -> Vec<Vec<f32>> {
     let mut distinct: Vec<&Vec<String>> = Vec::new();
     for s in slides {
         if !distinct.contains(&s) {
@@ -152,11 +152,35 @@ pub struct Params {
     pub jump_share: f32,
     /// ...and at least this many matched words.
     pub jump_min: usize,
+    /// Seconds a slide stays on air before the follower may leave it.
+    pub dwell: f32,
 }
 
 impl Default for Params {
     fn default() -> Self {
-        Params { window: 6, lookahead: 6, end_remaining: 1, jump_margin: 2, jump_share: 0.5, jump_min: 3 }
+        Params { window: 6, lookahead: 6, end_remaining: 1, jump_margin: 2, jump_share: 0.5, jump_min: 3, dwell: 0.0 }
+    }
+}
+
+impl Params {
+    /// For ears that deliver whole phrases at once (Whisper, `--bursts`). SWEEP="name=v,..." overrides.
+    pub fn bursts() -> Self {
+        // Swept on 7 recordings, checked on 4 others (research/sweep.py, T19). Use with --predict.
+        let mut p = Params { window: 14, lookahead: 4, end_remaining: 0, jump_share: 0.3, jump_min: 4, dwell: 6.0, ..Params::default() };
+        for (k, v) in std::env::var("SWEEP").unwrap_or_default().split(',').filter_map(|kv| kv.split_once('=')) {
+            let v: f32 = v.parse().expect("SWEEP value");
+            match k {
+                "window" => p.window = v as usize,
+                "lookahead" => p.lookahead = v as usize,
+                "end" => p.end_remaining = v as usize,
+                "margin" => p.jump_margin = v as usize,
+                "share" => p.jump_share = v,
+                "min" => p.jump_min = v as usize,
+                "dwell" => p.dwell = v,
+                _ => panic!("SWEEP: unknown {k}"),
+            }
+        }
+        p
     }
 }
 
@@ -222,7 +246,9 @@ pub struct Follower {
     window: Vec<String>,
     repeats: Vec<usize>,
     pub current: usize,
-    params: Params,
+    pub params: Params,
+    /// The slide has not been on air for `Params::dwell` yet: no leaving it.
+    pub frozen: bool,
     /// Passes of the slide on air already sung to the end (for "x2" slides).
     passes: usize,
     /// Position in the slide on air after the final words (content words sung so far).
@@ -258,6 +284,7 @@ impl Follower {
             repeats: slides.iter().map(|s| repeats(s)).collect(),
             current: 0,
             params,
+            frozen: false,
             passes: 0,
             pos: 0,
             heard: Vec::new(),
@@ -394,6 +421,8 @@ impl Follower {
         } else {
             None
         };
+
+        let decision = decision.filter(|a| a.rule == Rule::Repeat || !self.frozen);
 
         match decision {
             Some(a) => {
@@ -694,6 +723,15 @@ mod tests {
         assert_eq!(f.partial("zeta theta").unwrap(), Advance { to: 2, rule: Rule::Jump });
         // At the last chorus, more chorus words keep it there.
         assert_eq!(f.partial("zeta theta epsilon alfa"), None);
+    }
+
+    #[test]
+    fn frozen_slide_stays() {
+        let mut f = Follower::new(&slides(), Params::default());
+        f.frozen = true;
+        assert_eq!(f.finalize("primo secondo terzo quarto quinto sesto settimo"), None);
+        f.frozen = false;
+        assert_eq!(f.finalize("ottavo").unwrap().to, 1);
     }
 
     #[test]

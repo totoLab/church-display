@@ -189,6 +189,10 @@ Full tables: [autopilot-tests.md](autopilot-tests.md) T15-T17.
   much of 127 and 371). Parakeet v3 is weaker and heavier. Moonshine has no official Italian.
 - Not yet decided: which engine the app would ship, and whether it can assume a GPU. The church PC's hardware is unknown.
 - Caveats: replays of files (whisper-cli reloads the model on each call; the 0.57 s load is subtracted from the cost), three recordings, one pass each.
+- **All 11 marked copies (T18):** Whisper makes 49/52 changes but 24 wrong moves and only 23 within 5 s; Nemotron 30/52 with 2
+  wrong. Neither beats reference following on timing (35 within 5 s). The three-recording picture above flattered Whisper.
+- **Whisper-specific follower (`--bursts`, T19):** wrong moves 24 → 8, within 5 s 23 → 33 of 52; held out alone 12 → 4 wrong.
+  Still not hands-off: song 171 can jump 40 s early.
 
 ## Still to verify
 Speech-to-text items (word-list vocabulary gaps, `--predict` threshold, 108 marks) are on hold since 2026-11-27.
