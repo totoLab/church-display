@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# Trace one marked copy with the belief follower and serve it in the browser.
-# usage: viz.sh [COPY]   e.g. viz.sh 371_rec304_2142     (no args: list the copies). The page plays the recording.
+# Replay page for every marked copy: pick the copy, engine (Whisper GPU / Nemotron), melody and BELIEF settings in the page.
+# usage: viz.sh   then open http://localhost:8765   (words files: engine-board.sh; melody files: MELODY=1 belief-board.sh)
 source "$(dirname "$0")/common.sh"
-[ -n "$1" ] || { ls "$A"/copies/*-truth.txt | xargs -n1 basename | sed 's/-truth.txt//'; exit; }
-n=$1; T=$A/work/$n.trace.jsonl
-"$SPIKE/target/release/autopilot-spike" --song "$A/songs/${n%%_*}.txt" --wav "$A/work/$n.wav" --words "$A/work/$n.${ENGINE:-cpp}.words" \
-  --truth "$A/copies/$n-truth.txt" --belief --quiet --trace "$T" | tail -2
-exec python3 "$SPIKE/viz.py" "$T" --audio "$A/work/$n.wav"
+exec python3 "$SPIKE/viz.py" --data "$A" --spike "$SPIKE/target/release/autopilot-spike"

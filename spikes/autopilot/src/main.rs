@@ -199,7 +199,9 @@ fn run_belief(args: &Args, slides: &[String], words_file: &str) {
                 let truth_now = truth.iter().rev().find(|x| x.0 <= t).map(|x| x.1 as i64).unwrap_or(-1);
                 let probs: Vec<String> = b.mass(t).iter().map(|x| format!("{x:.3}")).collect();
                 let hw: Vec<String> = heard.drain(..).map(|w| format!("{w:?}")).collect();
-                writeln!(f, "{{\"t\":{t:.1},\"shown\":{},\"truth\":{truth_now},\"p\":[{}],\"words\":[{}],\"moved\":{}}}",
+                let mel = b.melody_at(t).map_or("null".into(), |m| format!("{{\"slide\":{},\"frac\":{:.3},\"p\":[{}]}}", m.slide, m.frac,
+                    m.p.iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(",")));
+                writeln!(f, "{{\"t\":{t:.1},\"shown\":{},\"truth\":{truth_now},\"p\":[{}],\"words\":[{}],\"moved\":{},\"mel\":{mel}}}",
                     b.shown, probs.join(","), hw.join(","), moved.is_some()).unwrap();
             }
         }

@@ -179,6 +179,9 @@ impl Belief {
         self.melody = m;
     }
 
+    /// The latest melody frame known at time `t` (for the trace).
+    pub fn melody_at(&self, t: f32) -> Option<&Mel> { self.mel_at(self.tick(t)) }
+
     /// The latest melody frame known at tick `k`.
     fn mel_at(&self, k: usize) -> Option<&Mel> {
         let i = self.melody.partition_point(|m| m.t <= k as f32 * self.p.dt);
