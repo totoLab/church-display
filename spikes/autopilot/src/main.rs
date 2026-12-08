@@ -22,6 +22,7 @@ struct Args {
     words: Option<String>,
     bursts: bool,
     belief: bool,
+    melody: Option<String>,
     trace: Option<String>,
 }
 
@@ -31,6 +32,7 @@ fn usage() -> ! {
          --free   no word list (open vocabulary), to compare\n\
          --words FILE  Whisper as the ears instead of Vosk (whisper-words.py), with --wav for the length; --model not needed\n\
          --belief  probabilistic follower (belief.rs) instead of the rules, with --words; env BELIEF=gain:8 style overrides, see belief.rs\n\
+         --melody FILE  with --belief: refalign.py --dump output, the melody as a second ear (BELIEF mel=, melpace=)\n\
          --trace FILE  with --belief: write one JSON line per 0.5 s for viz.py\n\
          --bursts  follower tuned for whole phrases at once (Whisper)\n\
          --hints FILE  background check results (whisper-hints.py): 'seconds<TAB>words' lines\n\
@@ -41,7 +43,7 @@ fn usage() -> ! {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None, words: None, bursts: false, belief: false, trace: None };
+    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None, words: None, bursts: false, belief: false, trace: None, melody: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         match k.as_str() {
@@ -55,6 +57,7 @@ fn parse_args() -> Args {
             "--predict" => a.predict = true,
             "--bursts" => a.bursts = true,
             "--belief" => a.belief = true,
+            "--melody" => a.melody = Some(it.next().unwrap_or_else(|| usage())),
             "--trace" => a.trace = Some(it.next().unwrap_or_else(|| usage())),
             "--words" => a.words = Some(it.next().unwrap_or_else(|| usage())),
             "--hints" => a.hints = Some(it.next().unwrap_or_else(|| usage())),
@@ -171,6 +174,7 @@ fn run_belief(args: &Args, slides: &[String], words_file: &str) {
             truth.iter().map(|(t, s)| format!("[{t},{s}]")).collect::<Vec<_>>().join(",")).unwrap();
     }
     let mut b = belief::Belief::new(slides, belief::Params::from_env());
+    if let Some(m) = &args.melody { b.set_melody(belief::load_melody(m)); }
     let mut events = Vec::new();
     println!("{:7.2}s  >>> slide 1 (start)", 0.0);
     let (mut t, mut heard, mut slow) = (0.1f32, Vec::<String>::new(), 0f32);

@@ -6,6 +6,9 @@ refalign.py REF_AUDIO REF_TRUTH TEST_AUDIO [--truth TEST_TRUTH] [--anywhere | --
 --song FILE: the song's slides (vp-song.py format); slides with identical text count as one.
 --whole-file: normalise the test with its whole file (not causal; the old, optimistic setting).
 --anywhere: the test may start and end anywhere in the reference (not only within 15 s of its ends).
+--dump FILE: with --sections, write the melody's view for the belief follower (autopilot-spike --melody): per frame
+  'arrival_s slide frac p_0 .. p_n', slide = slide of the best path, frac = how far through its section (0-1),
+  p_s = softmax over slides of -(best path cost ending in s - best overall) / TEMP (env, default 20).
 
 Features every 0.1 s: chroma (melody) + log-mel shape normalised per file (so a vocals-only reference
 and a room recording compare). Online: time warping that sees only audio up to now; when the position
@@ -112,7 +115,7 @@ def same_text(song_file):
     return [blocks.index(b) for b in blocks]
 
 
-def sections(test, ref, marks, p_end, p_any, hold, canon):
+def sections(test, ref, marks, p_end, p_any, hold, canon, dump=None, temp=20.0):
     """Slide changes from following the reference *per slide section* (its marks cut it into sections).
     Within a section: the online warping above. Any frame may jump to the start of any section: from a section's
     last frame for `p_end`, from anywhere else for `p_any` (a slide cut short). Free start. The slide on air is
@@ -131,7 +134,13 @@ def sections(test, ref, marks, p_end, p_any, hold, canon):
         best = np.minimum(np.minimum(S, np.r_[INF, S[:-1]]), np.r_[INF, INF, S[:-2]])
         best[starts] = np.minimum(best[starts], min(S[ends].min() + p_end, S.min() + p_any))
         S = best + c
-        now = int(slide[np.argmin(S)])
+        j = int(np.argmin(S))
+        now = int(slide[j])
+        if dump is not None:
+            k = sec[j]
+            per = np.array([S[slide == canon[q]].min() if (slide == canon[q]).any() else INF for q in range(len(canon))])
+            p = np.exp(-(per - S[j]) / temp)
+            dump.append((i * HOP / SR + N / SR, now, (j - starts[k]) / max(ends[k] - starts[k], 1), p / p.sum()))
         run = run + 1 if now == lead else 1
         lead = now
         if now != shown and run >= hold:
@@ -196,7 +205,12 @@ def main():
         SLACK = len(ref[0])
     if "--sections" in a:
         canon = same_text(a[a.index("--song") + 1]) if "--song" in a else list(range(max(m[1] for m in marks) + 1))
-        got = sections(test, ref, marks, env("P_END", 100), env("P_ANY", 300), int(env("HOLD", 20)), canon)
+        dump = [] if "--dump" in a else None
+        got = sections(test, ref, marks, env("P_END", 100), env("P_ANY", 300), int(env("HOLD", 20)), canon, dump, env("TEMP", 20))
+        if dump is not None:
+            with open(a[a.index("--dump") + 1], "w") as f:
+                for t, s, fr, p in dump:
+                    f.write(f"{t:.2f} {s} {fr:.3f} " + " ".join(f"{x:.4g}" for x in p) + "\n")
         print(f"{test_audio.split('/')[-1]}: {len(test[0]) / 10:.0f} s vs reference {len(ref[0]) / 10:.0f} s")
         if "--truth" in a:
             score_moves(got, read_truth(a[a.index("--truth") + 1])[1:], "sections vs true marks", canon)

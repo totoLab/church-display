@@ -40,12 +40,17 @@ pub struct Params {
     pub pace_win: f32,
     pub pace_min: f32,
     pub pace_max: f32,
+    /// Melody evidence (--melody): each tick multiplies a position by (p_melody(slide) + 0.01)^mel. 0 = off.
+    pub mel: f32,
+    /// Melody pace: after `mel_quiet` s without a matched word, drift at the melody's speed through its slide.
+    pub mel_pace: bool,
+    pub mel_quiet: f32,
 }
 
 impl Default for Params {
     fn default() -> Self {
         Params { dt: 0.1, rate: 0.6, jump: 0.5, gain: 8.0, floor: 1e-3, idle: 12.0, lat: 1.0, word_secs: 0.4,
-                 thr: 0.5, back: 0.8, back_secs: 4.0, start_min: 3, start_win: 8.0, lead: 0.0, similar: 0.95, next: 3.0, end_boost: 1.0, pace: true, pace_win: 40.0, pace_min: 0.3, pace_max: 1.0 }
+                 thr: 0.5, back: 0.8, back_secs: 4.0, start_min: 3, start_win: 8.0, lead: 0.0, similar: 0.95, next: 3.0, end_boost: 1.0, pace: true, pace_win: 40.0, pace_min: 0.3, pace_max: 1.0, mel: 0.0, mel_pace: false, mel_quiet: 3.0 }
     }
 }
 
@@ -61,11 +66,23 @@ impl Params {
                 "back" => p.back = v, "backsecs" => p.back_secs = v, "min" => p.start_min = v as usize,
                 "win" => p.start_win = v, "lead" => p.lead = v, "similar" => p.similar = v, "next" => p.next = v, "endboost" => p.end_boost = v, "pace" => p.pace = v > 0.0, "pacewin" => p.pace_win = v,
                 "pacemin" => p.pace_min = v, "pacemax" => p.pace_max = v,
+                "mel" => p.mel = v, "melpace" => p.mel_pace = v > 0.0, "melquiet" => p.mel_quiet = v,
                 _ => panic!("BELIEF: unknown {k}"),
             }
         }
         p
     }
+}
+
+/// One frame of the melody follower (refalign.py --dump): arrival time, slide of its best path, how far through
+/// that slide's section (0-1), and the probability of each slide.
+pub struct Mel { pub t: f32, pub slide: usize, pub frac: f32, pub p: Vec<f32> }
+
+pub fn load_melody(path: &str) -> Vec<Mel> {
+    std::fs::read_to_string(path).expect("read melody").lines().filter(|l| !l.trim().is_empty()).map(|l| {
+        let v: Vec<f32> = l.split_whitespace().map(|x| x.parse().expect("melody number")).collect();
+        Mel { t: v[0], slide: v[1] as usize, frac: v[2], p: v[3..].to_vec() }
+    }).collect()
 }
 
 /// Share of the longer slide's words found in order in the other.
@@ -102,6 +119,9 @@ pub struct Belief {
     rate: f32,
     /// (sung time, most likely position) of matched words, for the pace.
     marks: Vec<(f32, usize)>,
+    melody: Vec<Mel>,
+    /// Positions per slide (all passes).
+    len: Vec<usize>,
 }
 
 impl Belief {
@@ -124,17 +144,46 @@ impl Belief {
         for &s in &starts { b[s] += 0.2 / starts.len() as f32; }
         b[0] += 0.8;
         let rate = p.rate;
-        Belief { p, words, weight, slide, start, group, snaps: vec![b], heard: vec![vec![]], hit: vec![0], started: false, shown: 0, prev: None, rate, marks: vec![] }
+        Belief { p, words, weight, slide, start, group, snaps: vec![b], heard: vec![vec![]], hit: vec![0], started: false, shown: 0, prev: None, rate, marks: vec![], melody: vec![], len: vec![] }
+    }
+
+    pub fn set_melody(&mut self, m: Vec<Mel>) {
+        self.len = (0..self.start.len()).map(|s| self.slide.iter().filter(|&&x| x == s).count()).collect();
+        self.melody = m;
+    }
+
+    /// The latest melody frame known at tick `k`.
+    fn mel_at(&self, k: usize) -> Option<&Mel> {
+        let i = self.melody.partition_point(|m| m.t <= k as f32 * self.p.dt);
+        if i == 0 { None } else { Some(&self.melody[i - 1]) }
+    }
+
+    /// Words/s the melody moves at, at tick `k`: its progress through the slide over the last 2 s.
+    fn mel_rate(&self, k: usize) -> Option<f32> {
+        let (a, b) = (self.mel_at(k.saturating_sub((2.0 / self.p.dt) as usize))?, self.mel_at(k)?);
+        if a.slide != b.slide || b.t <= a.t { return None; }
+        Some(((b.frac - a.frac).max(0.0) * *self.len.get(b.slide)? as f32 / (b.t - a.t)).min(self.p.pace_max * 2.0))
     }
 
     fn tick(&self, t: f32) -> usize { (t / self.p.dt).round() as usize }
 
+    /// Drift speed at tick `k`: the words' pace while words are heard; with melody pace, the melody's after
+    /// `mel_quiet` s of silence; otherwise still (instrumental, talk).
+    fn rate_at(&self, k: usize) -> f32 {
+        if self.p.mel_pace && !self.melody.is_empty() {
+            let from = k.saturating_sub((self.p.mel_quiet / self.p.dt) as usize);
+            let quiet = self.hit[from..=k.min(self.hit.len() - 1)].iter().all(|&h| h == 0);
+            if quiet { if let Some(r) = self.mel_rate(k) { return r; } }
+        }
+        if self.active(k) { self.rate } else { 0.0 }
+    }
+
     /// Move the belief `b` one tick: drift (only while words are being heard), then the floor.
-    fn drift(&self, b: &[f32], active: bool) -> Vec<f32> {
+    fn drift(&self, b: &[f32], rate: f32) -> Vec<f32> {
         let n = b.len();
-        if !active { return b.to_vec(); }
+        if rate <= 0.0 { return b.to_vec(); }
         let kernel = |boost: f32| {
-            let l = self.rate * self.p.dt * boost;
+            let l = rate * self.p.dt * boost;
             [(-l).exp(), l * (-l).exp(), l * l / 2.0 * (-l).exp()]
         };
         let (mid, end) = (kernel(1.0), kernel(self.p.end_boost));
@@ -166,7 +215,12 @@ impl Belief {
 
     /// Run the filter for tick `k` from the belief of tick `k-1`.
     fn step(&mut self, k: usize) {
-        let mut b = self.drift(&self.snaps[k - 1].clone(), self.active(k));
+        let mut b = self.drift(&self.snaps[k - 1].clone(), self.rate_at(k));
+        if self.p.mel > 0.0 {
+            if let Some(m) = self.mel_at(k) {
+                for i in 0..b.len() { b[i] *= (m.p.get(self.slide[i]).copied().unwrap_or(0.0) + 0.01).powf(self.p.mel); }
+            }
+        }
         for w in &self.heard[k] {
             for i in 0..b.len() {
                 if same(w, &self.words[i]) { b[i] *= 1.0 + self.p.gain * self.weight[i]; }
@@ -258,7 +312,7 @@ impl Belief {
         }
         if !self.started { return None; }
         let mut b = self.snaps[k].clone();
-        for _ in 0..(self.p.lead / self.p.dt) as usize { b = self.drift(&b, self.active(k)); }
+        for _ in 0..(self.p.lead / self.p.dt) as usize { b = self.drift(&b, self.rate_at(k)); }
         let mut mass = vec![0.0f32; self.group.len()];
         let mut by_slide = vec![0.0f32; self.group.len()];
         for (i, &x) in b.iter().enumerate() { mass[self.group[self.slide[i]]] += x; by_slide[self.slide[i]] += x; }
