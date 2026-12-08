@@ -550,4 +550,25 @@ Default `BELIEF=mel=0.01,melpace=1,melcue=0.5`. Runs are kept in `samples/autopi
 - In the replay page (`research/viz.sh`), tick **live** and press Load: the picked copy goes through `live.sh` as if it were
   the microphone, the page plays it from the same click and draws each decision as it arrives (frames every 0.5 s, on time).
   Closing the page or picking another copy stops the run (within a few seconds); the run folder keeps everything.
+- Checked from outside (2026-12-08, 127 rec1003 at real speed, 229 s): a watcher logged how much audio was recorded when each
+  line appeared on disk. Words: written at most 0.06 s after their READY stamp (the stamp is honest); words reach the follower
+  1.3 s after sung (mean, max 3.7 s). Melody frames: 0.1 s behind the recording (max 0.18 s after the first 5 s; 1.3 s at start,
+  loading the reference). No line ever appeared ahead of the recording, and the follower only reads what is on disk: no lookahead.
+  5/5, 0 wrong, share 1.5%. `pulse default` grows at 32000 B/s with `-flush_packets 1`. The run's teardown kills Whisper before
+  it prints its summary (whisper.log empty). The follower needs `VOSK_LIB_DIR` to rebuild (`cargo build --release --features mic`).
 - Not yet: a microphone run in the room; `whisper-server` (persistent model, saves ~0.6 s a pass).
+
+### T24 rescore: Whisper words without the repeated edge words, 2026-12-08
+All 19 `cpp.words` regenerated with the fix (old ones kept as `*.cpp.words.old`). Follower `mel=0.01,melpace=1,melcue=0.5`:
+
+| (made, within 5 s, within 2 s, wrong, share) | Old words (repeats) | New words |
+|---|---|---|
+| Old 11 copies | 50, 43, 26, 0, 6.7% | 50, 39, 26, 0, 7.2% |
+| New 8 copies | 37, 37, 32, 0, 3.3% | 37, 36, 28, 0, 3.7% |
+| Old 11, words only | 52, 39, 17, 2, 8.4% | 51, 37, 19, 2, 9.4% |
+| New 8, words only | 37, 32, 15, 0, 8.4% | 37, 31, 21, 0, 7.4% |
+
+- The repeats were accidental evidence: a held word re-sent every second kept the belief where the singers were. Most of the
+  loss is 371 rec304 (7 → 4 within 5 s), where Whisper hears almost nothing after each verse; the 204 copies lose 1-2% share.
+- Raising `gain` to make up for it (old 11 copies, new words): 12 → 42 within 5 s but 2 wrong moves, 16-24 → 4 wrong. Not kept.
+- Kept the fix: the repeats also caused the zig-zag and the 3-2-3 flicker, and their effect depends on how long a word is held.
