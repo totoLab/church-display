@@ -5,7 +5,7 @@ from audio time + measured compute time, so a slow PC gives late words, as it wo
 compute time: the ceiling, are the ears good enough at all?
 
 Output, one line per pass: `READY<TAB>words<TAB>SUNG times, one per word` (audio time each word ended). Feed it to the spike with `--words FILE`.
-usage: whisper-words.py AUDIO.wav > words.txt   [--model large-v3-turbo] [--window 8] [--threads 8] [--ideal]
+usage: whisper-words.py AUDIO.wav > words.txt   [--model large-v3-turbo] [--window 8] [--threads 8] [--ideal] [--live]
 Needs faster-whisper (README: separate venv). No lyrics prompt (it makes Whisper write lines nobody sang).
 Prints real lyrics: keep the output out of git.
 """
@@ -24,12 +24,25 @@ ap.add_argument("--engine", choices=["fw", "cpp"], default="fw", help="fw = fast
 ap.add_argument("--cpp-dir", default=os.path.expanduser("~/.local/share/whispercpp"))
 ap.add_argument("--cpp-model", default="ggml-large-v3-turbo-q5_0.bin")
 ap.add_argument("--ideal", action="store_true", help="results available at audio time, compute ignored")
+ap.add_argument("--live", action="store_true", help="AUDIO is a recording still growing (16 kHz mono s16le, research/live.sh); "
+                "READY is the audio recorded when the words came out, model reload included; ends when it stops growing for 3 s")
 a = ap.parse_args()
 
-with wave.open(a.audio) as f:
-    assert f.getframerate() == 16000 and f.getnchannels() == 1, "need 16 kHz mono WAV"
-    pcm = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).astype(np.float32) / 32768
-rate, length = 16000, len(pcm) / 16000
+rate = 16000
+if a.live:
+    length = float("inf")
+    recorded = lambda: os.path.getsize(a.audio) / 2 / rate if os.path.exists(a.audio) else 0.0
+
+    def audio(start, end):
+        with open(a.audio, "rb") as f:
+            f.seek(int(start * rate) * 2)
+            return np.frombuffer(f.read(int((end - start) * rate) * 2), dtype=np.int16).astype(np.float32) / 32768
+else:
+    with wave.open(a.audio) as f:
+        assert f.getframerate() == 16000 and f.getnchannels() == 1, "need 16 kHz mono WAV"
+        pcm = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+    length = len(pcm) / rate
+    audio = lambda start, end: pcm[int(start * rate):int(end * rate)]
 model = WhisperModel(a.model, device="cpu", compute_type="int8", cpu_threads=a.threads) if a.engine == "fw" else None
 TMP = tempfile.mkdtemp()
 
@@ -79,10 +92,17 @@ clock, last_end, costs, kept, dropped = 2.0, 0.0, [], 0, 0
 # each time ("guida" at 18.00, 19.00, 20.00 ...). A word that ended at the edge is not sent again by the next pass.
 edge_word = None
 while True:
+    if a.live:  # wait for the audio to reach the clock, then take all there is
+        idle = time.monotonic()
+        while recorded() < clock and time.monotonic() - idle < 3:
+            time.sleep(0.05)
+        if recorded() < clock:
+            break
+        clock = recorded()
     clock = min(clock, length)
     start = max(0.0, clock - a.window)
     c0 = time.monotonic()
-    chunk = pcm[int(start * rate):int(clock * rate)]
+    chunk = audio(start, clock)
     if a.engine == "cpp":
         ws, cost = transcribe_cpp(chunk, start)
     else:
@@ -91,7 +111,8 @@ while True:
         ws = [(start + w.end, w.word) for s in segs for w in (s.words or [])]
         cost = time.monotonic() - c0
     costs.append(cost)
-    ready = clock if a.ideal else clock + cost
+    # ponytail: live pays whisper-cli's model reload (~0.6 s) every pass; a persistent whisper-server removes it.
+    ready = recorded() if a.live else clock if a.ideal else clock + cost
     fresh = [(e, w) for e, w in ws if e > last_end]
     if fresh and edge_word and norm(fresh[0][1]) == edge_word:
         fresh = fresh[1:]
@@ -108,7 +129,7 @@ while True:
         last_end, edge_word = max(last_end, e), (norm(w) if e >= clock - 0.05 else None)
     if clock >= length:
         break
-    clock = clock + a.step if a.ideal else max(ready, clock + a.step)
+    clock = clock + a.step if a.ideal or a.live else max(ready, clock + a.step)
 
 c = np.array(costs)
 print(f"whisper {a.engine}:{a.model}{' (ideal)' if a.ideal else ''}: {len(c)} passes, {kept} kept, {dropped} dropped as invented; "

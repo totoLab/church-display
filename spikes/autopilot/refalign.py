@@ -6,6 +6,7 @@ refalign.py REF_AUDIO REF_TRUTH TEST_AUDIO [--truth TEST_TRUTH] [--anywhere | --
 --song FILE: the song's slides (vp-song.py format); slides with identical text count as one.
 --whole-file: normalise the test with its whole file (not causal; the old, optimistic setting).
 --anywhere: the test may start and end anywhere in the reference (not only within 15 s of its ends).
+--live: TEST_AUDIO is a recording still growing (16 kHz mono s16le, research/live.sh); needs --dump, written as it goes.
 --dump FILE: with --sections, write the melody's view for the belief follower (autopilot-spike --melody): per frame
   'arrival_s slide frac p_0 .. p_n', slide = slide of the best path, frac = how far through its section (0-1),
   p_s = softmax over slides of -(best path cost ending in s - best overall) / TEMP (env, default 20).
@@ -40,18 +41,24 @@ def mel_bank(n_mels=40, lo=80.0, hi=5000.0):
     return fb
 
 
+unit = lambda a: a / (np.linalg.norm(a, axis=1, keepdims=True) + 1e-8)
+
+
+def raw_features(frames):
+    """Unit chroma and raw log-mel of windowed frames (rows)."""
+    S = np.abs(np.fft.rfft(frames * np.hanning(N), axis=1)) ** 2
+    f = np.arange(N // 2 + 1) * SR / N
+    band = (f >= 80) & (f <= 2000)
+    pc = ((np.round(12 * np.log2(f[band] / 440)) + 9) % 12).astype(int)
+    return unit(np.sqrt(S[:, band] @ np.eye(12)[pc])), np.log(S @ mel_bank() + 1e-8)
+
+
 def features(x, live=False):
     """Chroma and log-mel per frame, log-mel normalised per band. A reference was recorded earlier, so it uses its
     whole file's statistics; `live` (the test) uses running statistics of the frames up to now, as a live follower
     must. Seeding them with the reference's statistics was tried and did not help (kb/autopilot-tests.md, T14)."""
     starts = np.arange(0, max(len(x) - N, 1), HOP)
-    frames = np.stack([x[s:s + N] for s in starts]) * np.hanning(N)
-    S = np.abs(np.fft.rfft(frames, axis=1)) ** 2
-    f = np.arange(N // 2 + 1) * SR / N
-    band = (f >= 80) & (f <= 2000)
-    pc = ((np.round(12 * np.log2(f[band] / 440)) + 9) % 12).astype(int)
-    chroma = np.sqrt(S[:, band] @ np.eye(12)[pc])
-    logmel = np.log(S @ mel_bank() + 1e-8)
+    chroma, logmel = raw_features(np.stack([x[s:s + N] for s in starts]))
     if live:
         n = np.arange(1, len(logmel) + 1)[:, None]
         mean = np.cumsum(logmel, 0) / n
@@ -59,8 +66,35 @@ def features(x, live=False):
     else:
         mean, std = logmel.mean(0), logmel.std(0)
     logmel = (logmel - mean) / (std + 1e-8)
-    unit = lambda a: a / (np.linalg.norm(a, axis=1, keepdims=True) + 1e-8)
-    return unit(chroma), unit(logmel)
+    return chroma, unit(logmel)
+
+
+def live_frames(path, stall=3.0):
+    """Frames of a recording as it grows (16 kHz mono s16le, research/live.sh), as `features(live=True)` would give
+    them, one (chroma, log-mel) pair at a time. Ends when the file stops growing for `stall` s."""
+    import os, time
+    buf, pos, n, s1, s2, idle = np.zeros(0, np.float32), 0, 0, 0.0, 0.0, time.monotonic()
+    while True:
+        size = os.path.getsize(path) if os.path.exists(path) else 0
+        if size - pos >= 2 * HOP:
+            with open(path, "rb") as f:
+                f.seek(pos); raw = f.read((size - pos) // 2 * 2)
+            pos += len(raw); idle = time.monotonic()
+            buf = np.r_[buf, np.frombuffer(raw, np.int16).astype(np.float32) / 32768]
+        elif time.monotonic() - idle > stall:
+            return
+        else:
+            time.sleep(0.05); continue
+        k = (len(buf) - N) // HOP + 1  # complete frames in buf
+        if k <= 0:
+            continue
+        chroma, logmel = raw_features(np.stack([buf[i * HOP:i * HOP + N] for i in range(k)]))
+        buf = buf[k * HOP:]
+        for c, m in zip(chroma, logmel):
+            n += 1; s1 = s1 + m; s2 = s2 + m * m
+            mean = s1 / n
+            m = (m - mean) / (np.sqrt(np.maximum(s2 / n - mean ** 2, 0)) + 1e-8)
+            yield c, m / (np.linalg.norm(m) + 1e-8)
 
 
 def cost(test, ref, i=None):
@@ -115,11 +149,12 @@ def same_text(song_file):
     return [blocks.index(b) for b in blocks]
 
 
-def sections(test, ref, marks, p_end, p_any, hold, canon, dump=None, temp=20.0):
+def sections(frames, ref, marks, p_end, p_any, hold, canon, dump=None, temp=20.0):
     """Slide changes from following the reference *per slide section* (its marks cut it into sections).
     Within a section: the online warping above. Any frame may jump to the start of any section: from a section's
     last frame for `p_end`, from anywhere else for `p_any` (a slide cut short). Free start. The slide on air is
-    the slide of the section holding the best path; a new one must lead for `hold` frames."""
+    the slide of the section holding the best path; a new one must lead for `hold` frames.
+    `frames`: (chroma, log-mel) rows of the test, any iterable (live_frames when live); `dump(t, slide, frac, p)` per frame."""
     M = len(ref[0])
     t = np.arange(M) * HOP / SR
     sec = np.searchsorted([m[0] for m in marks], t, side="right") - 1      # section of each reference frame
@@ -127,10 +162,12 @@ def sections(test, ref, marks, p_end, p_any, hold, canon, dump=None, temp=20.0):
     starts = np.r_[0, np.flatnonzero(np.diff(sec)) + 1]
     ends = np.r_[starts[1:] - 1, M - 1]
     INF = np.inf
-    S = cost(test, ref, 0)[0].copy()
+    row = lambda fr: (1 - fr[0] @ ref[0].T) + (1 - fr[1] @ ref[1].T)
+    frames = iter(frames)
+    S = row(next(frames)).copy()
     out, shown, lead, run = [], canon[marks[0][1]], None, 0  # the operator puts the song on air at its first slide
-    for i in range(1, len(test[0])):
-        c = cost(test, ref, i)[0]
+    for i, fr in enumerate(frames, 1):
+        c = row(fr)
         best = np.minimum(np.minimum(S, np.r_[INF, S[:-1]]), np.r_[INF, INF, S[:-2]])
         best[starts] = np.minimum(best[starts], min(S[ends].min() + p_end, S.min() + p_any))
         S = best + c
@@ -140,7 +177,7 @@ def sections(test, ref, marks, p_end, p_any, hold, canon, dump=None, temp=20.0):
             k = sec[j]
             per = np.array([S[slide == canon[q]].min() if (slide == canon[q]).any() else INF for q in range(len(canon))])
             p = np.exp(-(per - S[j]) / temp)
-            dump.append((i * HOP / SR + N / SR, now, (j - starts[k]) / max(ends[k] - starts[k], 1), p / p.sum()))
+            dump(i * HOP / SR + N / SR, now, (j - starts[k]) / max(ends[k] - starts[k], 1), p / p.sum())
         run = run + 1 if now == lead else 1
         lead = now
         if now != shown and run >= hold:
@@ -199,14 +236,23 @@ def main():
     ref_audio, ref_truth, test_audio = a[:3]
     marks = read_truth(ref_truth)
     env = lambda k, d: float(__import__("os").environ.get(k, d))
-    ref, test = features(load(ref_audio)), features(load(test_audio), live="--whole-file" not in a)
+    ref = features(load(ref_audio))
+    if "--live" in a:  # TEST_AUDIO is a growing raw recording: melody frames to --dump as they come
+        canon = same_text(a[a.index("--song") + 1]) if "--song" in a else list(range(max(m[1] for m in marks) + 1))
+        with open(a[a.index("--dump") + 1], "w") as f:
+            def emit(t, s, fr, p):
+                f.write(f"{t:.2f} {s} {fr:.3f} " + " ".join(f"{x:.4g}" for x in p) + "\n"); f.flush()
+            sections(live_frames(test_audio), ref, marks, env("P_END", 100), env("P_ANY", 300), int(env("HOLD", 20)), canon, emit, env("TEMP", 20))
+        return
+    test = features(load(test_audio), live="--whole-file" not in a)
     global SLACK
     if "--anywhere" in a:
         SLACK = len(ref[0])
     if "--sections" in a:
         canon = same_text(a[a.index("--song") + 1]) if "--song" in a else list(range(max(m[1] for m in marks) + 1))
         dump = [] if "--dump" in a else None
-        got = sections(test, ref, marks, env("P_END", 100), env("P_ANY", 300), int(env("HOLD", 20)), canon, dump, env("TEMP", 20))
+        got = sections(zip(*test), ref, marks, env("P_END", 100), env("P_ANY", 300), int(env("HOLD", 20)), canon,
+                       (lambda *x: dump.append(x)) if dump is not None else None, env("TEMP", 20))
         if dump is not None:
             with open(a[a.index("--dump") + 1], "w") as f:
                 for t, s, fr, p in dump:

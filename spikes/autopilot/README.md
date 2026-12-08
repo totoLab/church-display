@@ -61,6 +61,7 @@ target/release/autopilot-spike --song SONG.txt --wav REC.wav --words REC.words -
 target/release/autopilot-spike --song SONG.txt --wav REC.wav --words REC.words --truth t.txt --belief --trace T.jsonl   # probabilistic follower; python3 viz.py T.jsonl to watch it (T20)
 research/gpu-sample.sh COMMAND...      # prints GPU busy / VRAM / power while COMMAND runs (AMD, sysfs)
 research/whisper-board.sh MODEL [--ideal] [--step S]   # faster-whisper on every marked recording (slow on the CPU)
+research/live.sh SONG [AUDIO]           # live: mic (or AUDIO at real speed) -> GPU Whisper + melody -> belief follower, kb T25 (also the «live» box in viz.sh)
 ```
 
 ## Code

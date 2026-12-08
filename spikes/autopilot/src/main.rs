@@ -24,6 +24,7 @@ struct Args {
     belief: bool,
     melody: Option<String>,
     trace: Option<String>,
+    live: Option<String>,
 }
 
 fn usage() -> ! {
@@ -33,6 +34,7 @@ fn usage() -> ! {
          --words FILE  Whisper as the ears instead of Vosk (whisper-words.py), with --wav for the length; --model not needed\n\
          --belief  probabilistic follower (belief.rs) instead of the rules, with --words; env BELIEF=gain:8 style overrides, see belief.rs\n\
          --melody FILE  with --belief: refalign.py --dump output, the melody as a second ear (BELIEF mel=, melpace=)\n\
+         --live RAW  with --belief: follow a recording as it grows (16 kHz mono s16le, research/live.sh), tailing --words and --melody\n\
          --trace FILE  with --belief: write one JSON line per 0.5 s for viz.py\n\
          --bursts  follower tuned for whole phrases at once (Whisper)\n\
          --hints FILE  background check results (whisper-hints.py): 'seconds<TAB>words' lines\n\
@@ -43,7 +45,7 @@ fn usage() -> ! {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None, words: None, bursts: false, belief: false, trace: None, melody: None };
+    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None, words: None, bursts: false, belief: false, trace: None, melody: None, live: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         match k.as_str() {
@@ -60,11 +62,12 @@ fn parse_args() -> Args {
             "--melody" => a.melody = Some(it.next().unwrap_or_else(|| usage())),
             "--trace" => a.trace = Some(it.next().unwrap_or_else(|| usage())),
             "--words" => a.words = Some(it.next().unwrap_or_else(|| usage())),
+            "--live" => a.live = Some(it.next().unwrap_or_else(|| usage())),
             "--hints" => a.hints = Some(it.next().unwrap_or_else(|| usage())),
             _ => usage(),
         }
     }
-    if (a.model.is_empty() && a.words.is_none()) || a.song.is_empty() || (a.wav.is_none() == !a.mic) {
+    if (a.model.is_empty() && a.words.is_none()) || a.song.is_empty() || [a.wav.is_some(), a.mic, a.live.is_some()].iter().filter(|&&x| x).count() != 1 {
         usage();
     }
     a
@@ -149,36 +152,74 @@ fn load_hints(path: &str) -> std::collections::VecDeque<(f32, String)> {
 
 /// `READY<TAB>words[<TAB>sung times]`: arrival time and each word with its sung time when the file has one.
 fn load_timed(path: &str) -> Vec<(f32, Vec<(Option<f32>, String)>)> {
-    let mut v: Vec<_> = std::fs::read_to_string(path).expect("read words").lines().filter_map(|l| {
-        let mut f = l.split('\t');
-        let ready: f32 = f.next()?.parse().ok()?;
-        let words: Vec<&str> = f.next()?.split_whitespace().collect();
-        let sung: Vec<f32> = f.next().map(|s| s.split_whitespace().filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
-        let ws = words.iter().enumerate().map(|(i, w)| (sung.get(i).copied().filter(|_| sung.len() == words.len()), w.to_string())).collect();
-        Some((ready, ws))
-    }).collect();
+    let mut v: Vec<_> = std::fs::read_to_string(path).expect("read words").lines().filter_map(parse_timed).collect();
     v.sort_by(|a, b| a.0.total_cmp(&b.0));
     v
 }
 
+fn parse_timed(l: &str) -> Option<(f32, Vec<(Option<f32>, String)>)> {
+    let mut f = l.split('\t');
+    let ready: f32 = f.next()?.parse().ok()?;
+    let words: Vec<&str> = f.next()?.split_whitespace().collect();
+    let sung: Vec<f32> = f.next().map(|s| s.split_whitespace().filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
+    let ws = words.iter().enumerate().map(|(i, w)| (sung.get(i).copied().filter(|_| sung.len() == words.len()), w.to_string())).collect();
+    Some((ready, ws))
+}
+
+/// Live: the complete lines appended to `path` since byte `pos` (the file may not exist yet).
+fn tail(path: &str, pos: &mut u64) -> Vec<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else { return vec![] };
+    let mut s = String::new();
+    if f.seek(SeekFrom::Start(*pos)).is_err() || f.read_to_string(&mut s).is_err() { return vec![]; }
+    let Some(end) = s.rfind('\n') else { return vec![] };
+    *pos += end as u64 + 1;
+    s[..end].lines().map(String::from).collect()
+}
+
+/// Live: seconds recorded so far in a 16 kHz mono s16le file.
+fn recorded(path: &str) -> f32 { std::fs::metadata(path).map_or(0.0, |m| m.len() as f32 / 32000.0) }
+
 fn run_belief(args: &Args, slides: &[String], words_file: &str) {
-    let mut words: std::collections::VecDeque<_> = load_timed(words_file).into();
-    let reader = hound::WavReader::open(args.wav.as_deref().expect("--words needs --wav (for the length)")).expect("open wav");
-    let secs = reader.duration() as f32 / reader.spec().sample_rate as f32;
+    let live = args.live.as_deref();
+    let mut words: std::collections::VecDeque<_> = if live.is_some() { Default::default() } else { load_timed(words_file).into() };
+    let mut secs = match live {
+        Some(_) => f32::INFINITY,
+        None => {
+            let reader = hound::WavReader::open(args.wav.as_deref().expect("--words needs --wav (for the length)")).expect("open wav");
+            reader.duration() as f32 / reader.spec().sample_rate as f32
+        }
+    };
+    let (mut words_pos, mut mel_pos) = (0u64, 0u64);
     let truth = args.truth.as_deref().map(load_truth).unwrap_or_default();
     let mut trace = args.trace.as_ref().map(|p| std::fs::File::create(p).expect("create trace"));
     if let Some(f) = trace.as_mut() {
         use std::io::Write;
         let texts: Vec<String> = slides.iter().map(|s| format!("{:?}", s)).collect();
-        writeln!(f, "{{\"song\":[{}],\"secs\":{secs},\"truth\":[{}]}}", texts.join(","),
+        writeln!(f, "{{\"song\":[{}],\"secs\":{},\"truth\":[{}]}}", texts.join(","), if secs.is_finite() { secs } else { 0.0 },
             truth.iter().map(|(t, s)| format!("[{t},{s}]")).collect::<Vec<_>>().join(",")).unwrap();
     }
     let mut b = belief::Belief::new(slides, belief::Params::from_env());
-    if let Some(m) = &args.melody { b.set_melody(belief::load_melody(m)); }
+    if let Some(m) = &args.melody { b.set_melody(if live.is_some() { vec![] } else { belief::load_melody(m) }); }
     let mut events = Vec::new();
     println!("{:7.2}s  >>> slide 1 (start)", 0.0);
     let (mut t, mut heard, mut slow) = (0.1f32, Vec::<String>::new(), 0f32);
+    let (mut grew, mut last_len) = (Instant::now(), 0.0f32);
     while t <= secs + 5.0 {
+        if let Some(raw) = live {
+            // Wait for the audio to reach t; the recording stopping for 3 s ends the run.
+            loop {
+                let now = recorded(raw);
+                if now > last_len { (grew, last_len) = (Instant::now(), now); }
+                if now >= t { break; }
+                if grew.elapsed().as_secs_f32() > 3.0 { secs = last_len; break; }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            if !secs.is_finite() {
+                words.extend(tail(words_file, &mut words_pos).iter().filter_map(|l| parse_timed(l)));
+                if let Some(m) = &args.melody { b.add_melody(tail(m, &mut mel_pos).iter().filter_map(|l| belief::parse_mel(l))); }
+            } else { break; }
+        }
         while words.front().is_some_and(|h| h.0 <= t) {
             let (ready, ws) = words.pop_front().unwrap();
             heard.extend(ws.iter().map(|w| w.1.clone()));

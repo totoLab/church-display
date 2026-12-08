@@ -90,10 +90,12 @@ impl Params {
 pub struct Mel { pub t: f32, pub slide: usize, pub frac: f32, pub p: Vec<f32> }
 
 pub fn load_melody(path: &str) -> Vec<Mel> {
-    std::fs::read_to_string(path).expect("read melody").lines().filter(|l| !l.trim().is_empty()).map(|l| {
-        let v: Vec<f32> = l.split_whitespace().map(|x| x.parse().expect("melody number")).collect();
-        Mel { t: v[0], slide: v[1] as usize, frac: v[2], p: v[3..].to_vec() }
-    }).collect()
+    std::fs::read_to_string(path).expect("read melody").lines().filter_map(parse_mel).collect()
+}
+
+pub fn parse_mel(l: &str) -> Option<Mel> {
+    let v: Vec<f32> = l.split_whitespace().map(|x| x.parse().expect("melody number")).collect();
+    (v.len() > 3).then(|| Mel { t: v[0], slide: v[1] as usize, frac: v[2], p: v[3..].to_vec() })
 }
 
 /// Share of the longer slide's words found in order in the other.
@@ -178,6 +180,9 @@ impl Belief {
         self.len = (0..self.start.len()).map(|s| self.slide.iter().filter(|&&x| x == s).count()).collect();
         self.melody = m;
     }
+
+    /// Live: melody frames as they arrive, in time order.
+    pub fn add_melody(&mut self, m: impl IntoIterator<Item = Mel>) { self.melody.extend(m); }
 
     /// The latest melody frame known at time `t` (for the trace).
     pub fn melody_at(&self, t: f32) -> Option<&Mel> { self.mel_at(self.tick(t)) }
