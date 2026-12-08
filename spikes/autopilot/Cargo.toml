@@ -1,0 +1,20 @@
+[package]
+name = "autopilot-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Throwaway spike: follow the song on air by ear with Vosk (not part of the app)"
+
+# Standalone: not in the app's build.
+[workspace]
+
+[features]
+default = []
+# Live microphone input (needs ALSA headers on Linux: libasound2-dev).
+mic = ["dep:cpal"]
+
+[dependencies]
+vosk = "0.3.1"
+hound = "3.5"
+cpal = { version = "0.15", optional = true }

@@ -18,6 +18,10 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [debugging.md](debugging.md) | Debugging without seeing the screen: `/api/debug`, headless screenshots, WebSocket flows |
 | [sync.md](sync.md) | Sync through a shared folder: layout, what syncs, rules, testing |
 | [themes-settings.md](themes-settings.md) | Themes, which theme applies, Settings screen, image assets, output monitor picker |
+| [autopilot.md](autopilot.md) | Autopilot (follow the song on air by ear): scope, streaming speech engine choice |
+| [autopilot-research.md](autopilot-research.md) | Autopilot research summary: every approach tried, results on marked recordings, conclusions |
+| [autopilot-tests.md](autopilot-tests.md) | Autopilot test register: setup, commands and score of every run |
+| [autopilot-follower-requirements.md](autopilot-follower-requirements.md) | Draft requirements for the probabilistic follower |
 | [ui-design.md](ui-design.md) | The UI design, the design canvas, and every UI decision made since |
 | [pdf.md](pdf.md) | PDF display: storage (never synced), live view, drawing with pdf.js, import, gotchas |
 | [updates.md](updates.md) | Auto-update: releasing, signing key, platforms, local testing |
@@ -32,3 +36,4 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [sessions/2026-11-29.md](sessions/2026-11-29.md) | First Windows release build; installed app loading forever (CORS) |
 | [sessions/2026-11-30.md](sessions/2026-11-30.md) | Roadmap review; Italian/English UI; PDF display |
 | [sessions/2026-12-05.md](sessions/2026-12-05.md) | Local backups and restore |
+| [sessions/2026-12-08.md](sessions/2026-12-08.md) | Autopilot: Whisper on a GPU, CPU-only engines (Nemotron, Parakeet) |

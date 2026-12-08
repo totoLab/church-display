@@ -291,6 +291,7 @@ End to end by hand: a debug-only env var `CD_UPDATE_URL` points the updater at a
 
 **Later**
 - innari.it integration (see "Later: innari.it integration").
+- Autopilot for the song on air (see kb/autopilot.md): off by default, toggled on by the operator (planned key `A`, button in the slide column, also on the phone), off again when the song leaves the air. Manual next/prev stays possible while it runs. Engine not chosen yet (see kb/autopilot-research.md): Vosk speech recognition with the song's word list makes no wrong moves but goes deaf in a loud room; following an earlier marked performance per slide section keeps going but makes ~1-2 wrong moves per song. Next: a causal feature normalisation, fresh marked recordings for a clean held-out test, and a combination of the two. Ground truth comes from the service log (`<app data>/service-log/`, every on-air command timestamped) lined up with a recording of the room by `spikes/autopilot/log-to-truth.py`.
 
 **M3**
 - Video: see "Video (M3)".
@@ -311,9 +312,12 @@ Small issues raised during use, not yet scheduled.
 - **Video codecs differ per webview**: WebView2 plays H.264/AAC MP4 and WebM; WebKitGTK needs GStreamer plugins
   (`gst-libav` for H.264), otherwise only WebM plays. Import rejects what this PC can't play. HEVC/.mov are not promised.
 - **Audio device**: video sound goes to the system's default output, not necessarily the projector's HDMI.
+- **Autopilot on the band's singing in a live room**: tested on 11 marked recordings, neither engine is reliable enough to drive the screen alone (kb/autopilot-research.md). Whisper large-v3-turbo on a Vulkan GPU hears much better (127 5/5) but is untuned and needs a GPU the church PC may not have; the CPU-only Nemotron 3.5 never moved wrongly but hears little (kb/autopilot-tests.md T15-T16). If that holds, it ships as a suggestion the operator confirms, not an automatic advance.
 
 ## Open decisions
 - **What else goes in Settings** beyond the output monitor, themes, sync folder and language (e.g. remote address).
 - **innari.it integration**: what exactly to integrate (library sync, master/follower live sync, or import), and how we get access
   (no public API documented; needs an agreement, credentials or an export format from the people who run it).
 - Meaning of VideoPsalm verse `Tag` values 2, 3, 4, 6, 7, 9.
+- **Autopilot: recording the room.** Following a reference performance needs a recording of each song as the band sings it. Making those automatically means recording the band every Sunday and keeping the audio: whether the band agrees, and where it is stored and for how long, is the church's call, not yet made. The requirements only cover the service log, which holds no audio.
+- **Autopilot: songs with no reference.** A new song, or a new arrangement, has no reference performance, so the reference approach can't follow it the first time. Fall back to Vosk, stay off, or ask the operator to drive it once.
