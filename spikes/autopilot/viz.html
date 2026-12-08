@@ -1,0 +1,46 @@
+<!doctype html><meta charset=utf-8><title>Belief follower</title>
+<style>
+body{font:15px system-ui;margin:0;background:#14161a;color:#e6e6e6;display:flex;height:100vh}
+#l{width:46%;overflow:auto;padding:12px}#r{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px}
+.s{position:relative;border:2px solid #333;border-radius:6px;margin:6px 0;padding:6px 10px;white-space:pre-line;overflow:hidden}
+.s i{position:absolute;inset:0 auto 0 0;background:#2f6fed55;z-index:0;width:0}.s span{position:relative;z-index:1}
+.s b{position:absolute;right:8px;top:4px;z-index:1;font-size:12px;opacity:.8}
+.shown{border-color:#3ddc84}.truth{box-shadow:inset 0 0 0 3px #ffb02e}
+#c{width:100%;height:240px;background:#0d0e11;border-radius:6px}
+#w{height:90px;overflow:auto;color:#9ab;font-size:13px}#st{font-size:20px}
+.bad{color:#ff6b6b}.ok{color:#3ddc84}
+</style>
+<div id=l></div>
+<div id=r><audio id=au controls src=/audio style="width:100%"></audio><div id=st>connecting…</div>
+<div>border <span class=ok>green</span> = on screen, <span style=color:#ffb02e>orange</span> = marked truth, blue fill = belief</div>
+<canvas id=c width=900 height=240></canvas><div id=w></div></div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),au=$('au');
+let song=[],F=[],cur=-2,t0=performance.now(),noAudio=false;
+au.onerror=()=>{noAudio=true;au.style.display='none'};
+const clock=()=>noAudio?(performance.now()-t0)/1000:au.currentTime;
+const ws=new WebSocket('ws://'+location.host);
+ws.onmessage=e=>{const m=JSON.parse(e.data);
+ if(m.song){song=m.song;F=[];cur=-2;
+  $('l').innerHTML=song.map((t,i)=>`<div class=s id=s${i}><i></i><b></b><span>${i+1}. ${t.replace(/</g,'&lt;')}</span></div>`).join('');$('st').textContent='press play ▶'}
+ else if(!m.end)F.push(m)};
+function show(i){cur=i;const m=F[i],hist=F.slice(0,i+1);let bad=0;hist.forEach(f=>bad+=f.truth>=0&&f.truth!=f.shown);
+ const wrong=m.truth>=0&&m.truth!=m.shown;
+ m.p.forEach((p,k)=>{const d=$('s'+k);d.className='s'+(k==m.shown?' shown':'')+(k==m.truth?' truth':'');
+  d.firstChild.style.width=(p*100)+'%';d.children[1].textContent=(p*100).toFixed(0)+'%'});
+ $('l').children[m.shown].scrollIntoView({block:'center',behavior:'smooth'});
+ $('st').innerHTML=`${m.t.toFixed(1)} s · on screen <b>${m.shown+1}</b> · truth <b>${m.truth<0?'-':m.truth+1}</b> · <span class="${wrong?'bad':'ok'}">${wrong?'WRONG':'ok'}</span> · wrong so far ${(100*bad/hist.length).toFixed(0)}%`;
+ const w=$('w');w.style.whiteSpace='pre-line';
+ w.textContent=hist.slice(-40).filter(f=>f.words.length).map(f=>`[${f.t.toFixed(1)}] ${f.words.join(' ')}`).join('\n');w.scrollTop=1e9;
+ draw(hist)}
+function tick(){if(F.length){let i=-1;for(let a=0,b=F.length-1;a<=b;){const m=(a+b)>>1;if(F[m].t<=clock()){i=m;a=m+1}else b=m-1}
+ if(i>=0&&i!=cur)show(i)}requestAnimationFrame(tick)}
+tick();
+function draw(hist){const W=cv.width,H=cv.height,k=song.length;g.clearRect(0,0,W,H);
+ const span=Math.max(60,F[F.length-1].t),x=t=>t/span*W;
+ const cols=['#2f6fed','#e0457b','#3ddc84','#ffb02e','#9b59ff','#18c9d6','#f1c40f','#e67e22','#95a5a6'];
+ for(let s=0;s<k;s++){g.strokeStyle=cols[s%cols.length];g.beginPath();hist.forEach((f,j)=>{const X=x(f.t),Y=H-4-f.p[s]*(H-8);j?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke()}
+ g.fillStyle='#3ddc84';hist.forEach(f=>g.fillRect(x(f.t),H-3,2,3));
+ g.fillStyle='#ff6b6b';hist.forEach(f=>{if(f.truth>=0&&f.truth!=f.shown)g.fillRect(x(f.t),H-3,2,3)});
+ g.fillStyle='#889';g.fillText('belief per slide over time (line colour = slide); bottom strip red = wrong slide on screen',6,12)}
+</script>
