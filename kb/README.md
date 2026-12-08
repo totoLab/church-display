@@ -21,6 +21,7 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [autopilot.md](autopilot.md) | Autopilot (follow the song on air by ear): scope, streaming speech engine choice |
 | [autopilot-research.md](autopilot-research.md) | Autopilot research summary: every approach tried, results on marked recordings, conclusions |
 | [autopilot-tests.md](autopilot-tests.md) | Autopilot test register: setup, commands and score of every run |
+| [autopilot-follower-requirements.md](autopilot-follower-requirements.md) | Draft requirements for the probabilistic follower |
 | [ui-design.md](ui-design.md) | The UI design, the design canvas, and every UI decision made since |
 | [pdf.md](pdf.md) | PDF display: storage (never synced), live view, drawing with pdf.js, import, gotchas |
 | [updates.md](updates.md) | Auto-update: releasing, signing key, platforms, local testing |

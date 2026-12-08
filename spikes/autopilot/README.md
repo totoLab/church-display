@@ -57,7 +57,8 @@ Each engine charges its own compute time to the timestamps, so latency is honest
 ```
 whisper-words.py REC.wav [--engine fw|cpp] [--model large-v3-turbo] [--ideal] [--step S] > REC.words   # fw = faster-whisper CPU, cpp = whisper.cpp (Vulkan GPU)
 sherpa-words.py  REC.wav --engine nemotron|parakeet > REC.words                                       # sherpa-onnx, CPU
-target/release/autopilot-spike --song SONG.txt --wav REC.wav --words REC.words --truth t.txt --predict
+target/release/autopilot-spike --song SONG.txt --wav REC.wav --words REC.words --truth t.txt --predict   # add --bursts for Whisper
+target/release/autopilot-spike --song SONG.txt --wav REC.wav --words REC.words --truth t.txt --belief --trace T.jsonl   # probabilistic follower; python3 viz.py T.jsonl to watch it (T20)
 research/gpu-sample.sh COMMAND...      # prints GPU busy / VRAM / power while COMMAND runs (AMD, sysfs)
 research/whisper-board.sh MODEL [--ideal] [--step S]   # faster-whisper on every marked recording (slow on the CPU)
 ```

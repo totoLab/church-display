@@ -4,7 +4,7 @@ WINDOW seconds; only words that end after the previous pass are emitted (no doub
 from audio time + measured compute time, so a slow PC gives late words, as it would live. `--ideal` = zero
 compute time: the ceiling, are the ears good enough at all?
 
-Output, one line per pass: `SECONDS<TAB>words`. Feed it to the spike with `--words FILE`.
+Output, one line per pass: `READY<TAB>words<TAB>SUNG times, one per word` (audio time each word ended). Feed it to the spike with `--words FILE`.
 usage: whisper-words.py AUDIO.wav > words.txt   [--model large-v3-turbo] [--window 8] [--threads 8] [--ideal]
 Needs faster-whisper (README: separate venv). No lyrics prompt (it makes Whisper write lines nobody sang).
 Prints real lyrics: keep the output out of git.
@@ -85,12 +85,13 @@ while True:
         cost = time.monotonic() - c0
     costs.append(cost)
     ready = clock if a.ideal else clock + cost
-    fresh = [w for e, w in ws if e > last_end]
+    fresh = [(e, w) for e, w in ws if e > last_end]
     if ws and looks_invented([w for _, w in ws], clock - start):
         dropped += 1
     elif fresh:
-        text = " ".join(re.findall(WORD, " ".join(fresh)))
-        print(f"{ready:.2f}\t{text}", flush=True)
+        toks = [(e, t) for e, w in fresh for t in re.findall(WORD, w)]
+        # third column: audio time each word was sung (ready - that = how late it arrived)
+        print(f"{ready:.2f}\t{' '.join(t for _, t in toks)}\t{' '.join(f'{e:.2f}' for e, _ in toks)}", flush=True)
         kept += 1
         last_end = max(e for e, _ in ws)
     if clock >= length:

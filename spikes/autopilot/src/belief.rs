@@ -1,0 +1,302 @@
+//! Probabilistic follower: a belief over every content word of the song (x2 slides twice), moved by
+//! time, raised by heard words at the time they were sung (late words re-run the filter from then).
+//! Requirements: kb/autopilot-follower-requirements.md. Deterministic, no dependency.
+
+use crate::follow::{content_words, distinctiveness, repeats, same, strip_repeat};
+
+pub struct Params {
+    pub dt: f32,
+    /// Content words sung per second while singing.
+    pub rate: f32,
+    /// Share of slide-end moves that go to any slide start instead of the next one.
+    pub jump: f32,
+    /// A matched word multiplies a position by 1 + gain * distinctiveness.
+    pub gain: f32,
+    /// Share of belief spread over all positions per tick (recovery from a lost place).
+    pub floor: f32,
+    /// Seconds without a matched word after which the belief stops drifting (instrumental, talk).
+    pub idle: f32,
+    /// Without sung times in the words file: arrival minus this, minus `word_secs` per word before the last.
+    pub lat: f32,
+    pub word_secs: f32,
+    /// Switch needs this much belief in the slide; going back to the slide just left within `back_secs` needs `back`.
+    pub thr: f32,
+    pub back: f32,
+    pub back_secs: f32,
+    /// No move before this many matched words within `start_win` seconds were heard.
+    pub start_min: usize,
+    pub start_win: f32,
+    /// Show a slide when the belief `lead` seconds ahead reaches it.
+    pub lead: f32,
+    /// Slides sharing at least this much of their words are one group (a group's slides can't be told apart by ear).
+    pub similar: f32,
+    /// Inside a group, the slide right after the one on air counts this many times its belief.
+    pub next: f32,
+    /// Belief on a slide's last word leaves this many times faster: a finished verse hands over to the next.
+    pub end_boost: f32,
+    /// Measure the song's pace from the heard words and drift at it (`rate` is then only the start value).
+    pub pace: bool,
+    /// Seconds of heard words the pace is measured over, and the range it is kept in (words/s).
+    pub pace_win: f32,
+    pub pace_min: f32,
+    pub pace_max: f32,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Params { dt: 0.1, rate: 0.6, jump: 0.5, gain: 8.0, floor: 1e-3, idle: 12.0, lat: 1.0, word_secs: 0.4,
+                 thr: 0.5, back: 0.8, back_secs: 4.0, start_min: 3, start_win: 8.0, lead: 0.0, similar: 0.95, next: 3.0, end_boost: 1.0, pace: true, pace_win: 40.0, pace_min: 0.3, pace_max: 1.0 }
+    }
+}
+
+impl Params {
+    /// BELIEF="gain=6,rate=2.5,..." overrides, for sweeps.
+    pub fn from_env() -> Self {
+        let mut p = Params::default();
+        for (k, v) in std::env::var("BELIEF").unwrap_or_default().split(',').filter_map(|kv| kv.split_once('=')) {
+            let v: f32 = v.parse().expect("BELIEF value");
+            match k {
+                "rate" => p.rate = v, "jump" => p.jump = v, "gain" => p.gain = v, "floor" => p.floor = v,
+                "idle" => p.idle = v, "lat" => p.lat = v, "wsecs" => p.word_secs = v, "thr" => p.thr = v,
+                "back" => p.back = v, "backsecs" => p.back_secs = v, "min" => p.start_min = v as usize,
+                "win" => p.start_win = v, "lead" => p.lead = v, "similar" => p.similar = v, "next" => p.next = v, "endboost" => p.end_boost = v, "pace" => p.pace = v > 0.0, "pacewin" => p.pace_win = v,
+                "pacemin" => p.pace_min = v, "pacemax" => p.pace_max = v,
+                _ => panic!("BELIEF: unknown {k}"),
+            }
+        }
+        p
+    }
+}
+
+/// Share of the longer slide's words found in order in the other.
+fn lcs(a: &[String], b: &[String]) -> f32 {
+    let mut prev = vec![0usize; b.len() + 1];
+    for x in a {
+        let mut row = vec![0usize; b.len() + 1];
+        for (j, y) in b.iter().enumerate() {
+            row[j + 1] = if same(x, y) { prev[j] + 1 } else { prev[j + 1].max(row[j]) };
+        }
+        prev = row;
+    }
+    prev[b.len()] as f32 / a.len().max(b.len()).max(1) as f32
+}
+
+pub struct Belief {
+    pub p: Params,
+    words: Vec<String>,
+    weight: Vec<f32>,
+    slide: Vec<usize>,
+    /// First position of each slide's first pass.
+    start: Vec<usize>,
+    /// Slides with the same words share a group.
+    group: Vec<usize>,
+    /// snaps[k] = belief at time k*dt.
+    snaps: Vec<Vec<f32>>,
+    /// Matched words heard at each tick (sung time), for the activity gate and the start rule.
+    heard: Vec<Vec<String>>,
+    hit: Vec<u8>,
+    started: bool,
+    pub shown: usize,
+    prev: Option<(usize, f32)>,
+    /// Words/s the drift uses now.
+    rate: f32,
+    /// (sung time, most likely position) of matched words, for the pace.
+    marks: Vec<(f32, usize)>,
+}
+
+impl Belief {
+    pub fn new(slides: &[String], p: Params) -> Self {
+        let cw: Vec<Vec<String>> = slides.iter().map(|s| content_words(strip_repeat(s))).collect();
+        let dist = distinctiveness(&cw);
+        let (mut words, mut weight, mut slide, mut start) = (vec![], vec![], vec![], vec![]);
+        for (s, w) in cw.iter().enumerate() {
+            start.push(words.len());
+            for _ in 0..repeats(&slides[s]) {
+                words.extend(w.iter().cloned());
+                weight.extend(dist[s].iter().cloned());
+                slide.extend(std::iter::repeat(s).take(w.len()));
+            }
+        }
+        let group = (0..cw.len()).map(|i| (0..=i).find(|&j| i == j || lcs(&cw[j], &cw[i]) >= p.similar).unwrap()).collect();
+        let n = words.len();
+        let mut b = vec![0.0; n];
+        let starts: Vec<usize> = start.iter().copied().filter(|&i| i < n).collect();
+        for &s in &starts { b[s] += 0.2 / starts.len() as f32; }
+        b[0] += 0.8;
+        let rate = p.rate;
+        Belief { p, words, weight, slide, start, group, snaps: vec![b], heard: vec![vec![]], hit: vec![0], started: false, shown: 0, prev: None, rate, marks: vec![] }
+    }
+
+    fn tick(&self, t: f32) -> usize { (t / self.p.dt).round() as usize }
+
+    /// Move the belief `b` one tick: drift (only while words are being heard), then the floor.
+    fn drift(&self, b: &[f32], active: bool) -> Vec<f32> {
+        let n = b.len();
+        if !active { return b.to_vec(); }
+        let kernel = |boost: f32| {
+            let l = self.rate * self.p.dt * boost;
+            [(-l).exp(), l * (-l).exp(), l * l / 2.0 * (-l).exp()]
+        };
+        let (mid, end) = (kernel(1.0), kernel(self.p.end_boost));
+        let mut o = vec![0.0f32; n];
+        for i in 0..n {
+            if b[i] < 1e-9 { continue; }
+            let pr = if i + 1 >= n || self.slide[i + 1] != self.slide[i] { &end } else { &mid };
+            for k in 0..3 {
+                let m = b[i] * pr[k];
+                let t = i + k;
+                if t < n && self.slide[t] == self.slide[i] {
+                    o[t] += m;
+                } else {
+                    // Leaving the slide: mostly to the next position, some to any slide start.
+                    let nat = if t < n { 1.0 - self.p.jump } else { 0.0 };
+                    if t < n { o[t] += m * nat; }
+                    let rest = m * (1.0 - nat) / self.start.len() as f32;
+                    for &s in &self.start { if s < n { o[s] += rest; } }
+                }
+            }
+        }
+        o
+    }
+
+    fn active(&self, k: usize) -> bool {
+        let from = k.saturating_sub((self.p.idle / self.p.dt) as usize);
+        self.hit[from..=k.min(self.hit.len() - 1)].iter().any(|&h| h > 0)
+    }
+
+    /// Run the filter for tick `k` from the belief of tick `k-1`.
+    fn step(&mut self, k: usize) {
+        let mut b = self.drift(&self.snaps[k - 1].clone(), self.active(k));
+        for w in &self.heard[k] {
+            for i in 0..b.len() {
+                if same(w, &self.words[i]) { b[i] *= 1.0 + self.p.gain * self.weight[i]; }
+            }
+        }
+        let n = b.len() as f32;
+        let sum: f32 = b.iter().sum();
+        for x in &mut b { *x = *x / sum * (1.0 - self.p.floor) + self.p.floor / n; }
+        self.snaps[k] = b;
+    }
+
+    fn grow(&mut self, k: usize) {
+        while self.snaps.len() <= k {
+            self.snaps.push(vec![]);
+            self.heard.push(vec![]);
+            self.hit.push(0);
+        }
+    }
+
+    /// Words heard (arrival `ready`), each with its sung time if known. Replays from the earliest.
+    pub fn hear(&mut self, ready: f32, words: &[(Option<f32>, String)], now: f32) {
+        let n = words.len();
+        let now_k = self.tick(now);
+        self.grow(now_k);
+        let mut first = now_k;
+        for (i, (sung, w)) in words.iter().enumerate() {
+            let w = content_words(w);
+            let Some(w) = w.first() else { continue };
+            let ts = sung.unwrap_or(ready - self.p.lat - (n - 1 - i) as f32 * self.p.word_secs);
+            let k = self.tick(ts.max(0.0)).clamp(1, now_k.max(1));
+            self.grow(k);
+            if self.words.iter().any(|x| same(w, x)) {
+                self.hit[k] = 1;
+                self.heard[k].push(w.clone());
+                first = first.min(k);
+            }
+        }
+        self.advance_from(first.max(1), now_k);
+        if self.p.pace { self.measure(now_k); }
+        let _ = ready;
+    }
+
+    /// Pace = median slope of position over sung time between marks 4-20 s apart (needs 8 slopes).
+    fn measure(&mut self, now_k: usize) {
+        for k in (0..=now_k).rev().take(60) {
+            for w in self.heard[k].clone() {
+                let t = k as f32 * self.p.dt;
+                if self.marks.iter().any(|m| (m.0 - t).abs() < 1e-3 && same(&w, &self.words[m.1])) { continue; }
+                let b = &self.snaps[k];
+                if let Some(i) = (0..b.len()).filter(|&i| same(&w, &self.words[i])).max_by(|&x, &y| b[x].total_cmp(&b[y])) {
+                    if b[i] > 0.05 { self.marks.push((t, i)); }
+                }
+            }
+        }
+        let now = now_k as f32 * self.p.dt;
+        self.marks.retain(|m| m.0 > now - self.p.pace_win);
+        let mut sl = vec![];
+        for (a, x) in self.marks.iter().enumerate() {
+            for y in &self.marks[a + 1..] {
+                let dt = y.0 - x.0;
+                if (4.0..=20.0).contains(&dt) && y.1 > x.1 { sl.push((y.1 - x.1) as f32 / dt); }
+            }
+        }
+        if sl.len() >= 8 {
+            sl.sort_by(|a, b| a.total_cmp(b));
+            self.rate = sl[sl.len() / 2].clamp(self.p.pace_min, self.p.pace_max);
+        }
+    }
+
+    fn advance_from(&mut self, from: usize, to: usize) {
+        for k in from..=to {
+            if k >= 1 { self.step(k); }
+        }
+    }
+
+    /// Bring the belief to `now` (no words). Returns the slide to show, if it changes.
+    pub fn update(&mut self, now: f32) -> Option<usize> {
+        let k = self.tick(now);
+        if k >= self.snaps.len() || self.snaps[k].is_empty() {
+            let from = self.snaps.iter().rposition(|s| !s.is_empty()).unwrap() + 1;
+            self.grow(k);
+            self.advance_from(from, k);
+        }
+        let k = k.min(self.snaps.len() - 1);
+        if !self.started {
+            let from = k.saturating_sub((self.p.start_win / self.p.dt) as usize);
+            let n: usize = (from..=k).map(|j| self.heard[j].len()).sum();
+            self.started = n >= self.p.start_min;
+        }
+        if !self.started { return None; }
+        let mut b = self.snaps[k].clone();
+        for _ in 0..(self.p.lead / self.p.dt) as usize { b = self.drift(&b, self.active(k)); }
+        let mut mass = vec![0.0f32; self.group.len()];
+        let mut by_slide = vec![0.0f32; self.group.len()];
+        for (i, &x) in b.iter().enumerate() { mass[self.group[self.slide[i]]] += x; by_slide[self.slide[i]] += x; }
+        let (g, &pg) = mass.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap();
+        if g == self.group[self.shown] { return None; }
+        let back = self.prev.map_or(false, |(s, at)| self.group[s] == g && now - at < self.p.back_secs);
+        if pg < if back { self.p.back } else { self.p.thr } { return None; }
+        // Within the group, the member holding most of the belief.
+        // Near-identical slides can't be told apart by ear: the one after the slide on air is likelier.
+        let next = (self.shown + 1..self.group.len()).find(|&s| self.group[s] == g);
+        let score = |s: usize| by_slide[s] * if Some(s) == next { self.p.next } else { 1.0 };
+        let to = (0..self.group.len()).filter(|&s| self.group[s] == g).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
+        self.prev = Some((self.shown, now));
+        self.shown = to;
+        Some(to)
+    }
+
+    /// Belief per slide at `now` (for the trace).
+    pub fn mass(&self, now: f32) -> Vec<f32> {
+        let k = self.tick(now).min(self.snaps.len() - 1);
+        let mut m = vec![0.0f32; self.group.len()];
+        for (i, &x) in self.snaps[k].iter().enumerate() { m[self.slide[i]] += x; }
+        m
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Slides 1 and 2 differ in one word of twenty; the next one is the likelier pick.
+    #[test]
+    fn near_identical_slides_share_a_group_and_next_wins() {
+        let base: Vec<String> = (0..20).map(|i| format!("parola{}x", i)).collect();
+        let mut alt = base.clone();
+        alt[7] = "diversa".into();
+        let slides = vec![base.join(" "), base.join(" "), alt.join(" "), "altro testo completamente diverso qui".into()];
+        let b = Belief::new(&slides, Params::default());
+        assert_eq!(b.group, vec![0, 0, 0, 3]);
+    }
+}

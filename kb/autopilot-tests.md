@@ -394,3 +394,31 @@ The end-of-slide hold stays one word's pace (`Params::default().end_remaining`);
 | Held out, 4 copies, 19 changes | 18, 9, 12 | 18, 11, 4 |
 
 Still bad: 171 rec379 and rec516 move to slide 2 35-45 s early (and come back). The default (Vosk, Nemotron) follower is unchanged.
+
+## T20. Probabilistic follower (`--belief`, `src/belief.rs`), 2026-12-08
+Belief over every content word (x2 slides twice); drift at `rate` words/s only while matched words keep arriving (`idle` 12 s); matched
+words multiply the positions by 1 + gain × distinctiveness at the time they were sung (late words re-run the filter from then);
+switch at 0.5, back within 4 s at 0.8, nothing before 3 matched words in 8 s. Params in `belief::Params`, override with `BELIEF="rate=0.6,..."`.
+Run: `spikes/autopilot/research/belief-board.sh [rules|belief]` (`ENGINE=nemotron` for the other words files). Within 5 s counts early moves too (T19's 33 does not), so compare only inside this table.
+
+| 11 copies, GPU Whisper words | Made | Within 5 s | Wrong moves | Wrong-slide share |
+|---|---|---|---|---|
+| Rules `--bursts` | 49/52 | 40 | 8 | 18.1% |
+| Belief, first guess (rate 2.0, lat 2) | 37 | 15 | 31 | 34.3% |
+| Belief, rate 0.6, lat 1, jump 0.5 (now default) | 52/52 | 48 | 0 | 9.9% |
+
+- **The drift rate was the whole story**: singing is ~0.6 content words/s, not 2. Too fast and the belief runs ahead of the singers.
+- The words files are old (no sung times), so each word's time is estimated as arrival − 1 s − 0.4 s per word before the last. Real
+  times (`whisper-words.py` now writes them as a third column) are untested: regenerate the words files and compare.
+- Tuned on all 11 copies, including the 4 held out for the rules, so this is **not a clean test**. Needs the new marked recordings.
+- Nemotron words: belief 33/52, share 31.4%; rules (`--bursts` flags, not its default) 16/52, 48.8%.
+- Slowest update 9 ms (limit 10) on a 5-slide song; replay on late words is the cost.
+- Not built: R8 (operator changes), R9 anticipation beyond `lead`, song-pace estimate.
+- Watch a run: `--belief --trace T.jsonl`, then `python3 spikes/autopilot/viz.py T.jsonl` and open http://localhost:8765 (stdlib websocket; traces contain lyrics, keep out of git).
+
+### T20 follow-ups, 2026-12-08
+- **Near-identical slides** (`similar` 0.95, `next` 3): no effect on the 11 copies (no near-duplicates in them; the repeated chorus of 371 is exact and was already picked right).
+- **371_rec304_2142 is late (2.5-10 s on every change) because the ears hear nothing sensible for ~10 s after each verse** ("Grazie a tutti" for the chorus). `lead` 2-6 helps it (25.7 → 20%) but costs the set (share 9.9 → 15-18%, wrong moves 2).
+- **`end_boost`** (belief on a slide's last word leaves faster): 16-20 wrong moves at 2-8x. Left at 1 (off). Idea not tried: boost only after the last 2-3 words were heard in order.
+- **Pace estimate** (`pace`, now default): each matched word gets its most likely position; the median slope over marks 4-20 s apart in the last 40 s (≥ 8 slopes) replaces the fixed `rate`, kept in 0.3-1.0 words/s.
+  11 copies: within 5 s 48 → 52 (all), share 9.9 → 8.4%, wrong moves 0 → 2 (both on 127_rec368_1134). Worse on 127_rec1003 (4.9 → 12.0%) and 204_rec325 (3.6 → 4.5%); better on 8 others. Same caveat: tuned on these copies.

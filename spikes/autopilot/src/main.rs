@@ -1,6 +1,7 @@
 //! Autopilot spike: listen to a song (WAV file or microphone) with Vosk and print which slide
 //! the follower would put on air, and when. See README.md.
 
+mod belief;
 mod follow;
 
 use follow::{Follower, Params};
@@ -20,6 +21,8 @@ struct Args {
     hints: Option<String>,
     words: Option<String>,
     bursts: bool,
+    belief: bool,
+    trace: Option<String>,
 }
 
 fn usage() -> ! {
@@ -27,6 +30,8 @@ fn usage() -> ! {
         "usage: autopilot-spike --model DIR --song FILE (--wav FILE | --mic) [--free] [--predict] [--hints FILE] [--truth FILE] [--quiet]\n\
          --free   no word list (open vocabulary), to compare\n\
          --words FILE  Whisper as the ears instead of Vosk (whisper-words.py), with --wav for the length; --model not needed\n\
+         --belief  probabilistic follower (belief.rs) instead of the rules, with --words; env BELIEF=gain:8 style overrides, see belief.rs\n\
+         --trace FILE  with --belief: write one JSON line per 0.5 s for viz.py\n\
          --bursts  follower tuned for whole phrases at once (Whisper)\n\
          --hints FILE  background check results (whisper-hints.py): 'seconds<TAB>words' lines\n\
          --predict  also move on when a slide's predicted end has passed (see follow::Pace)\n\
@@ -36,7 +41,7 @@ fn usage() -> ! {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None, words: None, bursts: false };
+    let mut a = Args { model: String::new(), song: String::new(), wav: None, mic: false, free: false, truth: None, quiet: false, predict: false, hints: None, words: None, bursts: false, belief: false, trace: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         match k.as_str() {
@@ -49,6 +54,8 @@ fn parse_args() -> Args {
             "--quiet" => a.quiet = true,
             "--predict" => a.predict = true,
             "--bursts" => a.bursts = true,
+            "--belief" => a.belief = true,
+            "--trace" => a.trace = Some(it.next().unwrap_or_else(|| usage())),
             "--words" => a.words = Some(it.next().unwrap_or_else(|| usage())),
             "--hints" => a.hints = Some(it.next().unwrap_or_else(|| usage())),
             _ => usage(),
@@ -128,12 +135,91 @@ fn load_hints(path: &str) -> std::collections::VecDeque<(f32, String)> {
         .expect("read hints")
         .lines()
         .filter_map(|l| {
-            let (t, w) = l.split_once('\t')?;
-            Some((t.parse().ok()?, w.to_string()))
+            let mut f = l.split('\t');
+            let t = f.next()?.parse().ok()?;
+            Some((t, f.next()?.to_string())) // a third column (sung times) is not used yet
         })
         .collect();
     h.sort_by(|a, b| a.0.total_cmp(&b.0));
     h.into()
+}
+
+/// `READY<TAB>words[<TAB>sung times]`: arrival time and each word with its sung time when the file has one.
+fn load_timed(path: &str) -> Vec<(f32, Vec<(Option<f32>, String)>)> {
+    let mut v: Vec<_> = std::fs::read_to_string(path).expect("read words").lines().filter_map(|l| {
+        let mut f = l.split('\t');
+        let ready: f32 = f.next()?.parse().ok()?;
+        let words: Vec<&str> = f.next()?.split_whitespace().collect();
+        let sung: Vec<f32> = f.next().map(|s| s.split_whitespace().filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
+        let ws = words.iter().enumerate().map(|(i, w)| (sung.get(i).copied().filter(|_| sung.len() == words.len()), w.to_string())).collect();
+        Some((ready, ws))
+    }).collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v
+}
+
+fn run_belief(args: &Args, slides: &[String], words_file: &str) {
+    let mut words: std::collections::VecDeque<_> = load_timed(words_file).into();
+    let reader = hound::WavReader::open(args.wav.as_deref().expect("--words needs --wav (for the length)")).expect("open wav");
+    let secs = reader.duration() as f32 / reader.spec().sample_rate as f32;
+    let truth = args.truth.as_deref().map(load_truth).unwrap_or_default();
+    let mut trace = args.trace.as_ref().map(|p| std::fs::File::create(p).expect("create trace"));
+    if let Some(f) = trace.as_mut() {
+        use std::io::Write;
+        let texts: Vec<String> = slides.iter().map(|s| format!("{:?}", s)).collect();
+        writeln!(f, "{{\"song\":[{}],\"secs\":{secs},\"truth\":[{}]}}", texts.join(","),
+            truth.iter().map(|(t, s)| format!("[{t},{s}]")).collect::<Vec<_>>().join(",")).unwrap();
+    }
+    let mut b = belief::Belief::new(slides, belief::Params::from_env());
+    let mut events = Vec::new();
+    println!("{:7.2}s  >>> slide 1 (start)", 0.0);
+    let (mut t, mut heard, mut slow) = (0.1f32, Vec::<String>::new(), 0f32);
+    while t <= secs + 5.0 {
+        while words.front().is_some_and(|h| h.0 <= t) {
+            let (ready, ws) = words.pop_front().unwrap();
+            heard.extend(ws.iter().map(|w| w.1.clone()));
+            let c = Instant::now();
+            b.hear(ready, &ws, t);
+            slow = slow.max(c.elapsed().as_secs_f32());
+        }
+        let c = Instant::now();
+        let moved = b.update(t);
+        slow = slow.max(c.elapsed().as_secs_f32());
+        if let Some(to) = moved {
+            println!("{t:7.2}s  >>> slide {}", to + 1);
+            events.push((t, to));
+        }
+        if let Some(f) = trace.as_mut() {
+            if (t * 10.0).round() as i64 % 5 == 0 {
+                use std::io::Write;
+                let truth_now = truth.iter().rev().find(|x| x.0 <= t).map(|x| x.1 as i64).unwrap_or(-1);
+                let probs: Vec<String> = b.mass(t).iter().map(|x| format!("{x:.3}")).collect();
+                let hw: Vec<String> = heard.drain(..).map(|w| format!("{w:?}")).collect();
+                writeln!(f, "{{\"t\":{t:.1},\"shown\":{},\"truth\":{truth_now},\"p\":[{}],\"words\":[{}],\"moved\":{}}}",
+                    b.shown, probs.join(","), hw.join(","), moved.is_some()).unwrap();
+            }
+        }
+        t += 0.1;
+    }
+    println!("slowest update {:.1} ms", slow * 1000.0);
+    if !truth.is_empty() {
+        score(&truth, &events);
+        wrong_share(slides, &truth, &events, secs);
+    }
+}
+
+/// Share of the recording with a slide on screen that differs (in text) from the marked one.
+fn wrong_share(slides: &[String], truth: &[(f32, usize)], events: &[(f32, usize)], secs: f32) {
+    let key = |i: usize| follow::content_words(follow::strip_repeat(&slides[i]));
+    let (mut wrong, mut shown, mut ev, mut t) = (0, 0usize, events.iter().peekable(), 0.0f32);
+    let steps = (secs * 10.0) as usize;
+    for _ in 0..steps {
+        while ev.peek().is_some_and(|e| e.0 <= t) { shown = ev.next().unwrap().1; }
+        let tr = truth.iter().rev().find(|x| x.0 <= t).map(|x| x.1).unwrap_or(0);
+        if key(tr) != key(shown) { wrong += 1; }
+        t += 0.1;
+    }
+    println!("wrong slide on screen {:.1}% of {secs:.0} s", 100.0 * wrong as f32 / steps.max(1) as f32);
 }
 
 fn load_truth(path: &str) -> Vec<(f32, usize)> {
@@ -310,6 +396,10 @@ fn main() {
     let slides = load_song(&args.song);
     println!("song: {} slides", slides.len());
 
+    if let (true, Some(words_file)) = (args.belief, &args.words) {
+        run_belief(&args, &slides, words_file);
+        return;
+    }
     if let Some(words_file) = &args.words {
         let mut words = load_hints(words_file);
         let wav = args.wav.as_deref().expect("--words needs --wav (for the length)");
@@ -323,7 +413,9 @@ fn main() {
             t += 0.1;
         }
         if let Some(truth) = &args.truth {
-            score(&load_truth(truth), &run.events);
+            let truth = load_truth(truth);
+            score(&truth, &run.events);
+            wrong_share(&slides, &truth, &run.events, secs);
         }
         return;
     }
