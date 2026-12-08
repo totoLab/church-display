@@ -414,7 +414,7 @@ Run: `spikes/autopilot/research/belief-board.sh [rules|belief]` (`ENGINE=nemotro
 - Nemotron words: belief 33/52, share 31.4%; rules (`--bursts` flags, not its default) 16/52, 48.8%.
 - Slowest update 9 ms (limit 10) on a 5-slide song; replay on late words is the cost.
 - Not built: R8 (operator changes), R9 anticipation beyond `lead`, song-pace estimate.
-- Watch a run: `--belief --trace T.jsonl`, then `python3 spikes/autopilot/viz.py T.jsonl` and open http://localhost:8765 (stdlib websocket; traces contain lyrics, keep out of git).
+- Watch a run: `spikes/autopilot/research/viz.sh`, open http://localhost:8765 and pick any marked copy, engine, melody and `BELIEF` settings in the page (the pick is kept in the URL). It runs the follower with `--trace` (traces contain lyrics, keep them out of git).
 
 ### T20 follow-ups, 2026-12-08
 - **Near-identical slides** (`similar` 0.95, `next` 3): no effect on the 11 copies (no near-duplicates in them; the repeated chorus of 371 is exact and was already picked right).
@@ -422,3 +422,117 @@ Run: `spikes/autopilot/research/belief-board.sh [rules|belief]` (`ENGINE=nemotro
 - **`end_boost`** (belief on a slide's last word leaves faster): 16-20 wrong moves at 2-8x. Left at 1 (off). Idea not tried: boost only after the last 2-3 words were heard in order.
 - **Pace estimate** (`pace`, now default): each matched word gets its most likely position; the median slope over marks 4-20 s apart in the last 40 s (≥ 8 slopes) replaces the fixed `rate`, kept in 0.3-1.0 words/s.
   11 copies: within 5 s 48 → 52 (all), share 9.9 → 8.4%, wrong moves 0 → 2 (both on 127_rec368_1134). Worse on 127_rec1003 (4.9 → 12.0%) and 204_rec325 (3.6 → 4.5%); better on 8 others. Same caveat: tuned on these copies.
+
+## T21. Melody as a second ear for the belief follower (`--melody`), 2026-12-08
+`refalign.py --sections --dump FILE` writes, every 0.1 s (causal, live normalisation), the slide of the melody's best path,
+how far through its section, and a probability per slide (softmax of path costs, `TEMP` 20). `belief.rs` uses it two ways
+(`BELIEF=`): `mel=W` multiplies every position by (p_melody(slide) + 0.01)^W each tick; `melpace=1` drifts at the melody's
+speed through its slide after 3 s with no matched word. Run: `MELODY=1 [ENGINE=nemotron] BELIEF=... research/belief-board.sh`.
+
+*(Within-5-s column corrected 2026-12-08 after the board's string-comparison bug, see T22; made, wrong and share were right.)*
+
+| 11 copies (made, within 5 s, wrong, share) | GPU Whisper | Nemotron 3.5 |
+|---|---|---|
+| Belief alone | 52, 39, 2, 8.4% | 33, 19, 1, 26.6% |
+| `mel=0.005,lead=1` | 51, 42, 0, 7.5% | 44, 23, 0, 22.2% |
+| `mel=0.01,melpace=1` | 50, 41, 0, 7.8% | **47, 27, 0, 16.9%** |
+| `mel=0.01,melpace=1,lead=1` | 49, 42, 2, 7.4% | 47, 27, 0, 16.8% |
+
+- The evidence is applied 10 times a second and melody frames are strongly correlated, so it must be very weak: 0.05 already hurts.
+- On Whisper words there is almost nothing left to win (2 wrong moves → 0). On Nemotron words melody fills the deaf stretches:
+  19 → 27 changes within 5 s, 33 → 47 made, share 26.6 → 16.9%. Both together beat either alone on Nemotron.
+- Same caveat as T13-T20: reference penalties and belief parameters were tuned on these copies. Needs freshly marked copies.
+
+## T22. Anticipation: phrase cue vs `lead`, 2026-12-08
+**Correction first:** `belief-board.sh` compared the delta as a string (`"+2.50" < 0` is true in awk), so every late move counted
+as "within 5 s". Fixed (`d+=0`). The real T20 figure on GPU Whisper is **39/52** within 5 s, not 52; the T20/T21 "within 5 s"
+columns are too high by the same bug (made, wrong and share are unaffected).
+
+The belief follower is late: median +2.8 s after the marks (p90 +6.4) on GPU Whisper. Your marks come before the next slide is sung.
+Tried a **phrase cue** (`BELIEF=cue=F`, `belief.rs` `cue_move`): once ≥ `thr` of the belief is past `F` of the shown slide's last line
+(and ≤ 1-`thr` before it), show where the slide goes next (next slide, or wherever the drift's `jump` and the outside belief point);
+the old slide's tail then counts as the new one, so it doesn't bounce back.
+Tuned on the 11 old copies, checked on the 8 copies marked 2026-12-08 (Nemotron words only, no GPU words yet; first look at them, no tuning on them).
+
+| (made, within 5 s, within 2 s, wrong, share, median delay) | |
+|---|---|
+| **11 old, GPU Whisper** | |
+| Belief | 52/52, 39, 17, 2, 8.4%, +2.8 s |
+| `lead=1` / `2` / `3` | 51, 41, 18, 2, 8.3% / 51, 41, 17, 2, 8.9% / 51, 41, 14, 4, 9.5%, −0.9 s |
+| `cue=0` / `0.25` / `0.5` / `0.75` | 52, 29, 4, **13**, 16.0% / 52, 39, 14, 11, 11.8% / 52, 40, 21, 5, 9.8% / = belief |
+| `lead=1,cue=0.5` | = `lead=1` |
+| `mel=0.005` | 52, 42, 18, 0, 7.8%, +2.6 s |
+| `mel=0.005,cue=0.5` | 52, 42, 20, **12**, 9.6% |
+| `mel=0.005,lead=1` | 51, 42, **24**, 0, **7.5%**, +2.0 s |
+| **8 fresh, Nemotron** | |
+| Belief | 25/37, 15, 9, 0, 30.8%, +2.3 s |
+| `cue=0.5` | = belief |
+| `mel=0.01,melpace=1` | 31/37, 25, 9, 0, 21.7%, +3.0 s |
+| `mel=0.01,melpace=1,lead=1` | 31, 25, 11, 0, **21.2%**, +2.2 s |
+| `mel=0.01,melpace=1,cue=0.5` | 31, 24, 8, 2, 22.5% |
+
+- **The phrase cue does not pay.** By the time the last line's words reach the follower (Whisper windows, ~2 s late) the line is
+  nearly over, so the cue fires barely earlier than the belief already would. Fired earlier (`cue` ≤ 0.25) it moves on wrong slides:
+  last lines shared with other slides (refrains) put belief in the "tail" of the wrong one. Left in the code, off (`cue=-1`).
+- `lead=1` (drift 1 s ahead) is the cheap, safe part of anticipation: about −0.7 s median, a few more changes within 2 s, no
+  extra wrong moves with melody. `lead` ≥ 2 starts to cost (T20 follow-ups said the same).
+- Melody is still the big win on the fresh copies (share 30.8 → 21.7%, made 25 → 31): it confirms T21 on unseen data.
+- Not tried: a cue from the melody (refalign's `frac` through the section is on time, the words are not); GPU words for the fresh copies.
+
+### T21 held out: 8 freshly marked copies (127 rec476, rec274; 171 rec1004, rec621; 204 rec482, rec637; 371 rec293, rec542), 37 changes
+Marked by the user after T21's tuning, nothing tuned on them. Scored with the fixed board (GPU Whisper words generated for them too). `ONLY='rec(476_170|...)$' research/belief-board.sh`.
+
+| (made, within 5 s, wrong, share) | GPU Whisper | Nemotron 3.5 |
+|---|---|---|
+| Belief alone | 37, 32, 2, 8.6% | 25, 15, 0, 30.8% |
+| `mel=0.01` | 37, 35, 2, 6.9% | 28, 18, 0, 23.9% |
+| `melpace=1` | 37, 34, 0, 8.2% | 27, 15, 2, 27.9% |
+| `mel=0.01,melpace=1` | 37, 35, 0, 6.2% | **31, 25, 0, 21.7%** |
+| `lead=1` | 37, 33, 0, 7.4% | 25, 15, 0, 29.8% |
+| `mel=0.005,lead=1` (T22's pick) | 37, 35, 0, 6.1% | 28, 17, 0, 25.0% |
+| `mel=0.01,melpace=1,lead=1` | **37, 36, 0, 5.6%** | 31, 25, 0, 21.2% |
+| Melody alone (`refalign --sections`) | 37 made, 9 wrong moves, two copies 20 s off | |
+
+- The T21 result holds on unseen copies: Whisper + melody 35/37 within 5 s, 0 wrong. The two late changes are both on 127 rec274
+  (older, quiet WAV). Melody alone makes 9 wrong moves; words alone 2; together 0.
+- Nemotron 204 rec637 stays 0/5 even with melody (melody alone gets 5/5): the belief never starts, because its start rule waits
+  for 3 matched words in 8 s and Nemotron hears too few. Letting a confident melody start it is the obvious next change.
+
+## T23. Melody cue: change slide when the melody does (`melcue`), 2026-12-08
+Seen in the replay (371 rec542): the melody switches slide within about 1 s of the marks, but the follower waited 2-5 s for the words.
+`BELIEF=melcue=F`: when the melody has moved from the shown slide to the next one (by text) and stayed there `melhold` 0.5 s, move
+if the belief holds at least F on the last `meltail` 40% of the shown slide plus the next slide; only within `melfresh` 3 s of
+the melody's move. The board now also prints changes within 2 s and the median delay (positive = late).
+
+| (made, within 5 s, within 2 s, wrong, share, median delay) | GPU Whisper | Nemotron 3.5 |
+|---|---|---|
+| Old 11 copies, `mel=0.01,melpace=1` | 50, 41, 18, 0, 7.8%, +2.5 s | 47, 27, 15, 0, 16.9%, +3.1 s |
+| Old 11, + `melcue=0.5` | 50, 42, 26, 0, 6.8%, +0.8 s | 47, 30, 22, 0, 15.3%, +0.8 s |
+| New 8 copies, `mel=0.01,melpace=1` | 37, 35, 19, 0, 6.2%, +2.0 s | 31, 25, 9, 0, 21.7%, +3.0 s |
+| New 8, + `melcue=0.5` | **37, 37, 32, 0, 3.3%, +0.3 s** | 31, 26, 19, 0, 19.1%, +0.3 s |
+
+- `melcue=0.3` is as good on Whisper but costs 2-4 wrong moves elsewhere; 0.7 gives back most of the gain.
+- Without the freshness rule the cue fired 9-12 s after the melody had wandered onto the next slide (171 rec621: 1% → 22% wrong
+  slide; 204 rec482: 4% → 17%). The rule was added after seeing that on the new copies, so they are **no longer a clean
+  held-out set** for the cue: the next marked copies are.
+- Unit test: `melody_cue_needs_a_fresh_move_from_the_shown_slide`.
+
+## T24. Repeated edge words, leftover last line, melody start, 2026-12-08
+Found in the replay page (`research/viz.sh`, which now lists every marked copy):
+- **Whisper repeats a held word once per pass.** It stretches a window's last word to the window's end, so "guida" ended at 18.00,
+  19.00, 20.00 … and each pass sent it as new (204 rec637: 60 of 196 lines). The belief zig-zagged between the slide's end and the
+  next slide. `whisper-words.py` now drops a word that repeats the previous pass's edge word; all `cpp.words` regenerated
+  (old files kept as `*.cpp.words.old`).
+- **Late last line pulled the follower back** (204 rec637, new words: 3 → 2 → 3 at 57 s): Whisper stamps the line at its window's
+  edge, after the move. After any move to the next slide, belief on the old slide's last line now counts as the slide on air
+  (the phrase cue's `cued` rule, for every forward move).
+- **Melody can start the follower**: besides 3 matched words in 8 s, the follower starts when the belief (≥ `thr`) and the melody
+  agree on a slide other than the one on air. Nemotron on 204 rec637: 0/5 → 5/5, 0 wrong, share 72.6% → 11.2%.
+
+| Nemotron, `mel=0.01,melpace=1,melcue=0.5` (made, within 5 s, within 2 s, wrong, share, median delay) | Before (T23) | Now |
+|---|---|---|
+| Old 11 copies | 47, 30, 22, 0, 15.3%, +0.8 s | 48, 30, 22, 0, 15.1%, +0.8 s |
+| New 8 copies | 31, 26, 19, 0, 19.1%, +0.3 s | **36, 30, 24, 0, 10.7%, +0.3 s** |
+
+Still open: 204 rec637's return to slide 1 at 94 s is late (+5.5 s Whisper, +18.9 s Nemotron) because the melody stays on slide 3
+with 85%. GPU Whisper scores wait for the regenerated words.
