@@ -2,10 +2,11 @@
 """Watch a belief run in the browser, over a WebSocket (stdlib only; no dependency).
 usage: viz.py --data samples/autopilot --spike target/release/autopilot-spike [--port 8765]
   The page lists every marked copy; picking one (engine, BELIEF settings, melody) runs the follower on it and replays it
-  with its recording. research/viz.sh starts it this way.
+  with its recording. research/viz.sh starts it this way. With «live» ticked it runs research/live.sh on the copy
+  instead: the recording is fed at real speed as if it were the microphone, and the page shows each decision as it comes.
    or: viz.py TRACE [--audio REC.wav]   replay one trace written by `autopilot-spike --belief --trace FILE`.
 Open http://localhost:8765 . Lyrics in the traces stay on this machine; keep them out of git."""
-import argparse, base64, glob, hashlib, http.server, json, os, re, socketserver, struct, subprocess, time, urllib.parse
+import argparse, base64, glob, hashlib, http.server, json, os, re, signal, socketserver, struct, subprocess, time, urllib.parse
 
 ap = argparse.ArgumentParser()
 ap.add_argument("trace", nargs="?"); ap.add_argument("--port", type=int, default=8765)
@@ -20,7 +21,7 @@ def copies():
     for t in sorted(glob.glob(f"{a.data}/copies/*-truth.txt")):
         n = os.path.basename(t)[:-len("-truth.txt")]
         eng = sorted(os.path.basename(w).split(".")[-2] for w in glob.glob(f"{a.data}/work/{n}.*.words"))
-        if eng: out.append({"name": n, "engines": eng, "melody": os.path.exists(f"{a.data}/work/{n}.mel")})
+        out.append({"name": n, "engines": eng, "melody": os.path.exists(f"{a.data}/work/{n}.mel")})  # live needs no words
     return out
 
 def run(q):
@@ -37,6 +38,34 @@ def run(q):
     if r.returncode: raise ValueError(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "follower failed")
     keep = [l.strip() for l in r.stdout.splitlines() if re.search(r"changes made|wrong slide|matched", l)]
     return open(tr).read().splitlines(), " · ".join(keep)
+def live(q, s):
+    """Run research/live.sh on one copy and send its trace frames as they are written; stop it when the page goes."""
+    n = q.get("copy", [""])[0]
+    if not any(c["name"] == n for c in copies()): raise ValueError("unknown copy")
+    src = next(f for f in glob.glob(f"{a.data}/copies/{glob.escape(n)}.*") if not f.endswith("-truth.txt"))
+    out = f"{a.data}/live/{time.strftime('%Y%m%d-%H%M%S')}-{n}"
+    env = dict(os.environ, BELIEF=q.get("belief", [""])[0] or "mel=0.01,melpace=1,melcue=0.5", OUT=out,
+               MELODY=q.get("melody", ["1"])[0])
+    p = subprocess.Popen([os.path.dirname(os.path.abspath(__file__)) + "/research/live.sh", n.split("_")[0], src], env=env,
+                         start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        send(s, json.dumps({"live": out}))
+        pos, part, tr = 0, b"", out + "/trace.jsonl"
+        while True:
+            done = p.poll() is not None
+            if os.path.exists(tr):
+                with open(tr, "rb") as f:
+                    f.seek(pos); chunk = f.read()
+                pos += len(chunk); *lines, part = (part + chunk).split(b"\n")
+                for l in lines: send(s, l.decode())
+            if done: break
+            time.sleep(0.1)
+        log = open(out + "/follower.log").read() if os.path.exists(out + "/follower.log") else ""
+        send(s, json.dumps({"summary": " · ".join(l.strip() for l in log.splitlines() if re.search(r"changes made|wrong slide", l))}))
+        send(s, json.dumps({"end": True})); time.sleep(3600)
+    finally:
+        if p.poll() is None: os.killpg(p.pid, signal.SIGINT)  # live.sh's trap stops the rest and keeps the recording
+
 PAGE = open(__file__.rsplit("/", 1)[0] + "/viz.html", "rb").read()
 
 def send(sock, text):
@@ -86,6 +115,10 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_header("Sec-WebSocket-Accept", acc); self.end_headers()
         s = self.connection
         try:
+            if a.data and q.get("live", ["0"])[0] == "1":
+                try: return live(q, s)
+                except ValueError as err:
+                    send(s, json.dumps({"error": str(err)})); time.sleep(3600); return
             if a.data and "copy" in q:
                 try: lines, summary = run(q)
                 except ValueError as err:

@@ -17,37 +17,40 @@ body{font:15px system-ui;margin:0;background:#14161a;color:#e6e6e6;display:flex;
 </style>
 <div id=l></div>
 <div id=r><div id=pick hidden><select id=cp></select><select id=en></select>
-<label><input type=checkbox id=me checked> melody</label><input type=text id=be title="BELIEF settings, e.g. mel=0.01,melpace=1,melcue=0.5">
+<label><input type=checkbox id=me checked> melody</label><label title="feed the recording at real speed as if it were the microphone (research/live.sh: GPU Whisper, live melody); decisions show as they come"><input type=checkbox id=lv> live</label><input type=text id=be title="BELIEF settings, e.g. mel=0.01,melpace=1,melcue=0.5">
 <button id=go>▶ Load</button></div><div id=sum></div><audio id=au controls style="width:100%"></audio><div id=st>connecting…</div>
 <div>border <span class=ok>green</span> = on screen, <span style=color:#ffb02e>orange</span> = marked truth, blue fill = belief, <span style=color:#c77dff>purple</span> = melody (bar: its probability, ♪: its slide and how far through)</div>
 <div style="font-size:12px;color:#889">belief per slide over time (solid, line colour = slide), melody per slide (dashed); bottom strip: green = right slide on screen, red = wrong</div>
 <canvas id=c width=900 height=240></canvas><div id=w></div></div>
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),au=$('au');
-let song=[],F=[],cur=-2,t0=performance.now(),noAudio=false,ws=null,list=[];
+let song=[],F=[],cur=-2,t0=performance.now(),noAudio=false,ws=null,list=[],liveMode=false;
 au.onerror=()=>{noAudio=true;au.style.display='none'};
 const clock=()=>noAudio?(performance.now()-t0)/1000:au.currentTime;
 const DEF='mel=0.01,melpace=1,melcue=0.5';
 // Picks live in the URL hash, so a reload or a shared link replays the same run.
 function load(q){if(ws)ws.close();song=[];F=[];cur=-2;$('l').innerHTML='';$('sum').textContent='';$('st').textContent='running the follower…';
- noAudio=false;au.style.display='';au.src='/audio'+(q.copy?'?copy='+encodeURIComponent(q.copy):'');t0=performance.now();
+ liveMode=q.live==1;au.controls=!liveMode;noAudio=false;au.style.display='';au.src='/audio'+(q.copy?'?copy='+encodeURIComponent(q.copy):'');t0=performance.now();
  ws=new WebSocket('ws://'+location.host+'/ws?'+new URLSearchParams(q));ws.onmessage=msg}
-function pick(){const q={copy:$('cp').value,engine:$('en').value,melody:$('me').checked?1:0,belief:$('be').value};
- location.hash=new URLSearchParams(q);load(q)}
+function pick(){const q={copy:$('cp').value,engine:$('en').value,melody:$('me').checked?1:0,belief:$('be').value,live:$('lv').checked?1:0};
+ location.hash=new URLSearchParams(q);load(q);if(q.live)au.play().catch(()=>{})}  // live: the audio starts with the run (needs this click)
 function engines(){const c=list.find(c=>c.name==$('cp').value);const e=$('en').value;
  $('en').innerHTML=c.engines.map(x=>`<option value=${x}>${x=='cpp'?'Whisper (GPU)':x}</option>`).join('');
- if(c.engines.includes(e))$('en').value=e;$('me').disabled=!c.melody}
+ if(c.engines.includes(e))$('en').value=e;$('me').disabled=!c.melody&&!$('lv').checked}
 fetch('/list').then(r=>r.json()).then(d=>{list=d.copies;
  if(!list.length){load({});return}
  $('pick').hidden=false;$('cp').innerHTML=list.map(c=>`<option>${c.name}</option>`).join('');
  const h=Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
  if(h.copy&&list.some(c=>c.name==h.copy))$('cp').value=h.copy;engines();if(h.engine)$('en').value=h.engine;
- $('me').checked=h.melody!='0';$('be').value=h.belief??DEF;
- $('cp').onchange=()=>{engines();pick()};$('en').onchange=$('me').onchange=$('go').onclick=pick;
- $('be').onkeydown=e=>{if(e.key=='Enter')pick()};pick()});
+ $('me').checked=h.melody!='0';$('be').value=h.belief??DEF;$('lv').checked=h.live=='1';
+ // A live run starts only from a click (it plays the audio and takes real time); other picks run at once.
+ const go=()=>$('lv').checked?$('st').textContent='live: press ▶ Load to start':pick();
+ $('cp').onchange=()=>{engines();go()};$('en').onchange=$('me').onchange=go;$('lv').onchange=()=>{engines();go()};$('go').onclick=pick;
+ $('be').onkeydown=e=>{if(e.key=='Enter')$('go').click()};go()});
 function msg(e){const m=JSON.parse(e.data);
  if(m.error){$('st').innerHTML=`<span class=bad>${m.error}</span>`;return}
  if(m.summary!==undefined){$('sum').textContent=m.summary;return}
+ if(m.live){$('st').textContent='live: starting… (kept in '+m.live+')';return}
  if(m.song){song=m.song;F=[];cur=-2;
   $('l').innerHTML=song.map((t,i)=>`<div class=s id=s${i}><i></i><b></b><u></u><em></em><span>${i+1}. ${t.replace(/</g,'&lt;')}</span></div>`).join('');$('st').textContent='press play ▶'}
  else if(!m.end)F.push(m)}
@@ -58,11 +61,11 @@ function show(i){cur=i;const m=F[i],hist=F.slice(0,i+1);let bad=0;hist.forEach(f
   const mp=m.mel?m.mel.p[k]||0:0,ms=m.mel&&m.mel.slide==k;if(ms)d.classList.add('mel');
   d.children[2].style.width=(mp*100)+'%';d.children[3].textContent=m.mel?(ms?`♪ ${(m.mel.frac*100).toFixed(0)}% through · `:'')+`melody ${(mp*100).toFixed(0)}%`:''});
  $('l').children[m.shown].scrollIntoView({block:'center',behavior:'smooth'});
- $('st').innerHTML=`${m.t.toFixed(1)} s · on screen <b>${m.shown+1}</b> · truth <b>${m.truth<0?'-':m.truth+1}</b>${m.mel?` · <span style=color:#c77dff>♪ melody ${m.mel.slide+1}</span>`:''} · <span class="${wrong?'bad':'ok'}">${wrong?'WRONG':'ok'}</span> · wrong so far ${(100*bad/hist.length).toFixed(0)}%`;
+ $('st').innerHTML=`${m.t.toFixed(1)} s · on screen <b>${m.shown+1}</b> · truth <b>${m.truth<0?'-':m.truth+1}</b>${m.mel?` · <span style=color:#c77dff>♪ melody ${m.mel.slide+1}</span>`:''} · <span class="${wrong?'bad':'ok'}">${wrong?'WRONG':'ok'}</span> · wrong so far ${(100*bad/hist.length).toFixed(0)}%`+(liveMode?` · <span style=color:#889>live, playing ${au.currentTime.toFixed(1)} s</span>`:'');
  const w=$('w');w.style.whiteSpace='pre-line';
  w.textContent=hist.slice(-40).filter(f=>f.words.length).map(f=>`[${f.t.toFixed(1)}] ${f.words.join(' ')}`).join('\n');w.scrollTop=1e9;
  draw(hist)}
-function tick(){if(F.length){let i=-1;for(let a=0,b=F.length-1;a<=b;){const m=(a+b)>>1;if(F[m].t<=clock()){i=m;a=m+1}else b=m-1}
+function tick(){if(liveMode){if(F.length&&F.length-1!=cur)show(F.length-1)}else if(F.length){let i=-1;for(let a=0,b=F.length-1;a<=b;){const m=(a+b)>>1;if(F[m].t<=clock()){i=m;a=m+1}else b=m-1}
  if(i>=0&&i!=cur)show(i)}requestAnimationFrame(tick)}
 tick();
 function draw(hist){const W=cv.width,H=cv.height,k=song.length;g.clearRect(0,0,W,H);
