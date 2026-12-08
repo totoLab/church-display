@@ -16,7 +16,7 @@ for t in "$A"/copies/*-truth.txt; do
     mel=(--melody "$m")
   fi
   "$SPIKE/target/release/autopilot-spike" --song "$A/songs/${n%%_*}.txt" --wav "$A/work/$n.wav" --words "$A/work/$n.${ENGINE:-cpp}.words" --truth "$t" --quiet "${flags[@]}" "${mel[@]}" 2>&1 |
-    awk -v n="$n" '/^ *[0-9.]+s +[0-9]+ +-?[0-9.]+s/ {d=$4; sub(/s/,"",d); if (d<0) d=-d; if (d<=5) w5++}
+    awk -v n="$n" '/^ *[0-9.]+s +[0-9]+ +-?[0-9.]+s/ {d=$4; sub(/s/,"",d); d+=0; if (d<0) d=-d; if (d<=5) w5++}
       /changes made/ {split($1,a,"/"); made=a[1]; tot=a[2]; split($0,x," "); wrong=$4}
       /wrong slide/ {sh=$5}
       END {printf "%-18s made %s/%s  within5 %d  wrong %s  share %s\n", n, made, tot, w5, wrong, sh}'

@@ -45,12 +45,15 @@ pub struct Params {
     /// Melody pace: after `mel_quiet` s without a matched word, drift at the melody's speed through its slide.
     pub mel_pace: bool,
     pub mel_quiet: f32,
+    /// Phrase cue (R9): show the next slide once the belief is this far through the shown slide's last line
+    /// (0 = its first word, 1 = its end). Negative = off.
+    pub cue: f32,
 }
 
 impl Default for Params {
     fn default() -> Self {
         Params { dt: 0.1, rate: 0.6, jump: 0.5, gain: 8.0, floor: 1e-3, idle: 12.0, lat: 1.0, word_secs: 0.4,
-                 thr: 0.5, back: 0.8, back_secs: 4.0, start_min: 3, start_win: 8.0, lead: 0.0, similar: 0.95, next: 3.0, end_boost: 1.0, pace: true, pace_win: 40.0, pace_min: 0.3, pace_max: 1.0, mel: 0.0, mel_pace: false, mel_quiet: 3.0 }
+                 thr: 0.5, back: 0.8, back_secs: 4.0, start_min: 3, start_win: 8.0, lead: 0.0, similar: 0.95, next: 3.0, end_boost: 1.0, pace: true, pace_win: 40.0, pace_min: 0.3, pace_max: 1.0, mel: 0.0, mel_pace: false, mel_quiet: 3.0, cue: -1.0 }
     }
 }
 
@@ -66,7 +69,7 @@ impl Params {
                 "back" => p.back = v, "backsecs" => p.back_secs = v, "min" => p.start_min = v as usize,
                 "win" => p.start_win = v, "lead" => p.lead = v, "similar" => p.similar = v, "next" => p.next = v, "endboost" => p.end_boost = v, "pace" => p.pace = v > 0.0, "pacewin" => p.pace_win = v,
                 "pacemin" => p.pace_min = v, "pacemax" => p.pace_max = v,
-                "mel" => p.mel = v, "melpace" => p.mel_pace = v > 0.0, "melquiet" => p.mel_quiet = v,
+                "mel" => p.mel = v, "melpace" => p.mel_pace = v > 0.0, "melquiet" => p.mel_quiet = v, "cue" => p.cue = v,
                 _ => panic!("BELIEF: unknown {k}"),
             }
         }
@@ -122,6 +125,10 @@ pub struct Belief {
     melody: Vec<Mel>,
     /// Positions per slide (all passes).
     len: Vec<usize>,
+    /// Position of each slide's cue point (in its last pass), see `Params::cue`.
+    cue_at: Vec<usize>,
+    /// (slide, cue point) the shown slide was cued from: belief still in that slide's tail counts as the shown one.
+    cued: Option<(usize, usize)>,
 }
 
 impl Belief {
@@ -143,8 +150,14 @@ impl Belief {
         let starts: Vec<usize> = start.iter().copied().filter(|&i| i < n).collect();
         for &s in &starts { b[s] += 0.2 / starts.len() as f32; }
         b[0] += 0.8;
+        // Cue point: `cue` of the way through the last line of the slide's last pass.
+        let cue_at = (0..cw.len()).map(|s| {
+            let end = start[s] + cw[s].len() * repeats(&slides[s]);
+            let last = strip_repeat(&slides[s]).lines().rev().map(content_words).find(|w| !w.is_empty()).map_or(0, |w| w.len());
+            end - last + (p.cue.max(0.0) * last as f32).round() as usize
+        }).collect();
         let rate = p.rate;
-        Belief { p, words, weight, slide, start, group, snaps: vec![b], heard: vec![vec![]], hit: vec![0], started: false, shown: 0, prev: None, rate, marks: vec![], melody: vec![], len: vec![] }
+        Belief { cue_at, cued: None, p, words, weight, slide, start, group, snaps: vec![b], heard: vec![vec![]], hit: vec![0], started: false, shown: 0, prev: None, rate, marks: vec![], melody: vec![], len: vec![] }
     }
 
     pub fn set_melody(&mut self, m: Vec<Mel>) {
@@ -315,7 +328,18 @@ impl Belief {
         for _ in 0..(self.p.lead / self.p.dt) as usize { b = self.drift(&b, self.rate_at(k)); }
         let mut mass = vec![0.0f32; self.group.len()];
         let mut by_slide = vec![0.0f32; self.group.len()];
-        for (i, &x) in b.iter().enumerate() { mass[self.group[self.slide[i]]] += x; by_slide[self.slide[i]] += x; }
+        for (i, &x) in b.iter().enumerate() {
+            // The tail of the slide we cued from is already covered by the slide on air.
+            let s = match self.cued { Some((c, at)) if self.slide[i] == c && i >= at => self.shown, _ => self.slide[i] };
+            mass[self.group[s]] += x;
+            by_slide[s] += x;
+        }
+        if let Some(to) = self.cue_move(&b) {
+            self.cued = Some((self.shown, self.cue_at[self.shown]));
+            self.prev = Some((self.shown, now));
+            self.shown = to;
+            return Some(to);
+        }
         let (g, &pg) = mass.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap();
         if g == self.group[self.shown] { return None; }
         let back = self.prev.map_or(false, |(s, at)| self.group[s] == g && now - at < self.p.back_secs);
@@ -326,8 +350,32 @@ impl Belief {
         let score = |s: usize| by_slide[s] * if Some(s) == next { self.p.next } else { 1.0 };
         let to = (0..self.group.len()).filter(|&s| self.group[s] == g).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
         self.prev = Some((self.shown, now));
+        self.cued = None;
         self.shown = to;
         Some(to)
+    }
+
+    /// R9 phrase cue: when no more than 1 - thr of the belief is in the shown slide before its cue point, and at least
+    /// thr is in that slide past the cue point, show where it goes next: the belief outside the slide, plus its own
+    /// mass leaving as the drift would (mostly to the next slide, `jump` to any slide start).
+    fn cue_move(&self, b: &[f32]) -> Option<usize> {
+        if self.p.cue < 0.0 { return None; }
+        let (s, at) = (self.shown, self.cue_at[self.shown]);
+        let (mut pre, mut tail) = (0.0f32, 0.0f32);
+        let mut next = vec![0.0f32; self.group.len()];
+        for (i, &x) in b.iter().enumerate() {
+            if self.slide[i] != s { next[self.group[self.slide[i]]] += x; } else if i < at { pre += x; } else { tail += x; }
+        }
+        if pre > 1.0 - self.p.thr || tail < self.p.thr { return None; }
+        let inside = pre + tail;
+        let after = self.start.get(s + 1).copied().filter(|&i| i < b.len());
+        if let Some(i) = after { next[self.group[self.slide[i]]] += inside * (1.0 - self.p.jump); }
+        let share = if after.is_some() { self.p.jump } else { 1.0 };
+        for &st in &self.start { if st < b.len() { next[self.group[self.slide[st]]] += inside * share / self.start.len() as f32; } }
+        next[self.group[s]] = 0.0;
+        let (g, _) = next.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))?;
+        // The first slide of the group after the shown one (else its first member).
+        (s + 1..self.group.len()).chain(0..=s).find(|&x| self.group[x] == g)
     }
 
     /// Belief per slide at `now` (for the trace).
@@ -352,5 +400,20 @@ mod tests {
         let slides = vec![base.join(" "), base.join(" "), alt.join(" "), "altro testo completamente diverso qui".into()];
         let b = Belief::new(&slides, Params::default());
         assert_eq!(b.group, vec![0, 0, 0, 3]);
+    }
+
+    /// Belief halfway through slide 1's last line, cue 0.5: slide 2 goes up, and the rest of slide 1 doesn't pull it back.
+    #[test]
+    fn phrase_cue_moves_on_in_the_last_line() {
+        let slides = vec!["alfa bravo carlo\ndelta echo fox golf".to_string(), "hotel india juliet".into(), "kilo lima mike".into()];
+        let mut b = Belief::new(&slides, Params { cue: 0.5, ..Params::default() });
+        assert_eq!(b.cue_at, vec![5, 9, 12]);
+        b.started = true;
+        let mut x = vec![0.0f32; b.words.len()];
+        x[4] = 0.3; x[5] = 0.6; x[6] = 0.1;
+        b.snaps = vec![x.clone(), x.clone()];
+        assert_eq!(b.update(0.1), Some(1));
+        b.snaps.push(x);
+        assert_eq!(b.update(0.2), None);
     }
 }
