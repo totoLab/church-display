@@ -135,6 +135,8 @@ pub struct Belief {
     len: Vec<usize>,
     /// Position of each slide's cue point (in its last pass), see `Params::cue`.
     cue_at: Vec<usize>,
+    /// First position of each slide's last line (last pass).
+    last: Vec<usize>,
     /// (slide, cue point) the shown slide was cued from: belief still in that slide's tail counts as the shown one.
     cued: Option<(usize, usize)>,
 }
@@ -164,8 +166,12 @@ impl Belief {
             let last = strip_repeat(&slides[s]).lines().rev().map(content_words).find(|w| !w.is_empty()).map_or(0, |w| w.len());
             end - last + (p.cue.max(0.0) * last as f32).round() as usize
         }).collect();
+        let last = (0..cw.len()).map(|s| {
+            let end = start[s] + cw[s].len() * repeats(&slides[s]);
+            end - strip_repeat(&slides[s]).lines().rev().map(content_words).find(|w| !w.is_empty()).map_or(0, |w| w.len())
+        }).collect();
         let rate = p.rate;
-        Belief { cue_at, cued: None, p, words, weight, slide, start, group, snaps: vec![b], heard: vec![vec![]], hit: vec![0], started: false, shown: 0, prev: None, rate, marks: vec![], melody: vec![], len: vec![] }
+        Belief { last, cue_at, cued: None, p, words, weight, slide, start, group, snaps: vec![b], heard: vec![vec![]], hit: vec![0], started: false, shown: 0, prev: None, rate, marks: vec![], melody: vec![], len: vec![] }
     }
 
     pub fn set_melody(&mut self, m: Vec<Mel>) {
@@ -329,7 +335,7 @@ impl Belief {
         if !self.started {
             let from = k.saturating_sub((self.p.start_win / self.p.dt) as usize);
             let n: usize = (from..=k).map(|j| self.heard[j].len()).sum();
-            self.started = n >= self.p.start_min;
+            self.started = n >= self.p.start_min || self.both_agree(k);
         }
         if !self.started { return None; }
         let mut b = self.snaps[k].clone();
@@ -364,10 +370,24 @@ impl Belief {
         let score = |s: usize| by_slide[s] * if Some(s) == next { self.p.next } else { 1.0 };
         let to = (0..self.group.len()).filter(|&s| self.group[s] == g).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
         self.prev = Some((self.shown, now));
-        self.cued = None;
+        // Moving on to the next slide: the old slide's last line, heard late, means the singers are finishing it
+        // (Whisper stamps it at its window's edge), not going back: it counts as the slide now on air.
+        self.cued = (to == self.shown + 1).then(|| (self.shown, self.last_line(self.shown)));
         self.shown = to;
         Some(to)
     }
+
+    /// Too few words to start, but the belief and the melody agree on a slide other than the one on air
+    /// (a quiet room for the ears: Nemotron on 204 rec637 never started).
+    fn both_agree(&self, k: usize) -> bool {
+        let Some(m) = self.mel_at(k) else { return false };
+        let Some(&g) = self.group.get(m.slide) else { return false };
+        let pg: f32 = self.snaps[k].iter().enumerate().filter(|&(i, _)| self.group[self.slide[i]] == g).map(|(_, &x)| x).sum();
+        g != self.group[self.shown] && pg >= self.p.thr
+    }
+
+    /// First position of slide `s`'s last line, in its last pass.
+    fn last_line(&self, s: usize) -> usize { self.last[s] }
 
     /// Melody cue (see `Params::mel_cue`): the slide to show and where the shown slide's tail starts.
     fn mel_cue_move(&self, b: &[f32], k: usize) -> Option<(usize, usize)> {

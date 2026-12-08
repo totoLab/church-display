@@ -62,6 +62,10 @@ def transcribe_cpp(chunk, start):
 WORD = r"[\w’']+"
 
 
+def norm(w):
+    return " ".join(re.findall(WORD, w.lower()))
+
+
 def looks_invented(words, seconds):
     if len(words) > 4 * seconds:
         return True
@@ -71,6 +75,9 @@ def looks_invented(words, seconds):
 
 
 clock, last_end, costs, kept, dropped = 2.0, 0.0, [], 0, 0
+# Whisper stretches a window's last word to the window's end, so a held word ends at every pass's edge and looks new
+# each time ("guida" at 18.00, 19.00, 20.00 ...). A word that ended at the edge is not sent again by the next pass.
+edge_word = None
 while True:
     clock = min(clock, length)
     start = max(0.0, clock - a.window)
@@ -86,14 +93,19 @@ while True:
     costs.append(cost)
     ready = clock if a.ideal else clock + cost
     fresh = [(e, w) for e, w in ws if e > last_end]
+    if fresh and edge_word and norm(fresh[0][1]) == edge_word:
+        fresh = fresh[1:]
     if ws and looks_invented([w for _, w in ws], clock - start):
         dropped += 1
+        ws = []
     elif fresh:
         toks = [(e, t) for e, w in fresh for t in re.findall(WORD, w)]
         # third column: audio time each word was sung (ready - that = how late it arrived)
         print(f"{ready:.2f}\t{' '.join(t for _, t in toks)}\t{' '.join(f'{e:.2f}' for e, _ in toks)}", flush=True)
         kept += 1
-        last_end = max(e for e, _ in ws)
+    if ws:
+        e, w = max(ws)
+        last_end, edge_word = max(last_end, e), (norm(w) if e >= clock - 0.05 else None)
     if clock >= length:
         break
     clock = clock + a.step if a.ideal else max(ready, clock + a.step)
