@@ -48,12 +48,19 @@ pub struct Params {
     /// Phrase cue (R9): show the next slide once the belief is this far through the shown slide's last line
     /// (0 = its first word, 1 = its end). Negative = off.
     pub cue: f32,
+    /// Melody cue: when the melody has been on the slide after the shown one for `mel_hold` s, move there if the belief
+    /// holds at least this much on the last `mel_tail` of the shown slide plus the next slide. Negative = off.
+    pub mel_cue: f32,
+    pub mel_hold: f32,
+    pub mel_tail: f32,
+    /// The melody cue only counts within this many seconds of the melody moving from the shown slide to the next.
+    pub mel_fresh: f32,
 }
 
 impl Default for Params {
     fn default() -> Self {
         Params { dt: 0.1, rate: 0.6, jump: 0.5, gain: 8.0, floor: 1e-3, idle: 12.0, lat: 1.0, word_secs: 0.4,
-                 thr: 0.5, back: 0.8, back_secs: 4.0, start_min: 3, start_win: 8.0, lead: 0.0, similar: 0.95, next: 3.0, end_boost: 1.0, pace: true, pace_win: 40.0, pace_min: 0.3, pace_max: 1.0, mel: 0.0, mel_pace: false, mel_quiet: 3.0, cue: -1.0 }
+                 thr: 0.5, back: 0.8, back_secs: 4.0, start_min: 3, start_win: 8.0, lead: 0.0, similar: 0.95, next: 3.0, end_boost: 1.0, pace: true, pace_win: 40.0, pace_min: 0.3, pace_max: 1.0, mel: 0.0, mel_pace: false, mel_quiet: 3.0, cue: -1.0, mel_cue: -1.0, mel_hold: 0.5, mel_tail: 0.4, mel_fresh: 3.0 }
     }
 }
 
@@ -70,6 +77,7 @@ impl Params {
                 "win" => p.start_win = v, "lead" => p.lead = v, "similar" => p.similar = v, "next" => p.next = v, "endboost" => p.end_boost = v, "pace" => p.pace = v > 0.0, "pacewin" => p.pace_win = v,
                 "pacemin" => p.pace_min = v, "pacemax" => p.pace_max = v,
                 "mel" => p.mel = v, "melpace" => p.mel_pace = v > 0.0, "melquiet" => p.mel_quiet = v, "cue" => p.cue = v,
+                "melcue" => p.mel_cue = v, "melhold" => p.mel_hold = v, "meltail" => p.mel_tail = v, "melfresh" => p.mel_fresh = v,
                 _ => panic!("BELIEF: unknown {k}"),
             }
         }
@@ -334,6 +342,12 @@ impl Belief {
             mass[self.group[s]] += x;
             by_slide[s] += x;
         }
+        if let Some((to, at)) = self.mel_cue_move(&b, k) {
+            self.cued = Some((self.shown, at));
+            self.prev = Some((self.shown, now));
+            self.shown = to;
+            return Some(to);
+        }
         if let Some(to) = self.cue_move(&b) {
             self.cued = Some((self.shown, self.cue_at[self.shown]));
             self.prev = Some((self.shown, now));
@@ -353,6 +367,28 @@ impl Belief {
         self.cued = None;
         self.shown = to;
         Some(to)
+    }
+
+    /// Melody cue (see `Params::mel_cue`): the slide to show and where the shown slide's tail starts.
+    fn mel_cue_move(&self, b: &[f32], k: usize) -> Option<(usize, usize)> {
+        if self.p.mel_cue < 0.0 || self.melody.is_empty() { return None; }
+        let (s, to) = (self.shown, self.shown + 1);
+        if to >= self.group.len() { return None; }
+        // The melody has been on the next slide (by text) for mel_hold s.
+        let held = (0..=(self.p.mel_hold / self.p.dt) as usize).all(|j| {
+            self.mel_at(k.saturating_sub(j)).is_some_and(|m| self.group.get(m.slide) == Some(&self.group[to]))
+        });
+        if !held || self.group[to] == self.group[s] { return None; }
+        // A real change is fresh and comes from the shown slide: the frame before the melody's current run is on it,
+        // no more than mel_fresh s ago.
+        let now = k as f32 * self.p.dt;
+        let i = self.melody.partition_point(|m| m.t <= now);
+        let run = self.melody[..i].iter().rposition(|m| self.group.get(m.slide) != Some(&self.group[to]))?;
+        if self.group.get(self.melody[run].slide) != Some(&self.group[s]) || now - self.melody[run + 1].t > self.p.mel_fresh { return None; }
+        let first = self.slide.iter().position(|&x| x == s)?;
+        let at = first + ((1.0 - self.p.mel_tail) * self.len[s] as f32) as usize;
+        let agree: f32 = b.iter().enumerate().filter(|&(i, _)| (self.slide[i] == s && i >= at) || self.slide[i] == to).map(|(_, &x)| x).sum();
+        (agree >= self.p.mel_cue).then_some((to, at))
     }
 
     /// R9 phrase cue: when no more than 1 - thr of the belief is in the shown slide before its cue point, and at least
@@ -415,5 +451,27 @@ mod tests {
         assert_eq!(b.update(0.1), Some(1));
         b.snaps.push(x);
         assert_eq!(b.update(0.2), None);
+    }
+
+    /// The melody cue fires only on a fresh move from the shown slide to the next, with the belief near the slide's end.
+    #[test]
+    fn melody_cue_needs_a_fresh_move_from_the_shown_slide() {
+        let slides = vec!["uno due tre quattro cinque".to_string(), "sei sette otto nove dieci".to_string()];
+        let p = Params { mel_cue: 0.5, ..Params::default() };
+        let mut b = Belief::new(&slides, p);
+        let mel = |t: f32, s: usize| Mel { t, slide: s, frac: 0.0, p: vec![0.5, 0.5] };
+        let n = b.words.len();
+        let mut end = vec![0.0f32; n];
+        end[b.start[1] - 1] = 1.0; // belief on the last word of slide 1
+        // Fresh: the melody left slide 1 for slide 2 at 10 s; at 11 s the cue fires.
+        b.set_melody((0..=110).map(|k| mel(k as f32 / 10.0, if k < 100 { 0 } else { 1 })).collect());
+        assert_eq!(b.mel_cue_move(&end, 110).map(|x| x.0), Some(1));
+        // Belief still at the start of slide 1: no cue.
+        let mut early = vec![0.0f32; n];
+        early[0] = 1.0;
+        assert_eq!(b.mel_cue_move(&early, 110), None);
+        // Stale: the melody moved at 2 s, 9 s ago.
+        b.set_melody((0..=110).map(|k| mel(k as f32 / 10.0, if k < 20 { 0 } else { 1 })).collect());
+        assert_eq!(b.mel_cue_move(&end, 110), None);
     }
 }
