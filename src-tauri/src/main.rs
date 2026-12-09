@@ -1050,8 +1050,13 @@ async fn restore_theme(State(core): State<Shared>, Path(id): Path<String>, Json(
 impl Core {
     /// Settings were saved on this PC: use them, put what is on air in its new theme, push soon, move the projector.
     fn settings_changed(&self, s: Settings) -> Settings {
-        let moved = std::mem::replace(&mut *self.settings.lock().unwrap(), s.clone()).output_monitor != s.output_monitor;
-        self.retheme(&mut self.live.lock().unwrap());
+        let old = std::mem::replace(&mut *self.settings.lock().unwrap(), s.clone());
+        let moved = old.output_monitor != s.output_monitor;
+        let mut l = self.live.lock().unwrap();
+        // Songbook colours ride on the songbook list: make every client reload it.
+        l.library += u64::from(old.book_colors != s.book_colors);
+        self.retheme(&mut l);
+        drop(l);
         self.broadcast();
         let _ = self.kick.send(false);
         if moved {
