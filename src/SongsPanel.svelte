@@ -3,6 +3,7 @@
   import { live, send, api } from './live.svelte.js';
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
+  import { bookColor } from './bookColor.js';
 
   // `big`: phone sizing. `onshown`: called after a song is sent live (the phone jumps back to "In onda").
   // `onedit(id, book, newBook)`: PC only; opens the editor from the deleted-songs list ('' = new song).
@@ -61,9 +62,10 @@
   let groups = $derived(
     results
       ? books
-          .map((b) => ({ name: b.name, songs: results.filter((s) => s.book === b.name), expanded: !closed[b.name] }))
+          
+          .map((b) => ({ name: b.name, color: b.color, songs: results.filter((s) => s.book === b.name), expanded: !closed[b.name] }))
           .filter((g) => g.songs.length)
-      : books.map((b) => ({ name: b.name, count: b.count, songs: cache[b.name] ?? null, expanded: !!open[b.name] })),
+      : books.map((b) => ({ name: b.name, color: b.color, count: b.count, songs: cache[b.name] ?? null, expanded: !!open[b.name] })),
   );
 
   function toggle(name) {
@@ -128,7 +130,7 @@
   {#if results?.length && !big}<p class="keyhint"><kbd>↓</kbd> <kbd>↑</kbd> {t('scegli')} · <kbd>{t('Invio')}</kbd> {onpreview ? t('anteprima') : t('mostra')} · <kbd>Esc</kbd> {t('esci')}</p>{/if}
   <div class="books scrolls flush">
     {#each groups as g (g.name)}
-      <div class="group">
+      <div class="group" style:--bk={bookColor(g.name, g.color)}>
         <button class="head" aria-expanded={g.expanded} onclick={() => toggle(g.name)}>
           <svg aria-hidden="true" viewBox="0 0 24 24" class:turned={g.expanded}><path d="M9 18l6-6-6-6" /></svg>
           <span class="name">{g.name}</span>
@@ -185,16 +187,20 @@
   /* Same caption as the Bible panel's, so both search boxes sit at the same height. */
   label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
   .books { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; flex: 1; }
-  .head { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; text-align: left; font-weight: 600; font-size: 1.05rem; }
+  /* A songbook is a coloured tab, a song a plain row: they must not be mistaken for each other. */
+  .head { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px; text-align: left; font-weight: 700; font-size: 0.9rem; letter-spacing: 0.03em; text-transform: uppercase; background: color-mix(in srgb, var(--bk, var(--accent)) 14%, var(--panel)); border: 0; border-left: 5px solid var(--bk, var(--accent)); border-radius: 8px; }
+  .head:hover { background: color-mix(in srgb, var(--bk, var(--accent)) 24%, var(--panel)); }
+  .head > svg { color: var(--bk, var(--accent)); }
+  .trash .head { --bk: var(--muted); }
   .name { flex: 1; }
-  .count { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+  .count { font-size: 0.75rem; font-weight: 700; letter-spacing: 0; padding: 1px 8px; border-radius: 999px; background: var(--bk, var(--muted)); color: #fff; }
   .head svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
   svg.turned { transform: rotate(90deg); }
-  ul { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--border); margin-left: 8px; }
-  .song { flex: 1; min-width: 0; width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 10px 8px 10px 12px; border: 0; background: transparent; text-align: left; border-radius: 8px; font-size: 1.02rem; overflow-wrap: anywhere; }
+  ul { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 0; border-left: 2px solid var(--bk, var(--border)); margin-left: 8px; }
+  .song { flex: 1; min-width: 0; width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 5px 8px 5px 12px; border: 0; background: transparent; text-align: left; border-radius: 8px; font-size: 1.02rem; overflow-wrap: anywhere; }
   .song:hover { background: var(--accent-soft); }
   .num { flex: none; min-width: var(--numw, 3ch); font-size: 0.9em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--muted); }
   .empty { color: var(--muted); padding: 10px 12px; margin: 0; }
-  .big .head { min-height: 56px; }
-  .big .song { min-height: 52px; font-size: 1.1rem; font-weight: 500; }
+  .big .head { min-height: 56px; font-size: 1rem; }
+  .big .song { min-height: 52px; padding: 10px 8px 10px 12px; font-size: 1.1rem; font-weight: 500; }
 </style>

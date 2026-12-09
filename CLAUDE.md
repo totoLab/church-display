@@ -39,6 +39,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Content
 - Songs: lyrics only (no chords), single language, no CCLI reporting. Songbooks are expandable toggles with their songs underneath (search keeps that grouping); searched by title, lyrics or song number. Songs inside a songbook are ordered by their VideoPsalm song number.
+- Song list: songbook rows look clearly different from song rows and carry a colour (auto-picked from a fixed palette by name, changeable per songbook in Settings → Tema per contenuto next to its default theme; synced). Songbook and song rows are compact (more songs on screen); phone rows stay touch-sized.
 - Bible: several translations are kept side by side in the library; the operator switches the active one (only one on screen at a time, no side-by-side display). Importing or downloading a Bible adds it, never replaces another.
 - Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse).
 - Backgrounds: solid colour and image.
@@ -76,7 +77,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
-- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, Files = PDF and video), the logo list. Per PC: the output monitor, the startup screen, the logo in use and documents (PDF, video; never synced).
+- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, Files = PDF and video), songbook colours, the logo list. Per PC: the output monitor, the startup screen, the logo in use and documents (PDF, video; never synced).
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 - A PC back after a long time offline (over 30 days without news from the other PCs; a reachable Drive mirror doesn't count) holds its new edits back, and when the others' edits arrive asks first: send them (last edit wins as usual) or discard them and resync the library from the folder (per-PC settings and documents are kept).
 

@@ -182,3 +182,4 @@ Newest first. One line of decision, one line of why.
 - 2026-12-07: Auto-update: repo goes public; Windows ships NSIS instead of MSI (updates without admin); CI uses tauri-action (replaces the 2026-11-28 "no tauri-action").
 - 2026-12-07: Update status travels in the live state like sync (no `GET /api/update`), restart is `app.restart()` (no process plugin).
 - 2026-12-07: Debug builds use their own data folder (`…app-dev`) and `tauri dev` uses port 7778. Why: dev was syncing to the production folder, and Vite could proxy to the installed app's core.
+- 2026-12-09: Songbook colours: automatic from a fixed palette by hashing the name (`src/bookColor.js`), optional override in `Settings.book_colors`, synced with the defaults. Why: every PC and phone agree with zero setup; only deliberate choices are stored.
