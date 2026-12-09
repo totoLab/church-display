@@ -102,6 +102,9 @@ pub struct Defaults {
     #[serde(default)]
     pub pdf_theme: String,
     pub book_themes: std::collections::BTreeMap<String, String>,
+    /// Missing in changes logged by older versions.
+    #[serde(default)]
+    pub book_colors: std::collections::BTreeMap<String, String>,
     /// The logo list travels with the defaults (which one is active stays per PC). `None` in changes logged by older versions.
     #[serde(default)]
     pub logos: Option<Vec<crate::settings::Logo>>,
@@ -109,7 +112,7 @@ pub struct Defaults {
 
 impl Defaults {
     fn of(s: &Settings) -> Self {
-        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone(), logos: Some(s.logos.clone()) }
+        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone(), book_colors: s.book_colors.clone(), logos: Some(s.logos.clone()) }
     }
 }
 
@@ -485,7 +488,7 @@ impl Db {
     /// Per-PC settings (monitor, startup screen, preview), the machine id and the sync folder stay.
     pub fn reset_synced(&mut self) -> Result<()> {
         let (mut s, fresh) = (self.settings()?, Settings::default());
-        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.logos) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes, fresh.logos);
+        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.book_colors, s.logos) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes, fresh.book_colors, fresh.logos);
         // One transaction: a crash after the log is gone but before the settings are reset would make the next start
         // log the discarded themes again, as the newest edits.
         self.conn.execute_batch(
@@ -627,7 +630,7 @@ impl Db {
         if let Some(Some(json)) = self.latest("defaults", "defaults")? {
             let d: Defaults = serde_json::from_str(&json).map_err(json_err)?;
             // Changes logged before the logo list have none: keep this PC's.
-            (s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes) = (d.default_theme, d.bible_theme, d.pdf_theme, d.book_themes);
+            (s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.book_colors) = (d.default_theme, d.bible_theme, d.pdf_theme, d.book_themes, d.book_colors);
             if let Some(logos) = d.logos {
                 s.logos = logos;
             }

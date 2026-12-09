@@ -70,14 +70,14 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
      Apocalisse). Sections are by book number (66-book canon); other numbers fall into "Altri libri". Always two columns;
      long names wrap. Clicking a verse sends it live.
 2. **Middle: the item on air** (`SlideList.svelte`), or the **preview** when Settings → Generale → Anteprima is on
-   and a song/verse was picked that isn't on air: top row **Torna al canto / al versetto in onda** (Esc; a quiet muted text button, breadcrumb-like, title of what is on air on hover) when something
+   and a song/verse was picked that isn't on air: top row **Canto / Versetto / Documento in onda** (Esc; a quiet muted text button, breadcrumb-like, title of what is on air on hover) when something
    is on air, else a blue «ANTEPRIMA» badge; no Go live / Close buttons (user asked: the slide click, Invio and Esc
    are enough; the hint under the slides says so), slides with the picked one in a blue (accent) border, never the on-air red. A click on a slide puts the item on air
    at that slide; then the column shows the on-air list again. The preview comes from `GET /api/preview` (core lays it
    out with the same `load_song`/`load_chapter` as on air) and is local to that operator window (or phone). Picking the item that
    is already on air shows the on-air list, not a preview. A double click on a song in the left panel skips the
    preview and puts it on air. The phone follows the PC's setting: a pick opens in its In onda tab (ANTEPRIMA badge in the
-   header, «Torna al … in onda» button), a tapped slide goes on air; the In onda tab button closes it.
+   header, «… in onda» button), a tapped slide goes on air; the In onda tab button closes it.
    On air, a 3 px progress line sits above the list (`.progress` in `theme.css`; hidden in preview).
    Without preview: title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
@@ -90,7 +90,7 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
 One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the slides (`KEYS` in `Operator.svelte`).
 - **On air** (`liveKey` in `live.svelte.js`, shared by the operator and the projector window, so a stray click on the
   projector or a presenter clicker still works): → ↓ PgDn Space next · ← ↑ PgUp previous · Home/End first/last ·
-  1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo. Ignored with
+  1–9 verse S1–S9 (songs) · R next chorus, wrapping (labels Rit./Coro/Chorus) · B or . blank · L logo · Esc (nothing to close: no preview, editor or field) scrolls the list back to the slide on air, Operator only. Ignored with
   Ctrl/Alt/Cmd held (Ctrl L must not show the logo) and while typing in a field, except PgUp/PgDn in a search box.
   PDF on air (checked first): + or = zoom in · - zoom out · 0 whole page · F next layout (adatta → riempi → larghezza) ·
   M trim margins on/off · Shift + arrows move the zoomed page a fifth of the screen, Shift + PgUp/PgDn a whole screen

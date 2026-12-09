@@ -149,6 +149,9 @@ pub struct Settings {
     pub pdf_theme: String,
     /// Songbook name → theme id.
     pub book_themes: BTreeMap<String, String>,
+    /// Songbook name → colour (#rrggbb); a songbook without one gets an automatic colour in the UI.
+    #[serde(default)]
+    pub book_colors: BTreeMap<String, String>,
     /// Monitor name for the projector; "" = automatic (first monitor the operator window is not on).
     pub output_monitor: String,
     /// What the projector shows at startup: "blank" | "logo" | "theme" (theme background). Per PC, like the monitor.
@@ -159,7 +162,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { themes: vec![Theme::default()], logos: vec![], active_logo: String::new(), default_theme: "default".into(), bible_theme: String::new(), pdf_theme: String::new(), book_themes: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into(), preview: false }
+        Settings { themes: vec![Theme::default()], logos: vec![], active_logo: String::new(), default_theme: "default".into(), bible_theme: String::new(), pdf_theme: String::new(), book_themes: BTreeMap::new(), book_colors: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into(), preview: false }
     }
 }
 
@@ -251,6 +254,7 @@ impl Settings {
         }
         let ids: Vec<String> = self.themes.iter().map(|t| t.id.clone()).collect();
         self.book_themes.retain(|_, id| ids.contains(id));
+        self.book_colors.retain(|_, c| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit()));
         Ok(self)
     }
 
@@ -299,6 +303,13 @@ impl Settings {
                 (b, m) if b == m => {}
                 (_, Some(m)) => _ = s.book_themes.insert(k.clone(), m.clone()),
                 (_, None) => _ = s.book_themes.remove(k),
+            }
+        }
+        for k in base.book_colors.keys().chain(mine.book_colors.keys()) {
+            match (base.book_colors.get(k), mine.book_colors.get(k)) {
+                (b, m) if b == m => {}
+                (_, Some(m)) => _ = s.book_colors.insert(k.clone(), m.clone()),
+                (_, None) => _ = s.book_colors.remove(k),
             }
         }
         s
@@ -378,11 +389,13 @@ mod tests {
         let mut mine = base.clone();
         mine.themes[0].name = "Nuovo nome".into();
         mine.book_themes.insert("Libro".into(), "a".into());
+        mine.book_colors.insert("Libro".into(), "#336699".into());
 
         let s = now.rebased(&base, &mine);
         assert_eq!(s.themes.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
         assert_eq!((s.themes[0].name.as_str(), s.themes[1].size), ("Nuovo nome", 150));
         assert_eq!((s.bible_theme.as_str(), s.book_themes["Libro"].as_str()), ("c", "a"));
+        assert_eq!(s.book_colors["Libro"], "#336699");
 
         // Deleting on the screen deletes; a theme sync changed but the screen didn't touch stays as sync left it.
         let mut mine = base.clone();

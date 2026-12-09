@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
+  import { bookColor } from './bookColor.js';
   import LiveStatus from './LiveStatus.svelte';
   import { t, tError, locale, plural, choice, setLang } from './i18n.js';
   import { api, post, live, syncText, assetUrl } from './live.svelte.js';
@@ -348,6 +349,12 @@
       .filter(Boolean)
       .join(' · ');
 
+  function setBookColor(name, c) {
+    if (c) s.book_colors[name] = c;
+    else delete s.book_colors[name];
+    save();
+  }
+
   function setBook(name, id) {
     if (id) s.book_themes[name] = id;
     else delete s.book_themes[name];
@@ -626,10 +633,13 @@
         </select>
         {#each books as b (b.name)}
           <span>{b.name}</span>
-          <select value={s.book_themes[b.name] ?? ''} onchange={(e) => setBook(b.name, e.currentTarget.value)}>
-            <option value="">{t('Come il predefinito')}</option>
-            {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
-          </select>
+          <div class="bookrow">
+            <select value={s.book_themes[b.name] ?? ''} onchange={(e) => setBook(b.name, e.currentTarget.value)}>
+              <option value="">{t('Come il predefinito')}</option>
+              {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
+            </select>
+            <input type="color" aria-label={t('Colore della raccolta')} title={t('Colore della raccolta')} value={bookColor(b.name, s.book_colors[b.name])} onchange={(e) => setBookColor(b.name, e.currentTarget.value)} />
+          </div>
         {/each}
       </div>
     </div>
@@ -995,4 +1005,8 @@
   .lname { flex-direction: row; align-items: center; gap: 10px; }
   .lname input { width: 14rem; }
   .ledit .danger { color: var(--live-ink); }
+  .bookrow { display: flex; gap: 8px; align-items: center; }
+  .bookrow select { flex: 1; min-width: 0; }
+  .bookrow input[type='color'] { width: 44px; height: 40px; padding: 2px; flex: none; }
+  .bookrow button { min-height: 40px; display: flex; align-items: center; gap: 6px; }
 </style>

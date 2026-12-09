@@ -33,12 +33,13 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Live-first: no service schedule. Everything is searched and shown live.
 - Progress bar, a hairline with no count to save space (operator window and phone, not the projector): how far through the whole song, Bible chapter or PDF the slide on air is.
 - Autosave is a per-PC choice in Settings → Generale, one switch each: Settings (default on; off = Salva / Ctrl S, asks before leaving) and the song editor (default off; on = saves ~2 s after typing stops).
-- Optional preview, per PC (Settings → Generale, default off): clicking a song, verse or PDF opens it in the middle column without going on air; a click on a slide or Enter puts it on air (no extra buttons), a double click on a song or document in the list sends it straight on air, Esc or «Torna al canto/versetto/documento in onda» goes back to what is on air. Phones follow the PC's setting: a pick opens in the «In onda» tab off air, a tap on a slide puts it on air.
+- Optional preview, per PC (Settings → Generale, default off): clicking a song, verse or PDF opens it in the middle column without going on air; a click on a slide or Enter puts it on air (no extra buttons), a double click on a song or document in the list sends it straight on air, Esc or «Canto/Versetto/Documento in onda» goes back to what is on air. Phones follow the PC's setting: a pick opens in the «In onda» tab off air, a tap on a slide puts it on air.
 - The app version is shown in the bottom-left corner of Settings, under the tabs.
 - Buttons carry an icon next to their text label wherever it helps recognition (never icon-only except obvious arrows).
 
 ### Content
 - Songs: lyrics only (no chords), single language, no CCLI reporting. Songbooks are expandable toggles with their songs underneath (search keeps that grouping); searched by title, lyrics or song number. Songs inside a songbook are ordered by their VideoPsalm song number.
+- Song list: songbook rows look clearly different from song rows and carry a colour (auto-picked from a fixed palette by name, changeable per songbook in Settings → Tema per contenuto next to its default theme; synced). Songbook and song rows are compact (more songs on screen); phone rows stay touch-sized.
 - Bible: several translations are kept side by side in the library; the operator switches the active one (only one on screen at a time, no side-by-side display). Importing or downloading a Bible adds it, never replaces another.
 - Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse).
 - Backgrounds: solid colour and image.
@@ -76,7 +77,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
-- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, Files = PDF and video), the logo list. Per PC: the output monitor, the startup screen, the logo in use and documents (PDF, video; never synced).
+- Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, Files = PDF and video), songbook colours, the logo list. Per PC: the output monitor, the startup screen, the logo in use and documents (PDF, video; never synced).
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 - A PC back after a long time offline (over 30 days without news from the other PCs; a reachable Drive mirror doesn't count) holds its new edits back, and when the others' edits arrive asks first: send them (last edit wins as usual) or discard them and resync the library from the folder (per-PC settings and documents are kept).
 
