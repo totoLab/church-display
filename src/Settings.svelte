@@ -639,7 +639,6 @@
               {#each s.themes as th (th.id)}<option value={th.id}>{th.name}</option>{/each}
             </select>
             <input type="color" aria-label={t('Colore della raccolta')} title={t('Colore della raccolta')} value={bookColor(b.name, s.book_colors[b.name])} onchange={(e) => setBookColor(b.name, e.currentTarget.value)} />
-            <button disabled={!s.book_colors[b.name]} title={t('Colore automatico')} onclick={() => setBookColor(b.name, '')}><Icon name="undo" />{t('Auto')}</button>
           </div>
         {/each}
       </div>

@@ -302,8 +302,6 @@ export const EN = {
   'Tutto il resto (predefinito)': 'Everything else (default)',
   'Come il predefinito': 'Same as the default',
   'Colore della raccolta': 'Songbook colour',
-  'Colore automatico': 'Automatic colour',
-  'Auto': 'Auto',
   'Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC. Lo schermo del proiettore resta una scelta di ogni PC.':
     'Songs, Bibles and themes go through a shared folder that another program keeps in step between PCs (Google Drive for desktop, a NAS, Dropbox, Syncthing…). Choose the same folder on every PC. The projector screen stays each PC’s own choice.',
   'Cartella': 'Folder',
