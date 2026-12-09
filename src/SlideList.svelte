@@ -4,7 +4,9 @@
 
   // `big`: phone sizing. Slides always stack in one column.
   // `item`: the operator's preview ({ title, slides, index }) instead of what is on air; `onpick(i)` then puts slide i on air.
-  let { big = false, item = null, onpick = null } = $props();
+  // `pop`: the list was just asked to show the slide on air; it pulses once so the eye finds it even if it didn't have to scroll.
+  let { big = false, item = null, onpick = null, pop = false } = $props();
+  let popped = false;
   let els = $state([]);
   let shownItem = $derived(item ?? live);
   let onAir = $derived(!item && !live.blank && !live.logo);
@@ -21,6 +23,10 @@
   $effect(() => {
     const el = els[shownItem.index];
     if (!el) return;
+    if (pop && !popped && !item && !live.blank && !live.logo && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      popped = true;
+      els[live.index]?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-in-out' });
+    }
     const fresh = shown !== shownItem.title;
     shown = shownItem.title;
     let sc = el.parentElement;

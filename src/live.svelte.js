@@ -63,7 +63,7 @@ export async function loadPreview(params) {
 /** Whether the song, chapter or PDF of preview `p` is the one on air. */
 export const isOnAir = (p) => live.kind === p.kind && (p.kind === 'song' ? live.song_id === p.song_id : p.kind === 'pdf' || p.kind === 'video' ? (live.pdf ?? live.video)?.hash === p.hash : live.title === p.title && live.subtitle === p.subtitle);
 /** Label of the button that closes a preview, by what is on air. */
-export const backText = () => (live.kind === 'bible' ? t('Torna al versetto in onda') : live.kind === 'pdf' || live.kind === 'video' ? t('Torna al documento in onda') : t('Torna al canto in onda'));
+export const backText = () => (live.kind === 'bible' ? t('Versetto in onda') : live.kind === 'pdf' || live.kind === 'video' ? t('Documento in onda') : t('Canto in onda'));
 /** Put preview `p` on air at slide `i` (default: the one picked). */
 export function showPreview(p, i = p.index) {
   if (p.kind === 'song') send({ cmd: 'show_song', id: p.song_id, index: i });

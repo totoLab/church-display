@@ -92,7 +92,7 @@
       <div class="list">
         {#if preview}
           <div class="pvbar">
-            {#if live.slides.length}<button onclick={closePreview}><Icon name="arrow-left" />{backText()}</button>{/if}
+            {#if live.slides.length}<button onclick={closePreview}><Icon name="target" />{backText()}</button>{/if}
             <span>{t('Tocca una diapositiva per mandarla in onda.')}</span>
           </div>
         {:else if live.slides.length}
@@ -101,7 +101,7 @@
         <!-- Preview and on air share one slide list, so going live doesn't move it. -->
         <div class="scroll scrolls">
           {#if preview || live.slides.length}
-            {#key recenter}<SlideList big item={preview} onpick={preview ? (i) => { going = preview; showPreview(preview, i); } : null} />{/key}
+            {#key recenter}<SlideList big pop={recenter > 0} item={preview} onpick={preview ? (i) => { going = preview; showPreview(preview, i); } : null} />{/key}
           {:else}
             <p class="empty">{t('Scegli un canto, un versetto o un documento dalle schede.')}</p>
           {/if}

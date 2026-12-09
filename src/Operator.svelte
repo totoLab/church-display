@@ -40,6 +40,7 @@
   // { kind, title, subtitle, slides, index, song_id, book, chapter, hash }, or null = the middle column shows what is on air.
   let preview = $state(null);
   let previewSeq = 0;
+  let recenter = $state(0); // bumped to remount the slide list, which centres the slide on air
   async function openPreview(params) {
     const mine = ++previewSeq;
     const r = await loadPreview(params);
@@ -199,6 +200,8 @@
       if (e.key === 'Enter') return e.preventDefault(), goLive();
       if (e.key === 'Escape') return e.preventDefault(), (preview = null);
     }
+    // Esc with nothing to close: scroll the list back to the slide on air (the button above the title).
+    if (e.key === 'Escape' && !preview && !editing && live.title) return e.preventDefault(), recenter++;
     liveKey(e);
   }
 
@@ -212,6 +215,7 @@
       ['R', t('ritornello (il prossimo)')],
       [t('B  oppure  .'), t('schermo vuoto (di nuovo: lo toglie)')],
       ['L', t('logo (di nuovo: lo toglie)')],
+      ['Esc', t('porta la lista alla diapositiva in onda (se non c\'è altro da chiudere)')],
     ]],
     ['PDF', [
       ['+  /  -', t('ingrandisci / riduci')],
@@ -366,13 +370,15 @@
             <div class="titles">
               <!-- Back to what is on air (song or chapter) = the same as Esc; just the badge when nothing is on air. -->
               {#if live.slides.length}
-                <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="arrow-left" />{backText()}<small>Esc</small></button></div>
+                <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="target" />{backText()}<small>Esc</small></button></div>
               {:else}
                 <span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span>
               {/if}
               <h1 title={preview.title}>{preview.title}</h1><span>{preview.kind === 'pdf' ? pages(preview) : preview.subtitle}</span></div>
           {:else}
-            <div class="titles"><h1 title={live.title}>{live.title}</h1><span>{live.kind === 'pdf' ? pages(live) : live.subtitle}</span></div>
+            <div class="titles">
+              <div class="backrow"><button class="back" title={live.title} onclick={() => recenter++}><Icon name="target" />{live.kind === 'pdf' ? t('Pagina in onda') : t('Slide in onda')}<small>Esc</small></button></div>
+              <h1 title={live.title}>{live.title}</h1><span>{live.kind === 'pdf' ? pages(live) : live.subtitle}</span></div>
           {/if}
           {#if preview ? preview.kind === 'song' : live.kind === 'song' && live.song_id}
             <button class="edit" onclick={() => edit(preview ? preview.song_id : live.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
@@ -381,7 +387,7 @@
         {#if !preview}
           <div class="progress" role="progressbar" aria-valuenow={Math.round(progress() * 100)} aria-valuemin="0" aria-valuemax="100"><i style:transform="scaleX({progress()})"></i></div>
         {/if}
-        <div class="slides scrolls flush"><SlideList item={preview} onpick={preview ? goLive : null} /></div>
+        <div class="slides scrolls flush">{#key recenter}<SlideList pop={recenter > 0} item={preview} onpick={preview ? goLive : null} />{/key}</div>
         <div class="keys">
           {#if preview}
             <span>{t('Non è in onda: clic su una diapositiva o')} <kbd>{t('Invio')}</kbd> {t('per mandarla in onda')} · <kbd>Esc</kbd> {t('chiude')}</span>
