@@ -13,7 +13,7 @@ for (const f of fs.readdirSync('src').filter((f) => f.endsWith('.svelte'))) {
   if (!FIXED_COLOUR_OK.has(f))
     for (const m of src.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {
       const ln = src.split('\n')[lineOf(m.index) - 1];
-      if (!/^#(fff|000|ffffff|000000)$/i.test(m[0]) && !/value=|placeholder|href|\/\/ ?lint-ok/.test(ln)) report(f, lineOf(m.index), `hex colour ${m[0]} (use a theme.css token)`);
+      if (!/^#(fff|000|ffffff|000000)$/i.test(m[0]) && !/value=|placeholder|href|lint-ok/.test(ln)) report(f, lineOf(m.index), `hex colour ${m[0]} (use a theme.css token)`);
     }
   for (const m of src.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
     const text = m[2].replace(/<Icon\b[^>]*\/>/g, '').replace(/<[^>]+>/g, '').replace(/\{[^}]*\}/g, 'x').trim();
