@@ -29,7 +29,9 @@ Last edit wins = `max(hlc)` per song. Merging is idempotent (`INSERT OR IGNORE` 
   in titles and lyrics. The last word, from 5 letters, is also compared with the start of longer words (still being typed;
   at 4 letters `lont` would match `mont…`). Numbers stay exact. `songs_tri` is filled once on open for older libraries and kept in step in `apply_song`/reset.
 - Bible book names: if no alias or prefix matches, a name of ≥ 4 letters within the same tolerance of a book (whole name or its start) is accepted if one book is closer than all others (`genisi` → Genesi, `giovani` → Giovanni, not 1 Giovanni); a tie says «è ambiguo».
-- `bible::distance` / `tolerance` are the shared edit-distance helpers.
+- Verse search (`BibleIndex::search`): when `/api/bible/lookup` can't read a reference, its error answer carries `verses` with the typed words
+  (prefixes, then typos; no in-word matching). A scan of the in-memory verses, ~100 ms in release on a whole Bible, ~1 s in debug builds.
+- `bible::distance` / `tolerance` / `typo` are the shared edit-distance helpers.
 
 ## Song editor API (see `main.rs`)
 - `GET /api/songs/{id}` → `{song, history:[{hlc, mine, song}]}`; `song` is `null` for a deleted song (history still there).

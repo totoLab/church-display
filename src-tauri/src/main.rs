@@ -726,7 +726,11 @@ async fn bible_lookup(State(core): State<Shared>, Query(q): Query<LookupQuery>) 
     let Some(b) = bible.as_ref() else { return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "nessuna Bibbia importata" }))).into_response() };
     match b.lookup(&q.q) {
         Ok(r) => Json(serde_json::json!({ "book": r.book, "name": b.book_name(r.book), "chapter": r.chapter, "verse": r.verse, "to": r.to })).into_response(),
-        Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e }))).into_response(),
+        // Not a reference: maybe words from a verse.
+        Err(e) => {
+            let verses: Vec<_> = b.search(&q.q, 20).iter().map(|v| serde_json::json!({ "book": v.0, "name": v.1, "chapter": v.2, "verse": v.3, "text": v.4 })).collect();
+            (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e, "verses": verses }))).into_response()
+        }
     }
 }
 

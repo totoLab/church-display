@@ -1,7 +1,11 @@
 //! Bible index (chapter navigation) and typed-reference lookup (`gv 3 16`, `john 3:16-18`).
 use crate::import::{Bible, Verse};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::OnceLock;
+
+/// Fewer exact hits than this (songs or verses): also try looser matches.
+pub const FEW: usize = 8;
 
 /// Typos forgiven in a word of `len` letters.
 pub fn tolerance(len: usize) -> usize {
@@ -28,6 +32,18 @@ pub fn distance(a: &str, b: &str) -> usize {
         before = std::mem::replace(&mut prev, cur);
     }
     prev[b.len()]
+}
+
+/// Is `term` (a word of the text) what `w` (a typed word) meant? With `typing` (the last word, maybe unfinished)
+/// the start of a longer term counts too; from 5 letters, because with 4 one edit matches half the library (`lont` ~ `mont`…).
+pub fn typo(w: &str, term: &str, typing: bool) -> bool {
+    let n = w.chars().count();
+    let close = |t: &str| distance(w, t) <= tolerance(n);
+    n >= 4 && (close(term) || (typing && n >= 5 && term.chars().count() >= n && close(&term.chars().take(n).collect::<String>())))
+}
+
+fn words(s: &str) -> impl Iterator<Item = &str> {
+    s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty())
 }
 
 /// Lowercase, accent-free, typographic apostrophes flattened. Used for every search.
@@ -60,6 +76,8 @@ pub struct BibleIndex {
     verses: Vec<Verse>,
     /// (book, chapter) → range into `verses`.
     chapters: BTreeMap<(u8, u16), (usize, usize)>,
+    /// Folded text of each verse and every word in them, built on the first word search.
+    text: OnceLock<(Vec<String>, HashSet<String>)>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -87,7 +105,7 @@ impl BibleIndex {
                 k.chapters.push(*len as u16);
             }
         }
-        BibleIndex { translation: b.translation, books, verses: b.verses, chapters }
+        BibleIndex { translation: b.translation, books, verses: b.verses, chapters, text: OnceLock::new() }
     }
 
     pub fn chapter(&self, book: u8, chapter: u16) -> Option<&[Verse]> {
@@ -106,6 +124,47 @@ impl BibleIndex {
 
     pub fn prev_chapter(&self, book: u8, chapter: u16) -> Option<(u8, u16)> {
         self.chapters.range(..(book, chapter)).next_back().map(|(k, _)| *k)
+    }
+
+    /// Verses containing every word of `q` (as a word prefix, accent-insensitive; numbers exact), in book order.
+    /// With few of those, verses matching with typos follow.
+    // ponytail: scans every verse per search (a whole Bible is ~31k); an FTS5 table if that ever feels slow.
+    pub fn search(&self, q: &str, limit: usize) -> Vec<&Verse> {
+        let q = fold(q);
+        let typed: Vec<&str> = words(&q).collect();
+        if !typed.iter().any(|w| w.chars().count() >= 3) {
+            return vec![];
+        }
+        let (texts, vocab) = self.text.get_or_init(|| {
+            let texts: Vec<String> = self.verses.iter().map(|v| fold(&v.4)).collect();
+            let vocab = texts.iter().flat_map(|t| words(t)).map(String::from).collect();
+            (texts, vocab)
+        });
+        let mut out: Vec<usize> = vec![];
+        for fuzzy in [false, true] {
+            // For each typed word, the words of the text that count as it.
+            let wanted: Vec<HashSet<&str>> = typed
+                .iter()
+                .enumerate()
+                .map(|(i, w)| {
+                    let number = w.chars().all(|c| c.is_ascii_digit());
+                    let hit = |t: &str| if number { t == *w } else { t.starts_with(w) || (fuzzy && typo(w, t, i == typed.len() - 1)) };
+                    vocab.iter().map(String::as_str).filter(|t| hit(t)).collect()
+                })
+                .collect();
+            let found: Vec<usize> = texts
+                .iter()
+                .enumerate()
+                .filter(|(i, t)| !out.contains(i) && wanted.iter().all(|set| words(t).any(|w| set.contains(w))))
+                .map(|(i, _)| i)
+                .take(limit - out.len())
+                .collect();
+            out.extend(found);
+            if out.len() >= FEW.min(limit) {
+                break;
+            }
+        }
+        out.into_iter().map(|i| &self.verses[i]).collect()
     }
 
     /// Resolve typed input such as `gv 3 16`, `gv 3:16-18`, `1 gv 4`, `sal 23`, `john 3 16`.
@@ -248,6 +307,23 @@ mod tests {
         // Two books equally close.
         let two = BibleIndex::new(Bible { translation: "T".into(), verses: vec![Verse(8, "Marta".into(), 1, 1, "x".into()), Verse(9, "Marte".into(), 1, 1, "x".into())] });
         assert!(two.lookup("marto 1").unwrap_err().contains("ambiguo"));
+    }
+
+    #[test]
+    fn verse_search() {
+        let v = |c, n, text: &str| Verse(19, "Salmi".into(), c, n, text.into());
+        let b = BibleIndex::new(Bible {
+            translation: "T".into(),
+            verses: vec![v(1, 1, "Il pastore non mancherà"), v(1, 2, "la città del pastora"), v(2, 1, "quaranta giorni, 40 notti"), v(2, 2, "400 anni")],
+        });
+        let find = |q: &str| b.search(q, 20).iter().map(|v| (v.2, v.3)).collect::<Vec<_>>();
+        assert_eq!(find("MANCHERA pastor"), [(1, 1)]); // every word, prefixes, accents and case ignored
+        assert_eq!(find("pastora"), [(1, 2), (1, 1)]); // exact before typo, despite book order
+        assert_eq!(find("citat"), [(1, 2)]); // swapped letters
+        assert_eq!(find("mnacher"), [(1, 1)]); // typo in an unfinished word
+        assert_eq!(find("40 notti"), [(2, 1)]); // numbers exact
+        assert!(find("il").is_empty()); // too short to search
+        assert_eq!(b.search("pastor", 1).len(), 1);
     }
 
     #[test]

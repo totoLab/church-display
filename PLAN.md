@@ -134,12 +134,9 @@ Only if needed (wait for real complaints):
   only if it measures slow on the full library (time it once against `samples/`).
 - Dropped apostrophe (`dellamore` for `dell'amore`); sorting typo hits by distance.
 
-Later: **verse search.** Find Bible verses by their words in the active translation (`pastore manchera` → Sal 23:1),
-for when the reader remembers a phrase but not the reference. Same rules as songs: accents and case ignored, prefixes,
-typos as a fallback. Likely a `bible_fts` FTS5 table over `bible_verses` (per translation, filled on import, ~31k rows),
-results as references in book order, in the Bible panel and on the phone. To decide: where the box goes (the existing
-reference field, with text that isn't a reference falling through to verse search, or a separate field), and the
-result limit.
+**Verse search** (done 2026-12-10): words typed in the reference box that aren't a reference find verses in the active
+translation (`pastore manchera` → Sal 23:1), same rules as songs, up to 20 results in book order (exact ones first),
+on the PC and the phone. It scans the verses in memory (~100 ms on a whole Bible), no FTS table.
 
 ## PDF display (M2)
 A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, the slide list and the remote work unchanged.
@@ -311,7 +308,6 @@ End to end by hand: a debug-only env var `CD_UPDATE_URL` points the updater at a
 
 **Later**
 - innari.it integration (see "Later: innari.it integration").
-- Bible verse search by words (see "Search (fuzzy)").
 
 **M3**
 - Video: see "Video (M3)".

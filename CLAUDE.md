@@ -42,7 +42,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Song list: songbook rows look clearly different from song rows and carry a colour (auto-picked from a fixed palette by name, changeable per songbook in Settings → Tema per contenuto next to its default theme; synced). Songbook and song rows are compact (more songs on screen); phone rows stay touch-sized.
 - Bible: several translations are kept side by side in the library; the operator switches the active one (only one on screen at a time, no side-by-side display). Importing or downloading a Bible adds it, never replaces another.
 - Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse). Book names forgive small typos.
-- Bible verse search by words in the active translation (post-MVP), with the same forgiveness as song search.
+- Bible verse search by words in the active translation, with the same forgiveness as song search (except inside words): typed in the reference box, on PC and phone; text that isn't a reference lists the matching verses (up to 20).
 - Backgrounds: solid colour and image.
 - Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
 - Blank screen and logo screen. At startup the projector shows a blank screen by default; Settings → Schermo picks blank, logo or theme background (per PC).

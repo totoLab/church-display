@@ -13,9 +13,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Result<T> = rusqlite::Result<T>;
-
-/// Fewer exact hits than this: also try inside words and typos.
-const FEW: usize = 8;
+use crate::bible::FEW;
 
 /// Append the songs of `more` that `out` lacks, up to `limit`.
 fn add_new(out: &mut Vec<SongRef>, more: Vec<SongRef>, limit: usize) {
@@ -867,15 +865,13 @@ impl Db {
                     }
                     let mut alt = vec![format!("\"{w}\"*")];
                     if n >= 4 {
-                        let close = |t: &str| crate::bible::distance(&w, t) <= crate::bible::tolerance(n);
-                        // The last word may still be being typed: compare it with the start of longer terms too.
-                        // From 5 letters: with 4, one edit matches half the library (`lont` ~ `mont`…).
-                        let typing = i == plain.len() - 1 && n >= 5;
+                        // A term that matches only by its start (still being typed) is also matched as a prefix.
+                        let typing = i == plain.len() - 1;
                         alt.extend(vocab.iter().filter_map(|t| {
-                            if typing && t.chars().count() >= n && close(&t.chars().take(n).collect::<String>()) {
-                                Some(format!("\"{t}\"*"))
+                            if crate::bible::typo(&w, t, false) {
+                                Some(format!("\"{t}\""))
                             } else {
-                                close(t).then(|| format!("\"{t}\""))
+                                crate::bible::typo(&w, t, typing).then(|| format!("\"{t}\"*"))
                             }
                         }));
                     }
@@ -1084,10 +1080,12 @@ mod tests {
         assert_eq!(find(&db, "itta"), ["b"]); // the old title is gone
         db.delete_song("a").unwrap();
         assert!(find(&db, "ntagn").is_empty());
-        // A library from before the index: filled on open.
-        db.conn.execute_batch("DELETE FROM songs_tri").unwrap();
+        // A library from before the update has neither table: opening it creates and fills them, once.
+        db.conn.execute_batch("DROP TABLE songs_vocab; DROP TABLE songs_tri").unwrap();
+        let db = Db::init(db.conn).unwrap();
         let mut db = Db::init(db.conn).unwrap();
-        assert_eq!(find(&db, "itta"), ["b"]);
+        assert_eq!(find(&db, "itta"), ["b"]); // inside a word
+        assert_eq!(find(&db, "lontnaa"), ["b"]); // a typo
         db.reset_synced().unwrap();
         let rows: i64 = db.conn.query_row("SELECT count(*) FROM songs_tri", [], |r| r.get(0)).unwrap();
         assert_eq!(rows, 0);
