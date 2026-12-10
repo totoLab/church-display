@@ -155,9 +155,9 @@ pub(crate) async fn deleted_songs(State(core): State<Shared>) -> Res<Vec<db::Son
 }
 
 pub(crate) async fn songbooks(State(core): State<Shared>) -> Json<serde_json::Value> {
-    let db = core.db.lock().unwrap();
-    let (books, colors) = (db.songbooks().unwrap_or_default(), db.settings().map(|s| s.book_colors).unwrap_or_default());
-    Json(books.iter().map(|(name, count)| serde_json::json!({ "name": name, "count": count, "color": colors.get(name) })).collect())
+    let books = core.db.lock().unwrap().songbooks().unwrap_or_default();
+    let settings = core.settings.lock().unwrap();
+    Json(books.iter().map(|(name, count)| serde_json::json!({ "name": name, "count": count, "color": settings.book_colors.get(name) })).collect())
 }
 
 pub(crate) async fn bible_books(State(core): State<Shared>) -> Json<serde_json::Value> {
