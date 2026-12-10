@@ -95,35 +95,50 @@ fn beat(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<()> {
 /// How long without news from the other PCs before their new files make this PC ask about its own edits (`Db::away`).
 pub const AWAY_MS: u64 = 30 * 24 * 3600 * 1000;
 
-/// One sync round: copy assets both ways, push this PC's new changes, merge the other PCs' files.
-/// The database lock is only held for the database work, never while files are copied.
-/// `progress` gets the round's percentage after each step (a file copied or read, the push, the merge).
-pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) -> io::Result<Outcome> {
-    if !folder.is_dir() {
-        return Err(other("cartella non raggiungibile"));
-    }
-    let (changes, remote_assets) = (folder.join("changes"), folder.join("assets"));
-    fs::create_dir_all(&changes)?;
-    fs::create_dir_all(&remote_assets)?;
-    let machine = db.lock().unwrap().machine().to_string();
-    let own = format!("{machine}-");
+/// Another PC's heartbeat not seen before.
+struct Beat {
+    machine: String,
+    /// The HLC of the last change that PC had pushed.
+    pushed: String,
+    /// Remembered as seen per content: a new beat is news.
+    key: String,
+}
 
-    // Count the work first, so the percentage only goes up.
-    let up = missing(assets, &remote_assets)?;
-    let down = missing(&remote_assets, assets)?;
-    let mut pending = vec![]; // files not merged yet
+/// What `changes/` holds that this PC hasn't dealt with.
+struct Scan {
+    /// Change files not merged yet: (name, line count).
+    pending: Vec<(String, usize)>,
+    beats: Vec<Beat>,
+    /// Another PC writes heartbeats (none, or only older versions: every round counts as news).
+    modern: bool,
+    /// Prefix of this PC's own file names.
+    own: String,
+}
+
+impl Scan {
+    /// Another PC's change file is waiting.
+    fn others_pending(&self) -> bool {
+        self.pending.iter().any(|(n, _)| !n.starts_with(&self.own))
+    }
+
+    /// News from the others: a change file or a new heartbeat.
+    fn heard(&self) -> bool {
+        !self.beats.is_empty() || self.others_pending()
+    }
+}
+
+fn scan(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<Scan> {
+    let mut s = Scan { pending: vec![], beats: vec![], modern: false, own: format!("{machine}-") };
     let mut listed = std::collections::HashSet::new();
-    let mut beats = vec![]; // other PCs' heartbeats not seen before: (machine, HLC they had pushed)
-    let mut modern = false; // another PC writes heartbeats (none, or only older versions: every round counts as news)
-    for e in fs::read_dir(&changes)?.flatten() {
+    for e in fs::read_dir(changes)?.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         if let Some(m) = name.strip_suffix(ALIVE).filter(|m| *m != machine) {
             let Ok(beat) = fs::read_to_string(e.path()) else { continue };
-            let key = format!("{name} {}", beat.trim()); // remembered as seen per content: a new beat is news
-            modern = true;
+            let key = format!("{name} {}", beat.trim());
+            s.modern = true;
             listed.insert(key.clone());
             if !db.lock().unwrap().seen(&key).map_err(other)? {
-                beats.push((m.to_string(), beat.split_whitespace().nth(1).unwrap_or_default().to_string(), key));
+                s.beats.push(Beat { machine: m.to_string(), pushed: beat.split_whitespace().nth(1).unwrap_or_default().to_string(), key });
             }
             continue;
         }
@@ -135,93 +150,116 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
         if name.starts_with('.') || db.lock().unwrap().seen(&name).map_err(other)? {
             continue;
         }
-        pending.push((name, count));
+        s.pending.push((name, count));
     }
     db.lock().unwrap().retain_seen(&listed).map_err(other)?;
-    // A reachable folder proves nothing (Drive & co. are local mirrors, there with no internet for months): what proves
-    // this PC is connected is news from the others, a change file or a new heartbeat. After a long silence its own edits
-    // are held back (a mirror would upload them blindly later), until news comes: if the others bring edits of their own
-    // (or say they pushed some not here yet), ask first (`Db::away`); if not, nothing conflicts, so send.
-    let heard = !beats.is_empty() || pending.iter().any(|(n, _)| !n.starts_with(&own));
-    let mut hold = false;
-    if modern {
-        let db = db.lock().unwrap();
-        if let Some(unsent) = db.away(AWAY_MS).map_err(other)? {
-            let behind = beats.iter().map(|(m, hlc, _)| db.has_change(m, hlc)).collect::<rusqlite::Result<Vec<_>>>().map_err(other)?;
-            if pending.iter().any(|(n, _)| !n.starts_with(&own)) || behind.contains(&false) {
-                return Ok(Outcome { away: Some(unsent), ..Outcome::default() });
-            }
-            hold = !heard;
-        }
-    }
-    let total = up.len() + down.len() + pending.len() + 2; // + push + merge
-    let mut done = 0;
-    let mut step = || {
-        done += 1;
-        progress((done * 100 / total) as u8);
-    };
+    Ok(s)
+}
 
-    // Assets first, so a theme or Bible never arrives before its file. Each copy must match its name (the hash).
-    // A damaged one here is deleted, so it is fetched again; one in the folder is deleted once it is stuck (not while a
-    // sync tool may still be writing it), so the PC that has it uploads it again.
-    // A file that can't be read or written (offline placeholder, antivirus lock, full disk) is reported and skipped,
-    // never fatal: otherwise one such file would stop every round, and after "discard" leave the library empty.
-    let mut problems = vec![];
-    for n in &up {
-        match fs::read(assets.join(n)) {
-            Ok(bytes) if sha256(&bytes) == *n => {
-                if let Err(e) = write_atomic(&remote_assets, n, &bytes) {
-                    problems.push(format!("file non copiato: {n}: {e}"));
-                }
-            }
-            Ok(_) => {
-                let _ = fs::remove_file(assets.join(n));
-                problems.push(format!("file danneggiato scartato: {n}"));
-            }
-            Err(e) => problems.push(format!("file non copiato: {n}: {e}")),
-        }
-        step();
+/// What to do about this PC's own edits.
+#[derive(Debug, PartialEq)]
+enum Gate {
+    /// Back from a long silence and the others have edits too: ask the operator first, with these unsent edits.
+    Ask(Vec<Entry>),
+    /// Back from a long silence, nothing heard yet: keep the edits, they go out once news comes.
+    Hold,
+    Go,
+}
+
+/// A reachable folder proves nothing (Drive & co. are local mirrors, there with no internet for months): what proves
+/// this PC is connected is news from the others. After a long silence (`unsent` is `Some`) its own edits are held back
+/// (a mirror would upload them blindly later), until news comes: if the others bring edits of their own (`others_edit`),
+/// ask first; if not, nothing conflicts, so send.
+fn decide(unsent: Option<Vec<Entry>>, others_edit: bool, heard: bool) -> Gate {
+    match unsent {
+        None => Gate::Go,
+        Some(u) if others_edit => Gate::Ask(u),
+        Some(_) if heard => Gate::Go,
+        Some(_) => Gate::Hold,
     }
-    for n in &down {
-        match fs::read(remote_assets.join(n)) {
+}
+
+fn gate(db: &Mutex<Db>, scan: &Scan) -> io::Result<Gate> {
+    if !scan.modern {
+        return Ok(Gate::Go);
+    }
+    let db = db.lock().unwrap();
+    let Some(unsent) = db.away(AWAY_MS).map_err(other)? else { return Ok(Gate::Go) };
+    // A heartbeat can say the other PC pushed edits that haven't reached this folder yet.
+    let behind = scan.beats.iter().map(|b| db.has_change(&b.machine, &b.pushed)).collect::<rusqlite::Result<Vec<_>>>().map_err(other)?;
+    Ok(decide(Some(unsent), scan.others_pending() || behind.contains(&false), scan.heard()))
+}
+
+/// The round's percentage, counted over all the work so it only goes up.
+struct Progress<'a> {
+    done: usize,
+    total: usize,
+    report: &'a dyn Fn(u8),
+}
+
+impl Progress<'_> {
+    fn step(&mut self) {
+        self.done += 1;
+        (self.report)((self.done * 100 / self.total) as u8);
+    }
+}
+
+/// Copy the assets `names` from `from` to `to`; each copy must match its name (the hash). A damaged source is deleted,
+/// so it is fetched or uploaded again: at once when it is ours, only once it is stuck when it is in the folder
+/// (`wait_if_stuck`: a sync tool may still be writing it).
+/// A file that can't be read or written (offline placeholder, antivirus lock, full disk) is reported and skipped,
+/// never fatal: otherwise one such file would stop every round, and after "discard" leave the library empty.
+fn copy_assets(names: &[String], from: &Path, to: &Path, wait_if_stuck: bool, problems: &mut Vec<String>, progress: &mut Progress) {
+    for n in names {
+        match fs::read(from.join(n)) {
             Ok(bytes) if sha256(&bytes) == *n => {
-                if let Err(e) = write_atomic(assets, n, &bytes) {
+                if let Err(e) = write_atomic(to, n, &bytes) {
                     problems.push(format!("file non copiato: {n}: {e}"));
                 }
             }
-            Ok(_) if stuck(&remote_assets.join(n)) => {
-                let _ = fs::remove_file(remote_assets.join(n));
+            Ok(_) if !wait_if_stuck || stuck(&from.join(n)) => {
+                let _ = fs::remove_file(from.join(n));
                 problems.push(format!("file danneggiato scartato: {n}"));
             }
             Ok(_) => {} // may still be arriving
             Err(e) => problems.push(format!("file non copiato: {n}: {e}")),
         }
-        step();
+        progress.step();
     }
+}
 
-    // Push.
-    let mine = if hold {
-        problems.push(HELD.into());
-        vec![]
-    } else {
+/// `<machine>-<last hlc>-<count>.jsonl`: the name says what is in the file (see the module doc).
+fn changes_name(machine: &str, entries: &[Entry]) -> Option<String> {
+    entries.last().map(|last| format!("{machine}-{}-{}.jsonl", last.hlc, entries.len()))
+}
+
+fn write_changes(changes: &Path, name: &str, entries: &[Entry]) -> io::Result<()> {
+    let mut out = Vec::new();
+    for e in entries {
+        serde_json::to_writer(&mut out, e).map_err(other)?;
+        out.push(b'\n');
+    }
+    write_atomic(changes, name, &out)
+}
+
+/// Write this PC's new changes to the folder. Answers how many.
+fn push(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<usize> {
+    let mine = {
         let db = db.lock().unwrap();
         db.local_changes(&db.pushed().map_err(other)?).map_err(other)?
     };
-    if let Some(last) = mine.last() {
-        let mut out = Vec::new();
-        for e in &mine {
-            serde_json::to_writer(&mut out, e).map_err(other)?;
-            out.push(b'\n');
-        }
-        let name = format!("{machine}-{}-{}.jsonl", last.hlc, mine.len());
-        write_atomic(&changes, &name, &out)?;
+    if let Some(name) = changes_name(machine, &mine) {
+        write_changes(changes, &name, &mine)?;
         let db = db.lock().unwrap();
-        db.set_pushed(&last.hlc).map_err(other)?;
+        db.set_pushed(&mine[mine.len() - 1].hlc).map_err(other)?;
         db.mark_seen(&name).map_err(other)?;
     }
-    step();
+    Ok(mine.len())
+}
 
-    // Pull.
+/// Read and merge the other PCs' files. One that isn't complete is left for a later round (a problem once it is stuck);
+/// one with entries this version can't read is held back.
+fn pull(db: &Mutex<Db>, changes: &Path, pending: Vec<(String, usize)>, problems: &mut Vec<String>, progress: &mut Progress) -> io::Result<Touched> {
     let mut files = vec![];
     for (name, count) in pending {
         match read_file(&changes.join(&name), count) {
@@ -229,27 +267,21 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
             None if stuck(&changes.join(&name)) => problems.push(format!("file incompleto o illeggibile: {name}")),
             None => {} // still arriving: next round
         }
-        step();
+        progress.step();
     }
-    let mut out = Outcome { pushed: mine.len(), ..Outcome::default() };
-    if !files.is_empty() {
-        out.touched = db.lock().unwrap().merge(&files).map_err(other)?;
+    if files.is_empty() {
+        return Ok(Touched::default());
     }
-    // Heard from the others; with none, or only older versions without heartbeats, every round counts (as before).
-    if heard || !modern {
-        let db = db.lock().unwrap();
-        for (_, _, key) in &beats {
-            db.mark_seen(key).map_err(other)?;
-        }
-        db.set_sync_ok(now_ms()).map_err(other)?;
-    }
-    beat(db, &changes, &machine)?;
-    for name in &out.touched.skipped {
+    let touched = db.lock().unwrap().merge(&files).map_err(other)?;
+    for name in &touched.skipped {
         problems.push(format!("file di una versione più recente, aggiorna il programma: {name}"));
     }
-    step();
+    Ok(touched)
+}
 
-    // Bibles added, updated, deleted or switched on other PCs. A file not here yet is loaded on a later round.
+/// Bibles added, updated, deleted or switched on other PCs. A file not here yet is loaded on a later round.
+/// Answers the active Bible when it has to be loaded again.
+fn sync_bibles(db: &Mutex<Db>, assets: &Path, problems: &mut Vec<String>) -> io::Result<Option<Bible>> {
     let (load, gone, active) = db.lock().unwrap().synced_bibles().map_err(other)?;
     let current = db.lock().unwrap().bible().map_err(other)?.map(|b| b.translation);
     let mut reload = false;
@@ -270,13 +302,66 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
         db.lock().unwrap().delete_bible(t, false).map_err(other)?;
     }
     if reload || current.is_none() {
-        out.bible = db.lock().unwrap().bible().map_err(other)?;
+        return db.lock().unwrap().bible().map_err(other);
     }
-    out.problems = problems;
+    Ok(None)
+}
+
+/// One sync round: copy assets both ways, push this PC's new changes, merge the other PCs' files.
+/// The database lock is only held for the database work, never while files are copied.
+/// `progress` gets the round's percentage after each step (a file copied or read, the push, the merge).
+pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) -> io::Result<Outcome> {
+    if !folder.is_dir() {
+        return Err(other("cartella non raggiungibile"));
+    }
+    let (changes, remote_assets) = (folder.join("changes"), folder.join("assets"));
+    fs::create_dir_all(&changes)?;
+    fs::create_dir_all(&remote_assets)?;
+    let machine = db.lock().unwrap().machine().to_string();
+
+    // Count the work first, so the percentage only goes up.
+    let up = missing(assets, &remote_assets)?;
+    let down = missing(&remote_assets, assets)?;
+    let scan = scan(db, &changes, &machine)?;
+    let hold = match gate(db, &scan)? {
+        Gate::Ask(unsent) => return Ok(Outcome { away: Some(unsent), ..Outcome::default() }),
+        Gate::Hold => true,
+        Gate::Go => false,
+    };
+    let mut progress = Progress { done: 0, total: up.len() + down.len() + scan.pending.len() + 2, report: progress }; // + push + merge
+
+    // Assets first, so a theme or Bible never arrives before its file.
+    let mut problems = vec![];
+    copy_assets(&up, assets, &remote_assets, false, &mut problems, &mut progress);
+    copy_assets(&down, &remote_assets, assets, true, &mut problems, &mut progress);
+
+    let pushed = if hold {
+        problems.push(HELD.into());
+        0
+    } else {
+        push(db, &changes, &machine)?
+    };
+    progress.step();
+
+    let heard = scan.heard();
+    let Scan { pending, beats, modern, .. } = scan;
+    let touched = pull(db, &changes, pending, &mut problems, &mut progress)?;
+    // Heard from the others; with none, or only older versions without heartbeats, every round counts (as before).
+    if heard || !modern {
+        let db = db.lock().unwrap();
+        for b in &beats {
+            db.mark_seen(&b.key).map_err(other)?;
+        }
+        db.set_sync_ok(now_ms()).map_err(other)?;
+    }
+    beat(db, &changes, &machine)?;
+    progress.step();
+
+    let bible = sync_bibles(db, assets, &mut problems)?;
     if let Err(e) = compact(db, &changes, &machine) {
         eprintln!("sync: compaction failed: {e}"); // only housekeeping: the round itself worked
     }
-    Ok(out)
+    Ok(Outcome { touched, bible, pushed, problems, away: None })
 }
 
 /// Whether the folder holds change files, i.e. a library could be rebuilt from it.
@@ -303,16 +388,10 @@ fn compact(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<()> {
         return Ok(());
     }
     let entries = db.lock().unwrap().snapshot(KEEP_HISTORY_MS).map_err(other)?;
-    let Some(last) = entries.last() else { return Ok(()) };
-    let name = format!("{machine}-{}-{}.jsonl", last.hlc, entries.len());
+    let Some(name) = changes_name(machine, &entries) else { return Ok(()) };
     // Never rewrite a file. Already there = a crash after writing it: just finish deleting the old ones.
     if !mine.contains(&name) {
-        let mut out = Vec::new();
-        for e in &entries {
-            serde_json::to_writer(&mut out, e).map_err(other)?;
-            out.push(b'\n');
-        }
-        write_atomic(changes, &name, &out)?;
+        write_changes(changes, &name, &entries)?;
     }
     db.lock().unwrap().mark_seen(&name).map_err(other)?;
     // Only files this library has merged: one still arriving or held back isn't in the snapshot.
@@ -343,6 +422,15 @@ mod tests {
 
     fn song(id: &str, title: &str) -> Song {
         Song { id: id.into(), book: "L".into(), number: 1, title: title.into(), sections: vec![Section { label: "S1".into(), text: "testo".into() }] }
+    }
+
+    #[test]
+    fn long_silence_decisions() {
+        let unsent = || Some(vec![Entry { hlc: "1".into(), machine: "m".into(), kind: "song".into(), id: "s".into(), data: None }]);
+        assert_eq!(decide(None, true, true), Gate::Go); // not away: no question
+        assert!(matches!(decide(unsent(), true, true), Gate::Ask(u) if u.len() == 1)); // the others have edits too
+        assert_eq!(decide(unsent(), false, true), Gate::Go); // news, but nothing to conflict with
+        assert_eq!(decide(unsent(), false, false), Gate::Hold); // nobody heard yet
     }
 
     #[test]
