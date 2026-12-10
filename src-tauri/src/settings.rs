@@ -173,7 +173,55 @@ fn hex_color(s: &str) -> bool {
 }
 
 fn asset_ref(s: &str) -> bool {
-    s.is_empty() || (s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()))
+    s.is_empty() || crate::util::is_hash(s)
+}
+
+/// Theme and logo ids end up in CSS and URLs.
+fn valid_id(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// The synced part of the settings: which theme each kind of content uses, songbook colours and the logo list.
+/// The output monitor and the other per-PC fields stay out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Defaults {
+    pub default_theme: String,
+    pub bible_theme: String,
+    /// Missing in changes logged by older versions.
+    #[serde(default)]
+    pub pdf_theme: String,
+    pub book_themes: BTreeMap<String, String>,
+    /// Missing in changes logged by older versions.
+    #[serde(default)]
+    pub book_colors: BTreeMap<String, String>,
+    /// The logo list travels with the defaults (which one is active stays per PC). `None` in changes logged by older versions.
+    #[serde(default)]
+    pub logos: Option<Vec<Logo>>,
+}
+
+impl Defaults {
+    pub fn of(s: &Settings) -> Self {
+        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone(), book_colors: s.book_colors.clone(), logos: Some(s.logos.clone()) }
+    }
+
+    /// Put these defaults into `s`. Changes logged before the logo list have none: `s` keeps its own.
+    pub fn apply_to(self, s: &mut Settings) {
+        (s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.book_colors) = (self.default_theme, self.bible_theme, self.pdf_theme, self.book_themes, self.book_colors);
+        if let Some(logos) = self.logos {
+            s.logos = logos;
+        }
+    }
+}
+
+/// Apply what the screen changed in a name → value map (`base` → `mine`) on top of `now`.
+fn rebase_map(now: &mut BTreeMap<String, String>, base: &BTreeMap<String, String>, mine: &BTreeMap<String, String>) {
+    for k in base.keys().chain(mine.keys()) {
+        match (base.get(k), mine.get(k)) {
+            (b, m) if b == m => {}
+            (_, Some(m)) => _ = now.insert(k.clone(), m.clone()),
+            (_, None) => _ = now.remove(k),
+        }
+    }
 }
 
 impl Settings {
@@ -184,7 +232,7 @@ impl Settings {
         }
         let mut seen = std::collections::HashSet::new();
         for t in &mut self.themes {
-            if t.id.is_empty() || !t.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || !seen.insert(t.id.clone()) {
+            if !valid_id(&t.id) || !seen.insert(t.id.clone()) {
                 return Err(format!("id del tema non valido: {:?}", t.id));
             }
             if ![&t.color, &t.bg_color, &t.tint, &t.outline_color, &t.shadow_color, &t.band_color].iter().all(|c| hex_color(c)) || !asset_ref(&t.bg_image) || !asset_ref(&t.logo) {
@@ -228,7 +276,7 @@ impl Settings {
         }
         let mut ids = std::collections::HashSet::new();
         for l in &mut self.logos {
-            if l.id.is_empty() || !l.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || !ids.insert(l.id.clone()) || l.image.is_empty() || !asset_ref(&l.image) {
+            if !valid_id(&l.id) || !ids.insert(l.id.clone()) || l.image.is_empty() || !asset_ref(&l.image) {
                 return Err(format!("logo non valido: {:?}", l.name));
             }
             l.name = l.name.trim().to_string();
@@ -254,7 +302,7 @@ impl Settings {
         }
         let ids: Vec<String> = self.themes.iter().map(|t| t.id.clone()).collect();
         self.book_themes.retain(|_, id| ids.contains(id));
-        self.book_colors.retain(|_, c| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit()));
+        self.book_colors.retain(|_, c| hex_color(c));
         Ok(self)
     }
 
@@ -298,20 +346,8 @@ impl Settings {
         if base.preview != mine.preview {
             s.preview = mine.preview;
         }
-        for k in base.book_themes.keys().chain(mine.book_themes.keys()) {
-            match (base.book_themes.get(k), mine.book_themes.get(k)) {
-                (b, m) if b == m => {}
-                (_, Some(m)) => _ = s.book_themes.insert(k.clone(), m.clone()),
-                (_, None) => _ = s.book_themes.remove(k),
-            }
-        }
-        for k in base.book_colors.keys().chain(mine.book_colors.keys()) {
-            match (base.book_colors.get(k), mine.book_colors.get(k)) {
-                (b, m) if b == m => {}
-                (_, Some(m)) => _ = s.book_colors.insert(k.clone(), m.clone()),
-                (_, None) => _ = s.book_colors.remove(k),
-            }
-        }
+        rebase_map(&mut s.book_themes, &base.book_themes, &mine.book_themes);
+        rebase_map(&mut s.book_colors, &base.book_colors, &mine.book_colors);
         s
     }
 
@@ -366,6 +402,17 @@ mod tests {
 
     fn theme(id: &str) -> Theme {
         Theme { id: id.into(), name: id.into(), ..Theme::default() }
+    }
+
+    #[test]
+    fn defaults_round_trip() {
+        let mut s = Settings { default_theme: "b".into(), pdf_theme: "c".into(), logos: vec![Logo { id: "l".into(), image: "a".repeat(64), ..Logo::default() }], ..Settings::default() };
+        s.book_colors.insert("L".into(), "#336699".into());
+        let mut t = Settings::default();
+        Defaults::of(&s).apply_to(&mut t);
+        assert_eq!(Defaults::of(&t), Defaults::of(&s));
+        Defaults { logos: None, ..Defaults::of(&Settings::default()) }.apply_to(&mut t);
+        assert_eq!(t.logos.len(), 1); // an older change has no logo list: this PC's stays
     }
 
     #[test]

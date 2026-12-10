@@ -2,3 +2,5 @@
 
 Reviewed the Rust core for readability and cleanliness. Fixed: Origin check on PC-only POSTs (see decisions), `delete_bible` of a Bible already gone counts as done (the route's "in use" message was wrong for it), JSON `{error}` everywhere, stale comments. Left: the backups folder path still goes to phones (Settings shows it).
 Planned next: shared helpers, `sync::run` split, one `ApiError` type, split main.rs.
+
+PR 2 (helpers): `util.rs` holds `now_ms`, `sha256`, `is_hash` (lowercase only), `write_atomic`; `Defaults` moved to settings.rs with `apply_to`, so a new synced field is added in one place.

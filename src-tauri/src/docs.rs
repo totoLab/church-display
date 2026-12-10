@@ -18,6 +18,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
+use crate::util::{is_hash, now_ms, sha256, write_atomic};
 
 /// How a page is laid out on the screen. Stretching is left out on purpose: it distorts text.
 pub const FITS: [&str; 3] = ["fit", "fill", "width"];
@@ -88,21 +89,6 @@ pub struct Docs {
     pending: HashMap<String, PathBuf>,
 }
 
-pub fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
-
-fn valid_hash(h: &str) -> bool {
-    h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-}
-
-/// Write via a temp name and rename, so a crash never leaves half a file under the real name.
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let tmp = path.with_extension("part");
-    fs::write(&tmp, bytes)?;
-    fs::rename(&tmp, path)
-}
-
 fn bad(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, msg)
 }
@@ -116,7 +102,7 @@ impl Docs {
     }
 
     fn save(&self) -> io::Result<()> {
-        write_atomic(&self.dir.join("index.json"), &serde_json::to_vec(&self.list)?)
+        write_atomic(&self.dir, "index.json", &serde_json::to_vec(&self.list)?)
     }
 
     /// Most recently used first.
@@ -136,7 +122,7 @@ impl Docs {
 
     /// The document's file, if it is still there.
     pub fn file(&self, hash: &str) -> Option<PathBuf> {
-        if !valid_hash(hash) {
+        if !is_hash(hash) {
             return None;
         }
         let linked = self.pending.get(hash).cloned().or_else(|| self.get(hash).filter(|d| !d.path.is_empty()).map(|d| PathBuf::from(&d.path)));
@@ -147,7 +133,7 @@ impl Docs {
     }
 
     pub fn thumb(&self, hash: &str, page: usize) -> Option<PathBuf> {
-        valid_hash(hash).then(|| self.dir.join(hash).join(format!("{page}.jpg"))).filter(|p| p.exists())
+        is_hash(hash).then(|| self.dir.join(hash).join(format!("{page}.jpg"))).filter(|p| p.exists())
     }
 
     /// Take note of a file on this PC. Answers its id, and the document if it is already in the list (then there is
@@ -225,7 +211,7 @@ impl Docs {
         }
         let dir = self.dir.join(hash);
         fs::create_dir_all(&dir)?;
-        write_atomic(&dir.join(format!("{page}.jpg")), jpeg)
+        write_atomic(&dir, &format!("{page}.jpg"), jpeg)
     }
 
     /// Mark as just used (shown on air or dropped again). Answers the document.
@@ -258,7 +244,7 @@ impl Docs {
         if listed {
             self.save()?;
         }
-        if valid_hash(hash) {
+        if is_hash(hash) {
             for e in EXTS {
                 let _ = fs::remove_file(self.dir.join(format!("{hash}.{e}")));
             }
@@ -273,11 +259,6 @@ fn kind_of(path: &Path) -> io::Result<&'static str> {
     let mut head = Vec::new();
     fs::File::open(path)?.take(16).read_to_end(&mut head)?;
     sniff(&head).ok_or_else(|| bad("formato non supportato: usa PDF, MP4 o WebM"))
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// A margin box must be inside the page and not degenerate; anything else means "no trim" for that page.

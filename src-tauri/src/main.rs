@@ -7,6 +7,7 @@ mod import;
 mod settings;
 mod sync;
 mod update;
+mod util;
 
 use axum::{
     body::Bytes,
@@ -325,6 +326,18 @@ impl Core {
         let saved = serde_json::to_string(&r).map_err(|e| e.to_string()).and_then(|j| self.db.lock().unwrap().add_sync_round(&j, LOG_ROUNDS).map_err(|e| e.to_string()));
         if let Err(e) = saved {
             eprintln!("could not save the sync log: {e}");
+        }
+    }
+
+    /// Not what the newest round of the log already says (a folder that stays offline fails every round).
+    fn is_new_error(&self, msg: &str) -> bool {
+        self.rounds().first().is_none_or(|r| r.error != msg)
+    }
+
+    /// Log a failed round, unless the log already ends with the same error.
+    fn log_error_once(&self, msg: &str) {
+        if self.is_new_error(msg) {
+            self.log_round(Round { at: util::now_ms(), pushed: 0, applied: vec![], more: 0, error: msg.into() });
         }
     }
 
@@ -1110,7 +1123,7 @@ fn answer_away(core: &Core, keep: bool) -> Result<(), String> {
         return Ok(()); // already answered
     }
     if keep {
-        core.db.lock().unwrap().set_sync_ok(docs::now_ms()).map_err(|e| e.to_string())?;
+        core.db.lock().unwrap().set_sync_ok(util::now_ms()).map_err(|e| e.to_string())?;
     } else {
         // Never wipe what can't be rebuilt: the folder must be there, and a backup comes first.
         let folder = core.db.lock().unwrap().sync_folder().map_err(|e| e.to_string())?;
@@ -1178,10 +1191,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
             Err(e) => {
                 let msg = format!("{BACKUP_FAILED}{e}");
                 eprintln!("{msg}");
-                if core.rounds().first().is_none_or(|r| r.error != msg) {
-                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-                    core.log_round(Round { at: now, pushed: 0, applied: vec![], more: 0, error: msg.clone() });
-                }
+                core.log_error_once(&msg);
                 core.set_sync(|s| {
                     s.backup_error = msg.clone();
                     if !s.folder.is_empty() {
@@ -1201,7 +1211,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
             };
             let result = sync::run(&core.db, std::path::Path::new(&folder), &core.assets, &report);
             core.set_sync(|s| (s.progress, s.busy) = (None, String::new()));
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+            let now = util::now_ms();
             match result {
                 Ok(sync::Outcome { away: Some(unsent), .. }) => {
                     let items = {
@@ -1219,7 +1229,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                     applied.truncate(LOG_ITEMS);
                     // Files held back are retried every round: log them when they change, not every 2 minutes.
                     let problems = std::mem::take(&mut o.problems).join("; ");
-                    let news = !problems.is_empty() && core.rounds().first().is_none_or(|r| r.error != problems);
+                    let news = !problems.is_empty() && core.is_new_error(&problems);
                     if o.pushed > 0 || !applied.is_empty() || news {
                         core.log_round(Round { at: now, pushed: o.pushed, applied, more, error: problems.clone() });
                     }
@@ -1229,9 +1239,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                 Err(e) => {
                     eprintln!("sync: {e}");
                     // A folder that stays offline fails every round: log it once, not every 2 minutes.
-                    if core.rounds().first().is_none_or(|r| r.error != e.to_string()) {
-                        core.log_round(Round { at: now, pushed: 0, applied: vec![], more: 0, error: e.to_string() });
-                    }
+                    core.log_error_once(&e.to_string());
                     core.set_sync(|s| (s.state, s.message) = ("error".into(), e.to_string()));
                 }
             }
@@ -1325,15 +1333,13 @@ fn image_type(b: &[u8]) -> Option<&'static str> {
 
 /// Store an image by its SHA-256 (same name on every machine, so sync can share it as `assets/<sha256>`).
 async fn upload_asset(State(core): State<Shared>, body: Bytes) -> Response {
-    use sha2::{Digest, Sha256};
     if image_type(&body).is_none() {
         return err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "usa un'immagine PNG, JPEG, WebP o GIF");
     }
-    let hash: String = Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
+    let hash = util::sha256(&body);
     let path = core.assets.join(&hash);
     if !path.exists() {
-        let tmp = path.with_extension("part");
-        if let Err(e) = std::fs::write(&tmp, &body).and_then(|_| std::fs::rename(&tmp, &path)) {
+        if let Err(e) = util::write_atomic(&core.assets, &hash, &body) {
             return err(StatusCode::INTERNAL_SERVER_ERROR, e);
         }
     }
@@ -1341,7 +1347,7 @@ async fn upload_asset(State(core): State<Shared>, body: Bytes) -> Response {
 }
 
 async fn get_asset(State(core): State<Shared>, Path(hash): Path<String>) -> Response {
-    if hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+    if !util::is_hash(&hash) {
         return StatusCode::NOT_FOUND.into_response();
     }
     match std::fs::read(core.assets.join(&hash)) {

@@ -11,8 +11,9 @@
 //! Assets are checked against their name when copied: a damaged copy is dropped, so a good one can take its place.
 use crate::db::{BibleRef, Db, Entry, Touched};
 use crate::import::{json_bible, Bible};
+use crate::util::{is_hash, now_ms, sha256, write_atomic};
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -37,26 +38,8 @@ fn stuck(path: &Path) -> bool {
     fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d > STUCK)
 }
 
-fn sha256(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
-}
-
 fn other(e: impl ToString) -> io::Error {
     io::Error::other(e.to_string())
-}
-
-fn is_hash(name: &str) -> bool {
-    name.len() == 64 && name.chars().all(|c| c.is_ascii_hexdigit())
-}
-
-/// Write `bytes` to `dir/name` via a temp file, so readers never see it half-written.
-fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
-    let tmp = dir.join(format!(".{name}.tmp"));
-    let mut f = fs::File::create(&tmp)?;
-    f.write_all(bytes)?;
-    f.sync_all()?;
-    fs::rename(&tmp, dir.join(name))
 }
 
 /// Assets `from` has and `to` lacks.
@@ -99,7 +82,7 @@ const BEAT_MS: u64 = 24 * 3600 * 1000;
 const HELD: &str = "modifiche trattenute: nessuna notizia dagli altri PC da oltre 30 giorni";
 
 fn beat(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<()> {
-    let (name, now, pushed) = (format!("{machine}{ALIVE}"), crate::docs::now_ms(), db.lock().unwrap().pushed().map_err(other)?);
+    let (name, now, pushed) = (format!("{machine}{ALIVE}"), now_ms(), db.lock().unwrap().pushed().map_err(other)?);
     let old = fs::read_to_string(changes.join(&name)).unwrap_or_default();
     let mut it = old.split_whitespace();
     let (at, had) = (it.next().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0), it.next().unwrap_or_default());
@@ -258,7 +241,7 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
         for (_, _, key) in &beats {
             db.mark_seen(key).map_err(other)?;
         }
-        db.set_sync_ok(crate::docs::now_ms()).map_err(other)?;
+        db.set_sync_ok(now_ms()).map_err(other)?;
     }
     beat(db, &changes, &machine)?;
     for name in &out.touched.skipped {
@@ -643,7 +626,7 @@ mod tests {
     #[test]
     fn silent_mirror_holds_edits_and_asks() {
         let (a, b, fa, fb, assets) = pair("away");
-        b.lock().unwrap().set_sync_ok(crate::docs::now_ms() - LONG_AGO).unwrap();
+        b.lock().unwrap().set_sync_ok(now_ms() - LONG_AGO).unwrap();
         b.lock().unwrap().save_song(&song("s1", "B offline")).unwrap();
         let before = jsonl(&fb);
         let o = run(&b, &fb, &assets, &|_| {}).unwrap();
@@ -658,7 +641,7 @@ mod tests {
         assert_eq!((jsonl(&fb), b.lock().unwrap().song("s1").unwrap().unwrap().title.as_str()), (before + 1, "B offline")); // nothing in or out
 
         // «Invia le mie modifiche»: the round goes on as usual, last edit wins.
-        b.lock().unwrap().set_sync_ok(crate::docs::now_ms()).unwrap();
+        b.lock().unwrap().set_sync_ok(now_ms()).unwrap();
         let o = run(&b, &fb, &assets, &|_| {}).unwrap();
         assert!(o.away.is_none() && o.pushed == 1 && o.touched.songs);
         for d in [fa, fb, assets] {
@@ -685,7 +668,7 @@ mod tests {
     #[test]
     fn first_back_after_a_break_not_asked() {
         let (a, b, fa, fb, assets) = pair("break");
-        let old = crate::docs::now_ms() - LONG_AGO;
+        let old = now_ms() - LONG_AGO;
         a.lock().unwrap().set_sync_ok(old).unwrap();
         b.lock().unwrap().set_sync_ok(old).unwrap();
         a.lock().unwrap().save_song(&song("s2", "A summer")).unwrap();
