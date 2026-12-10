@@ -91,9 +91,6 @@ fn read_file(path: &Path, count: usize) -> Option<Vec<Entry>> {
     (entries.len() == count).then_some(entries)
 }
 
-/// One sync round: copy assets both ways, push this PC's new changes, merge the other PCs' files.
-/// The database lock is only held for the database work, never while files are copied.
-/// `progress` gets the round's percentage after each step (a file copied or read, the push, the merge).
 /// This PC's heartbeat in `changes/`: "<Unix ms> <last HLC pushed>", rewritten daily or after a push, so the others hear
 /// from it even when it edits nothing. Not `.jsonl`: older versions ignore it.
 const ALIVE: &str = ".alive";
@@ -114,6 +111,10 @@ fn beat(db: &Mutex<Db>, changes: &Path, machine: &str) -> io::Result<()> {
 
 /// How long without news from the other PCs before their new files make this PC ask about its own edits (`Db::away`).
 pub const AWAY_MS: u64 = 30 * 24 * 3600 * 1000;
+
+/// One sync round: copy assets both ways, push this PC's new changes, merge the other PCs' files.
+/// The database lock is only held for the database work, never while files are copied.
+/// `progress` gets the round's percentage after each step (a file copied or read, the push, the merge).
 
 pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) -> io::Result<Outcome> {
     if !folder.is_dir() {

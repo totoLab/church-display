@@ -40,7 +40,7 @@ pub fn list(dir: &Path) -> Vec<Item> {
         .filter_map(|f| {
             let name = f.file_name().to_string_lossy().to_string();
             let stem = name.strip_prefix("library-")?.strip_suffix(".sqlite")?;
-            let (at, kind) = stem.split_at(stem.find('-').and_then(|_| stem.get(..17)).map_or(stem.len(), |a| a.len()));
+            let (at, kind) = (stem.get(..17)?, &stem[17..]); // `2026-12-05_110203`, then `-manual` or nothing
             let kind = match kind.trim_start_matches('-') {
                 "" => "auto",
                 k @ ("manual" | "restore" | "update") => k,

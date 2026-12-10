@@ -350,7 +350,6 @@ impl Db {
         Ok(true)
     }
 
-    /// Import many songs in one transaction (VideoPsalm import). Unchanged songs log nothing. Returns how many changed.
     /// How an imported song fits the library: "present" (this song is or was here: same id, even if deleted since, so an
     /// import never undoes an edit or a delete), "duplicate" (another song has its number in that songbook) or "new".
     pub fn song_fit(&self, s: &Song) -> Result<&'static str> {
@@ -363,6 +362,7 @@ impl Db {
         Ok(if taken { "duplicate" } else { "new" })
     }
 
+    /// Import many songs in one transaction (VideoPsalm import). Unchanged songs log nothing. Returns how many changed.
     pub fn import_songs(&mut self, songs: &[Song]) -> Result<usize> {
         self.conn.execute_batch("BEGIN")?;
         let r = songs.iter().try_fold(0, |n, s| Ok(n + self.save_song(s)? as usize));
@@ -725,10 +725,13 @@ impl Db {
         Ok(true)
     }
 
-    /// Remove a stored Bible. The active one can't be removed (switch first). `log` = deleted here, not by sync.
+    /// Remove a stored Bible (one already gone counts as removed). The active one can't be removed (switch first): `false`. `log` = deleted here, not by sync.
     pub fn delete_bible(&mut self, translation: &str, log: bool) -> Result<bool> {
-        if self.meta("bible")?.as_deref() == Some(translation) || self.bible_hash(translation)?.is_none() {
+        if self.meta("bible")?.as_deref() == Some(translation) {
             return Ok(false);
+        }
+        if self.bible_hash(translation)?.is_none() {
+            return Ok(true); // already gone
         }
         self.conn.execute("DELETE FROM bible_verses WHERE translation = ?1", [translation])?;
         self.conn.execute("DELETE FROM bibles WHERE translation = ?1", [translation])?;
@@ -888,7 +891,7 @@ impl Db {
         self.conn.prepare("SELECT book, count(*) FROM songs GROUP BY book ORDER BY book")?.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?.collect()
     }
 
-    // ---- settings (this machine only; not part of the change log) ----
+    // ---- settings (saved as one value per PC; themes and defaults are also logged, so they sync) ----
 
     /// Saved settings, or the defaults on first run. Unreadable settings (e.g. from a newer version) also fall back.
     pub fn settings(&self) -> Result<Settings> {
@@ -959,9 +962,8 @@ impl Db {
         Ok(())
     }
 
-    // ---- Bibles (imported files, read-only; not part of the change log) ----
+    // ---- Bibles (verses are read-only; adding, choosing and deleting a Bible is logged) ----
 
-    /// Import a translation and make it the active one, replacing the previous one.
     /// Store a Bible's verses (replacing an older copy of the same translation; other translations stay), not logged.
     pub fn store_bible(&mut self, b: &Bible, hash: &str) -> Result<()> {
         let tx = self.conn.transaction()?;

@@ -140,8 +140,6 @@ struct AwayItem {
     deleted: bool,
 }
 
-/// A PC offline longer than this, with edits it never sent, asks before syncing.
-
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 enum Cmd {
@@ -513,7 +511,7 @@ async fn songs(State(core): State<Shared>, Query(sq): Query<SongQuery>) -> Respo
     let book = sq.book.filter(|b| !b.is_empty());
     match core.db.lock().unwrap().search(sq.q.as_deref().unwrap_or(""), book.as_deref(), sq.limit.unwrap_or(100).min(2000)) {
         Ok(list) => Json(list).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 
@@ -723,7 +721,7 @@ struct LookupQuery {
 
 async fn bible_lookup(State(core): State<Shared>, Query(q): Query<LookupQuery>) -> Response {
     let bible = core.bible.read().unwrap();
-    let Some(b) = bible.as_ref() else { return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "nessuna Bibbia importata" }))).into_response() };
+    let Some(b) = bible.as_ref() else { return err(StatusCode::NOT_FOUND, "nessuna Bibbia importata") };
     match b.lookup(&q.q) {
         Ok(r) => Json(serde_json::json!({ "book": r.book, "name": b.book_name(r.book), "chapter": r.chapter, "verse": r.verse, "to": r.to })).into_response(),
         // Not a reference: maybe words from a verse.
@@ -1328,14 +1326,14 @@ fn image_type(b: &[u8]) -> Option<&'static str> {
 async fn upload_asset(State(core): State<Shared>, body: Bytes) -> Response {
     use sha2::{Digest, Sha256};
     if image_type(&body).is_none() {
-        return (StatusCode::UNSUPPORTED_MEDIA_TYPE, Json(serde_json::json!({ "error": "usa un'immagine PNG, JPEG, WebP o GIF" }))).into_response();
+        return err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "usa un'immagine PNG, JPEG, WebP o GIF");
     }
     let hash: String = Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
     let path = core.assets.join(&hash);
     if !path.exists() {
         let tmp = path.with_extension("part");
         if let Err(e) = std::fs::write(&tmp, &body).and_then(|_| std::fs::rename(&tmp, &path)) {
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": e.to_string() }))).into_response();
+            return err(StatusCode::INTERNAL_SERVER_ERROR, e);
         }
     }
     Json(serde_json::json!({ "hash": hash })).into_response()
@@ -1376,9 +1374,6 @@ fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn st
     Ok((db, bible))
 }
 
-/// The packaged app's pages are served from `tauri.localhost` (Windows) or `tauri://` (Linux), so their calls to this
-/// server are cross-origin and the webview drops the replies without these headers. Only those two origins are allowed,
-/// so a website open in a browser can't read the library.
 #[derive(Deserialize)]
 struct AutoBody {
     on: bool,
@@ -1425,16 +1420,32 @@ fn local_only(path: &str) -> bool {
     ["/api/sync/", "/api/backups", "/api/update/"].iter().any(|p| path.starts_with(p))
 }
 
+/// A POST from a web page open in a browser on this PC also comes from loopback, and a form POST needs no preflight.
+/// So a request that names an origin must be the app's own pages or this server's (phones, the page it serves).
+fn origin_ok(origin: Option<&[u8]>, host: Option<&[u8]>) -> bool {
+    match origin {
+        None => true, // not a browser page (curl, the app's own requests without Origin)
+        Some(o) => matches!(o, b"http://tauri.localhost" | b"tauri://localhost") || host.is_some_and(|h| o.strip_prefix(b"http://") == Some(h)),
+    }
+}
+
 /// Sync and backups change or wipe the whole library, an update restarts the app: only from this PC (its window talks to 127.0.0.1), never from a
 /// phone on the Wi-Fi (no PIN). In `vite` dev every request comes through the proxy, so this doesn't apply there.
 async fn pc_only(axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, req: Request, next: Next) -> Response {
     let p = req.uri().path();
-    if req.method() == Method::POST && local_only(p) && !peer.ip().is_loopback() {
-        return err(StatusCode::FORBIDDEN, "Si può fare solo dal PC");
+    if req.method() == Method::POST && local_only(p) {
+        let h = req.headers();
+        let origin = h.get(header::ORIGIN).map(|v| v.as_bytes());
+        if !peer.ip().is_loopback() || !origin_ok(origin, h.get(header::HOST).map(|v| v.as_bytes())) {
+            return err(StatusCode::FORBIDDEN, "Si può fare solo dal PC");
+        }
     }
     next.run(req).await
 }
 
+/// The packaged app's pages are served from `tauri.localhost` (Windows) or `tauri://` (Linux), so their calls to this
+/// server are cross-origin and the webview drops the replies without these headers. Only those two origins are allowed,
+/// so a website open in a browser can't read the library.
 async fn app_cors(req: Request, next: Next) -> Response {
     let origin = req.headers().get(header::ORIGIN)
         .filter(|o| matches!(o.as_bytes(), b"http://tauri.localhost" | b"tauri://localhost")).cloned();
@@ -1643,5 +1654,16 @@ mod tests {
     fn phones_cannot_install_updates() {
         assert!(super::local_only("/api/update/install") && super::local_only("/api/update/auto"));
         assert!(!super::local_only("/api/songs"));
+    }
+
+    #[test]
+    fn web_pages_cannot_post_to_the_pc_only_routes() {
+        use super::origin_ok;
+        assert!(origin_ok(None, Some(b"127.0.0.1:7777")));
+        assert!(origin_ok(Some(b"http://127.0.0.1:7777"), Some(b"127.0.0.1:7777")));
+        assert!(origin_ok(Some(b"http://tauri.localhost"), Some(b"127.0.0.1:7777")));
+        assert!(!origin_ok(Some(b"https://evil.example"), Some(b"127.0.0.1:7777")));
+        assert!(!origin_ok(Some(b"http://evil.example"), Some(b"127.0.0.1:7777")));
+        assert!(!origin_ok(Some(b"null"), None));
     }
 }

@@ -1,0 +1,4 @@
+# 2026-12-10: backend review, PR 1
+
+Reviewed the Rust core for readability and cleanliness. Fixed: Origin check on PC-only POSTs (see decisions), `delete_bible` of a Bible already gone counts as done (the route's "in use" message was wrong for it), JSON `{error}` everywhere, stale comments. Left: the backups folder path still goes to phones (Settings shows it).
+Planned next: shared helpers, `sync::run` split, one `ApiError` type, split main.rs.
