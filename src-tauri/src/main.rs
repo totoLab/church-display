@@ -185,7 +185,7 @@ async fn set_folder(core: Shared, folder: String) -> Result<(), String> {
         let _job = core.job.lock().unwrap();
         core.db.lock().unwrap().set_sync_folder(&folder).map_err(|e| e.to_string())?;
         let state = if folder.is_empty() { SyncStatus::Off } else { SyncStatus::Ok };
-        core.set_sync(|s| *s = SyncState { folder, state: state.into(), ..Default::default() });
+        core.set_sync(|s| *s = SyncState { folder, state, ..Default::default() });
         Ok(())
     };
     tokio::task::spawn_blocking(set).await.map_err(|e| e.to_string())?
