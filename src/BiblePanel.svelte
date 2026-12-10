@@ -3,6 +3,7 @@
   import { t } from './i18n.js';
   import { send, api, post, live } from './live.svelte.js';
   import { MediaQuery } from 'svelte/reactivity';
+  import { tick } from 'svelte';
 
   // `compact`: touch layout (big buttons); on a phone the pickers come one at a time (`stepped`), on a tablet side by side. `onshown`: called after a verse is sent live.
   // `onlive(book, chapter, verse)`: double click on a verse with preview on puts it straight on air.
@@ -13,6 +14,10 @@
   let ref = $state('');
   let found = $state(null); // lookup result for what is typed
   let error = $state('');
+  let hits = $state([]); // not a reference: verses containing the typed words
+  let hi = $state(0); // the hit Enter shows; ↓ ↑ move it
+  let panel;
+  let searching = $state(false); // the lookup is taking long enough to say so
   let sel = $state({ book: null, chapter: null, verse: null });
   let step = $state('book'); // stepped only: book | chapter | verse
   // A tablet (both sides ≥ 600 px) has room for book | chapter | verse at once; a phone, either way round, doesn't.
@@ -40,17 +45,28 @@
     const q = ref.trim();
     if (!q) {
       found = null;
+      hits = [];
       error = asked = '';
+      searching = false;
       return;
     }
+    let slow;
     const timer = setTimeout(async () => {
-      const r = await api('/api/bible/lookup', { q });
+      // Only after a moment: a reference answers at once and a spinner would just blink.
+      slow = setTimeout(() => (searching = true), 150);
+      const r = await api('/api/bible/lookup', { q }).finally(() => clearTimeout(slow));
       if (ref.trim() !== q) return;
+      searching = false;
       asked = q;
       found = r.error ? null : r;
       error = r.error ?? '';
+      hits = r.verses ?? [];
+      hi = 0;
     }, 150);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(slow);
+    };
   });
 
   // Traditional sections of the 66-book canon, by book number; each gets a colour (`--c1`…`--c5`).
@@ -86,14 +102,20 @@
   /** Shows what is typed (looked up now if the live answer is behind the typing); true if a verse went on air. */
   async function submit() {
     const q = ref.trim();
-    const r = q === asked ? found : q && (await api('/api/bible/lookup', { q }));
-    if (!r || r.error) return false;
-    show(r.book, r.chapter, r.verse);
+    const r = q === asked ? (found ?? hits[hi]) : q && (await api('/api/bible/lookup', { q }));
+    const v = r?.error ? r.verses?.[0] : r;
+    if (!v) return false;
+    show(v.book, v.chapter, v.verse);
     return true;
   }
-  // Enter shows the verse and leaves the box, so the arrows go verse by verse; Esc clears and leaves.
+  // Enter shows the verse (of several found, the one picked with ↓ ↑, the first by default) and leaves the box,
+  // so the arrows go verse by verse; Esc clears and leaves.
   async function onkey(e) {
-    if (e.key === 'Enter') {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) {
+      e.preventDefault();
+      hi = Math.max(0, Math.min(hits.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1)));
+      tick().then(() => panel.querySelector('.hits .hi')?.scrollIntoView({ block: 'nearest' }));
+    } else if (e.key === 'Enter') {
       const box = e.currentTarget;
       if (await submit()) box.blur();
     } else if (e.key === 'Escape') {
@@ -113,7 +135,7 @@
   const label = $derived(found ? `${found.name} ${found.chapter}:${found.verse}${found.to > found.verse ? '-' + found.to : ''}` : '');
 </script>
 
-<div class="panel scrolls" class:flush={!compact} class:compact class:stepped class:sidebyside={compact && !stepped}>
+<div class="panel scrolls" class:flush={!compact} class:compact class:stepped class:sidebyside={compact && !stepped} bind:this={panel}>
   {#if saved.length > 1}
     <div class="which">
       <label for="bible-which">{t('Bibbia')}</label>
@@ -122,7 +144,7 @@
       </select>
     </div>
   {/if}
-  <label for="bible-ref">{t('Scrivi il riferimento')}</label>
+  <label for="bible-ref">{t('Riferimento o parole del versetto')}</label>
   <div class="row">
     <div class="search">
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
@@ -132,8 +154,12 @@
     {#if compact}<button class="on go" disabled={!found} onclick={submit}><Icon name="play" />{t('Mostra')}</button>{/if}
   </div>
   <div class="say">
-    {#if found}
+    {#if searching}
+      <div class="hint searching" role="status"><Icon name="refresh" />{t('Cerco…')}</div>
+    {:else if found}
       <div class="resolved">→ {label}</div>
+    {:else if hits.length}
+      <div class="hint">{t('Versetti con queste parole')}{#if !compact}<br />{t('↓ ↑ per scegliere · Invio per mostrare')}{/if}</div>
     {:else if error}
       <div class="err">{error}</div>
     {:else}
@@ -142,6 +168,15 @@
   </div>
   {#if !translation && books.length === 0}<div class="err">{t('Nessuna Bibbia importata')}</div>{/if}
 
+  {#if hits.length}
+    <div class="hits">
+      {#each hits as h, i (`${h.book} ${h.chapter} ${h.verse}`)}
+        <button class:hi={i === hi} onclick={() => show(h.book, h.chapter, h.verse)} ondblclick={() => onpreview && onlive?.(h.book, h.chapter, h.verse)}>
+          <b>{h.name} {h.chapter}:{h.verse}</b><span>{h.text}</span>
+        </button>
+      {/each}
+    </div>
+  {:else}
   <div class="or"><span>{t('oppure scegli')}</span></div>
 
   {#if stepped}
@@ -197,6 +232,7 @@
       </div>
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>
@@ -223,6 +259,12 @@
   .resolved { font-weight: 600; color: var(--accent-ink); }
   .err { font-weight: 600; color: var(--live-ink); }
   .hint { font-size: 0.85rem; color: var(--muted); text-wrap: pretty; }
+  .searching { display: flex; align-items: center; gap: 6px; }
+  .searching :global(.icon) { animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .searching :global(.icon) { animation-duration: 2s; } }
+  /* Phone held sideways hides the examples hint below; this one stays. */
+  .stepped .say .hint.searching { display: flex; }
   .hint.wide { grid-column: 1 / -1; }
   .or { display: flex; align-items: center; gap: 8px; }
   .or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
@@ -234,6 +276,11 @@
   .grid button { height: 36px; padding: 0 8px; border-radius: 8px; font-size: 0.9rem; font-weight: 500; }
   .books button { text-align: left; font-size: 0.85rem; padding: 0 8px; line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; }
   .nums button { padding: 0; }
+  .hits { display: flex; flex-direction: column; gap: 4px; }
+  .hits button { display: flex; flex-direction: column; align-items: flex-start; flex: none; height: auto; padding: 8px 10px; text-align: left; font-weight: 400; font-size: 0.85rem; }
+  .hits span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .compact .hits button { font-size: 1rem; }
+  .panel:not(.compact) .hits button.hi { box-shadow: inset 0 0 0 2px var(--accent); }
   .testament { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--chip); border-radius: 10px; }
   .testament button { height: 40px; border: 0; background: transparent; font-weight: 600; font-size: 0.9rem; padding: 0 6px; }
   .testament button.primary { background: var(--accent); color: #fff; }
@@ -269,6 +316,7 @@
     .stepped .say .hint { display: none; }
     .stepped .steps { grid-template-columns: 1fr; }
     .stepped .steps button { height: 44px; }
+    .stepped .hits { grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow-y: auto; }
     .stepped .pickers { grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow-y: auto; }
     .stepped .nums { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   }

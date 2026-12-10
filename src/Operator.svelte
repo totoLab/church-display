@@ -233,7 +233,7 @@
     [t('Cercare'), [
       ['Ctrl K', t('vai alla casella di ricerca')],
       ['Ctrl ←  /  Ctrl →', t('scheda precedente / successiva: Canti, Bibbia, File (anche Ctrl 1 … 3)')],
-      ['↓  ↑', t('nei risultati: scegli il canto')],
+      ['↓  ↑', t('nei risultati: scegli il canto o il versetto')],
       [t('Invio'), t('mostra il canto scelto o il versetto scritto')],
     ]],
     [t('Anteprima'), [

@@ -121,6 +121,23 @@ Its public pages document **no API, SDK or import/export format**, so the design
 - One verse per slide, never split: a long verse shrinks to fit. Next/previous verse continues
   past the selected range (preachers go off-script).
 
+## Search (fuzzy)
+People type live, under time pressure, half-remembering. Exact word-prefix matches always come first; the looser
+matches below only fill in after them (see kb/database.md "Search").
+Done (2026-12-10): case and accents ignored, matches inside words (trigram `songs_tri`), typos in a word, including
+two swapped letters and the unfinished last word (`songs_vocab` + `bible::distance`), Bible book-name typos (the
+closest book wins). Numbers are always exact.
+
+Only if needed (wait for real complaints):
+- **One wrong word** (`il dio è il mio pastore` for `signore`): a last pass keeping songs that match all words but one.
+- **Speed:** the typo pass reads `songs_vocab` on every search. Cache it in memory, refreshed in `apply_song`,
+  only if it measures slow on the full library (time it once against `samples/`).
+- Dropped apostrophe (`dellamore` for `dell'amore`); sorting typo hits by distance.
+
+**Verse search** (done 2026-12-10): words typed in the reference box that aren't a reference find verses in the active
+translation (`pastore manchera` → Sal 23:1), same rules as songs, up to 20 results in book order (exact ones first),
+on the PC and the phone. It scans the verses in memory (~100 ms on a whole Bible), no FTS table.
+
 ## PDF display (M2)
 A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, the slide list and the remote work unchanged.
 - **Rendering:** pdf.js (`pdfjs-dist` legacy build, worker, standard fonts and cMaps bundled: no CDN during a service) in the
