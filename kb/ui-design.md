@@ -104,7 +104,8 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   Ctrl ← / Ctrl → step through Canti / Bibbia / File (no wrap; also Ctrl 1 / 2 / 3) and focus that search; not in
   the editor's fields (word jump). Ctrl O opens the file picker in File.
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);
-  in the Bible box Enter shows the typed reference. Enter then leaves the box, so the arrows drive the slides at once;
+  in the Bible box Enter shows the typed reference, or, when words found several verses, the one picked with ↓ ↑
+  (the first by default). Enter then leaves the box, so the arrows drive the slides at once;
   Esc clears the box and leaves it.
 - **Preview** (only while one is open and the editor is closed): Enter = put the picked slide on air · Esc = close.
   Not on a focused button (Enter would click it), so a clicked song/verse button is blurred when the preview opens.
