@@ -3,6 +3,33 @@ use crate::import::{Bible, Verse};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+/// Typos forgiven in a word of `len` letters.
+pub fn tolerance(len: usize) -> usize {
+    if len >= 7 { 2 } else { 1 }
+}
+
+/// Edits (insert, delete, change, swap of two neighbours) from `a` to `b`.
+/// Lengths more than 2 apart return just that difference: already past any `tolerance`.
+pub fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.len().abs_diff(b.len()) > 2 {
+        return a.len().abs_diff(b.len());
+    }
+    let (mut before, mut prev): (Vec<usize>, Vec<usize>) = (vec![], (0..=b.len()).collect());
+    for i in 1..=a.len() {
+        let mut cur = vec![i];
+        for j in 1..=b.len() {
+            let mut d = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + (a[i - 1] != b[j - 1]) as usize);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d = d.min(before[j - 2] + 1);
+            }
+            cur.push(d);
+        }
+        before = std::mem::replace(&mut prev, cur);
+    }
+    prev[b.len()]
+}
+
 /// Lowercase, accent-free, typographic apostrophes flattened. Used for every search.
 pub fn fold(s: &str) -> String {
     s.chars()
@@ -129,7 +156,27 @@ impl BibleIndex {
         }
         match hits.as_slice() {
             [one] => Ok(*one),
-            [] => Err(format!("libro «{name}» non trovato")),
+            [] => {
+                // A typo: close to a whole name, or to the start of one. The closest book wins.
+                let n = name.chars().count();
+                let off = |full: &str| distance(&name, full).min(distance(&name, &full.chars().take(n).collect::<String>()));
+                let typo: Vec<(usize, u8)> = self
+                    .books
+                    .iter()
+                    .map(|b| {
+                        let it: String = fold(&b.name).chars().filter(|c| !c.is_whitespace()).collect();
+                        let en = EN_NAMES.get(b.no as usize - 1).map(|n| n.replace(' ', "").to_lowercase()).unwrap_or_default();
+                        (off(&it).min(off(&en)), b.no)
+                    })
+                    .filter(|&(d, _)| n >= 4 && d <= tolerance(n))
+                    .collect();
+                let best = typo.iter().map(|t| t.0).min();
+                match typo.iter().filter(|t| Some(t.0) == best).collect::<Vec<_>>().as_slice() {
+                    [one] => Ok(one.1),
+                    [] => Err(format!("libro «{name}» non trovato")),
+                    _ => Err(format!("«{name}» è ambiguo")),
+                }
+            }
             _ => Err(format!("«{name}» è ambiguo")),
         }
     }
@@ -189,6 +236,30 @@ mod tests {
         assert!(b.lookup("gv 3 99").is_err()); // no verse 99
         assert!(b.lookup("zzz 1 1").is_err());
         assert!(b.lookup("").is_err());
+    }
+
+    #[test]
+    fn book_name_typos() {
+        let b = sample();
+        assert_eq!(b.lookup("giovani 3 16"), Ok(r(43, 3, 16, 16))); // closer to Giovanni than to 1 Giovanni
+        assert_eq!(b.lookup("1 giovani 1 5"), Ok(r(62, 1, 5, 5)));
+        assert_eq!(b.lookup("slami 2"), Ok(r(19, 2, 1, 1))); // swapped letters
+        assert!(b.lookup("slm 2").unwrap_err().contains("non trovato")); // too short to guess
+        // Two books equally close.
+        let two = BibleIndex::new(Bible { translation: "T".into(), verses: vec![Verse(8, "Marta".into(), 1, 1, "x".into()), Verse(9, "Marte".into(), 1, 1, "x".into())] });
+        assert!(two.lookup("marto 1").unwrap_err().contains("ambiguo"));
+    }
+
+    #[test]
+    fn typo_distance() {
+        assert_eq!(distance("pastore", "pastore"), 0);
+        assert_eq!(distance("pastroe", "pastore"), 1); // swap
+        assert_eq!(distance("pastor", "pastore"), 1); // missing
+        assert_eq!(distance("pastorre", "pastore"), 1); // extra
+        assert_eq!(distance("pastare", "pastore"), 1); // changed
+        assert_eq!(distance("città", "citta"), 1); // counts letters, not bytes; callers fold accents first
+        assert!(distance("pa", "pastore") > 2);
+        assert_eq!((tolerance(4), tolerance(6), tolerance(7)), (1, 1, 2));
     }
 
     #[test]

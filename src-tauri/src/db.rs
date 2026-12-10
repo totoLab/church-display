@@ -14,6 +14,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Result<T> = rusqlite::Result<T>;
 
+/// Fewer exact hits than this: also try inside words and typos.
+const FEW: usize = 8;
+
+/// Append the songs of `more` that `out` lacks, up to `limit`.
+fn add_new(out: &mut Vec<SongRef>, more: Vec<SongRef>, limit: usize) {
+    for r in more {
+        if out.len() < limit && !out.iter().any(|o| o.id == r.id) {
+            out.push(r);
+        }
+    }
+}
+
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS changes (
@@ -39,6 +51,10 @@ CREATE INDEX IF NOT EXISTS songs_order ON songs (book, number = 0, number, title
 CREATE VIRTUAL TABLE IF NOT EXISTS songs_fts USING fts5 (
     title, body, number, tokenize = 'unicode61 remove_diacritics 2'
 );
+-- Same rows, for matches inside words (`itta` finds `città`). rowid = songs.rowid.
+CREATE VIRTUAL TABLE IF NOT EXISTS songs_tri USING fts5 (title, body, tokenize = 'trigram remove_diacritics 1');
+-- Every word in the index, for the typo fallback.
+CREATE VIRTUAL TABLE IF NOT EXISTS songs_vocab USING fts5vocab (songs_fts, 'row');
 CREATE TABLE IF NOT EXISTS bible_verses (
     translation TEXT NOT NULL,
     book INTEGER NOT NULL,
@@ -206,6 +222,8 @@ impl Db {
     fn init(conn: Connection) -> Result<Self> {
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
         conn.execute_batch(SCHEMA)?;
+        // Libraries from before the in-word index: fill it once.
+        conn.execute_batch("INSERT INTO songs_tri (rowid, title, body) SELECT rowid, title, body FROM songs_fts WHERE NOT EXISTS (SELECT 1 FROM songs_tri)")?;
         // Libraries from before themes were synced: every existing change is a song.
         let has_kind: bool = conn.query_row("SELECT count(*) FROM pragma_table_info('changes') WHERE name = 'kind'", [], |r| r.get(0))?;
         if !has_kind {
@@ -493,7 +511,7 @@ impl Db {
         // log the discarded themes again, as the newest edits.
         self.conn.execute_batch(
             "BEGIN;
-             DELETE FROM changes; DELETE FROM songs; DELETE FROM songs_fts; DELETE FROM sync_seen;
+             DELETE FROM changes; DELETE FROM songs; DELETE FROM songs_fts; DELETE FROM songs_tri; DELETE FROM sync_seen;
              DELETE FROM bibles; DELETE FROM bible_verses;
              DELETE FROM meta WHERE key IN ('sync_pushed', 'bible', 'bible_hash');",
         )?;
@@ -751,6 +769,7 @@ impl Db {
         }
         if let Some((rowid, _)) = current {
             self.conn.execute("DELETE FROM songs_fts WHERE rowid = ?1", [rowid])?;
+            self.conn.execute("DELETE FROM songs_tri WHERE rowid = ?1", [rowid])?;
             self.conn.execute("DELETE FROM songs WHERE rowid = ?1", [rowid])?;
         }
         let Some(json) = latest else { return Ok(()) }; // deleted
@@ -766,6 +785,7 @@ impl Db {
             "INSERT INTO songs_fts (rowid, title, body, number) VALUES (?1, ?2, ?3, ?4)",
             params![self.conn.last_insert_rowid(), s.title, body, number],
         )?;
+        self.conn.execute("INSERT INTO songs_tri (rowid, title, body) VALUES (last_insert_rowid(), ?1, ?2)", params![s.title, body])?;
         Ok(())
     }
 
@@ -809,16 +829,62 @@ impl Db {
             let sql = format!("SELECT s.id, s.title, s.book, s.number FROM songs s WHERE ?1 IS NULL OR s.book = ?1 ORDER BY {order} LIMIT ?2");
             return self.conn.prepare(&sql)?.query_map(params![book, limit as i64], row)?.collect();
         }
-        let all = words.join(" ");
-        let in_title = format!("{{title number}} : ({all})");
-        let sql = format!(
-            "SELECT s.id, s.title, s.book, s.number FROM songs_fts f JOIN songs s ON s.rowid = f.rowid
-             WHERE songs_fts MATCH ?1 AND (?2 IS NULL OR s.book = ?2)
-             ORDER BY (lower(s.title) = lower(?5) OR (?6 > 0 AND s.number = ?6)) DESC,
-                      s.rowid NOT IN (SELECT rowid FROM songs_fts WHERE songs_fts MATCH ?3), {order}
-             LIMIT ?4"
-        );
-        self.conn.prepare(&sql)?.query_map(params![all, book, in_title, limit as i64, q.trim(), q.trim().parse::<u32>().unwrap_or(0)], row)?.collect()
+        let (num, trimmed) = (q.trim().parse::<u32>().unwrap_or(0), q.trim());
+        let run = |all: &str| -> Result<Vec<SongRef>> {
+            let in_title = format!("{{title number}} : ({all})");
+            let sql = format!(
+                "SELECT s.id, s.title, s.book, s.number FROM songs_fts f JOIN songs s ON s.rowid = f.rowid
+                 WHERE songs_fts MATCH ?1 AND (?2 IS NULL OR s.book = ?2)
+                 ORDER BY (lower(s.title) = lower(?5) OR (?6 > 0 AND s.number = ?6)) DESC,
+                          s.rowid NOT IN (SELECT rowid FROM songs_fts WHERE songs_fts MATCH ?3), {order}
+                 LIMIT ?4"
+            );
+            self.conn.prepare(&sql)?.query_map(params![all, book, in_title, limit as i64, trimmed, num], row)?.collect()
+        };
+        let mut out = run(&words.join(" "))?;
+        // Few hits: look inside words, then forgive typos. Both come after the exact matches.
+        let plain: Vec<&str> = q.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        if out.len() < FEW && plain.iter().all(|w| w.chars().count() >= 3 && !w.chars().all(|c| c.is_ascii_digit())) {
+            let inside = plain.iter().map(|w| format!("\"{w}\"")).collect::<Vec<_>>().join(" AND ");
+            let sql = format!(
+                "SELECT s.id, s.title, s.book, s.number FROM songs_tri f JOIN songs s ON s.rowid = f.rowid
+                 WHERE songs_tri MATCH ?1 AND (?2 IS NULL OR s.book = ?2)
+                 ORDER BY s.rowid NOT IN (SELECT rowid FROM songs_tri WHERE songs_tri MATCH ?4), {order} LIMIT ?3"
+            );
+            let more: Vec<SongRef> = self.conn.prepare(&sql)?.query_map(params![inside, book, limit as i64, format!("title : ({inside})")], row)?.collect::<Result<_>>()?;
+            add_new(&mut out, more, limit);
+        }
+        if out.len() < FEW {
+            let vocab: Vec<String> = self.conn.prepare("SELECT term FROM songs_vocab")?.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+            let fuzzy: Vec<String> = plain
+                .iter()
+                .enumerate()
+                .map(|(i, w)| {
+                    let w = crate::bible::fold(w);
+                    let n = w.chars().count();
+                    if w.chars().all(|c| c.is_ascii_digit()) {
+                        return format!("\"{w}\"");
+                    }
+                    let mut alt = vec![format!("\"{w}\"*")];
+                    if n >= 4 {
+                        let close = |t: &str| crate::bible::distance(&w, t) <= crate::bible::tolerance(n);
+                        // The last word may still be being typed: compare it with the start of longer terms too.
+                        // From 5 letters: with 4, one edit matches half the library (`lont` ~ `mont`…).
+                        let typing = i == plain.len() - 1 && n >= 5;
+                        alt.extend(vocab.iter().filter_map(|t| {
+                            if typing && t.chars().count() >= n && close(&t.chars().take(n).collect::<String>()) {
+                                Some(format!("\"{t}\"*"))
+                            } else {
+                                close(t).then(|| format!("\"{t}\""))
+                            }
+                        }));
+                    }
+                    format!("({})", alt.join(" OR "))
+                })
+                .collect();
+            add_new(&mut out, run(&fuzzy.join(" AND "))?, limit);
+        }
+        Ok(out)
     }
 
     /// Songbook names with their song counts, alphabetical.
@@ -972,7 +1038,59 @@ mod tests {
         assert_eq!(ids(db.search("citta", Some("Libro B"), 10).unwrap()), Vec::<String>::new());
         assert_eq!(ids(db.search("", Some("Libro B"), 10).unwrap()), ["d", "c"]); // numbered first, unnumbered last
         assert_eq!(ids(db.search("\"*:(", None, 10).unwrap()), ["b", "a", "d", "c"]); // FTS syntax can't break a query
+        assert_eq!(ids(db.search("itta", None, 10).unwrap()), ["a", "b"]); // inside a word
+        assert_eq!(ids(db.search("cittta", None, 10).unwrap()), ["a", "b"]); // a typo
         assert_eq!(db.songbooks().unwrap(), [("Libro A".into(), 2), ("Libro B".into(), 2)]);
+    }
+
+    #[test]
+    fn search_forgives_typos_after_exact_hits() {
+        let mut db = Db::memory().unwrap();
+        db.import_songs(&[
+            song("a", "L", 1, "Il pastore", "lontananza"),
+            song("b", "L", 2, "Il pastora", "x"),
+            song("c", "L", 230, "Salmo", "x"),
+            song("d", "L", 23, "Salmo", "x"),
+        ])
+        .unwrap();
+        let find = |q: &str| ids(db.search(q, None, 20).unwrap());
+        assert_eq!(find("salmo 23"), ["d"]); // numbers stay exact in the typo pass
+        assert_eq!(find("pastroe"), ["a", "b"]); // swapped letters (and `pastora`, 2 edits)
+        assert_eq!(find("lontna"), ["a"]); // typo in an unfinished last word
+        assert!(find("lontna pastore").is_empty()); // only the last word may be unfinished
+        assert_eq!(find("pastora"), ["b", "a"]); // exact before typo, despite library order
+        assert!(find("psa").is_empty()); // too short for the typo pass
+        assert!(find("to").is_empty()); // too short to match inside words
+        assert_eq!(find("tor"), ["a", "b"]);
+    }
+
+    #[test]
+    fn no_fallback_with_enough_exact_hits() {
+        let mut db = Db::memory().unwrap();
+        let mut songs: Vec<Song> = (1..FEW as u32).map(|i| song(&format!("e{i}"), "L", i, "Grazia", "x")).collect();
+        songs.push(song("typo", "L", 100, "Grazie", "x"));
+        db.import_songs(&songs).unwrap();
+        assert_eq!(db.search("grazia", None, 20).unwrap().len(), FEW); // 7 exact: the typo is added
+        db.save_song(&song("e8", "L", 8, "Grazia", "x")).unwrap();
+        assert!(!ids(db.search("grazia", None, 20).unwrap()).contains(&"typo".to_string()));
+    }
+
+    #[test]
+    fn in_word_index_follows_the_library() {
+        let mut db = library();
+        let find = |db: &Db, q: &str| ids(db.search(q, None, 10).unwrap());
+        db.save_song(&song("a", "Libro A", 2, "Montagna", "parole")).unwrap();
+        assert_eq!(find(&db, "ntagn"), ["a"]);
+        assert_eq!(find(&db, "itta"), ["b"]); // the old title is gone
+        db.delete_song("a").unwrap();
+        assert!(find(&db, "ntagn").is_empty());
+        // A library from before the index: filled on open.
+        db.conn.execute_batch("DELETE FROM songs_tri").unwrap();
+        let mut db = Db::init(db.conn).unwrap();
+        assert_eq!(find(&db, "itta"), ["b"]);
+        db.reset_synced().unwrap();
+        let rows: i64 = db.conn.query_row("SELECT count(*) FROM songs_tri", [], |r| r.get(0)).unwrap();
+        assert_eq!(rows, 0);
     }
 
     #[test]

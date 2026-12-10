@@ -23,7 +23,13 @@ Last edit wins = `max(hlc)` per song. Merging is idempotent (`INSERT OR IGNORE` 
 - Columns `title, body, number`. Each typed word becomes `"word"*` (prefix match); pure digits become `"12"` (exact, so `1` doesn't find 10–19).
   Words are always quoted, so FTS syntax typed by the user (`"`, `*`, `:`) can't break a query.
 - Title-first ranking: a second `MATCH '{title number} : (…)'` subquery; then library order (songbook, numbered by number, unnumbered last).
-- Behaviour change from the old in-memory scan: matches the start of words, not the middle (`citt` finds `città`, `itta` doesn't).
+- Exact (word-prefix) matches come first. With fewer than 8 of them, `search` appends, in this order: (1) matches inside words from `songs_tri`
+  (trigram, `remove_diacritics 1`, same rowids as `songs_fts`; only when every word has ≥ 3 letters and none is a number; title matches first), then
+  (2) typo matches: each word of ≥ 4 letters also matches any indexed word (read from the `songs_vocab` fts5vocab table) within 1 edit (2 from 7 letters; swapping two neighbours is 1),
+  in titles and lyrics. The last word, from 5 letters, is also compared with the start of longer words (still being typed;
+  at 4 letters `lont` would match `mont…`). Numbers stay exact. `songs_tri` is filled once on open for older libraries and kept in step in `apply_song`/reset.
+- Bible book names: if no alias or prefix matches, a name of ≥ 4 letters within the same tolerance of a book (whole name or its start) is accepted if one book is closer than all others (`genisi` → Genesi, `giovani` → Giovanni, not 1 Giovanni); a tie says «è ambiguo».
+- `bible::distance` / `tolerance` are the shared edit-distance helpers.
 
 ## Song editor API (see `main.rs`)
 - `GET /api/songs/{id}` → `{song, history:[{hlc, mine, song}]}`; `song` is `null` for a deleted song (history still there).

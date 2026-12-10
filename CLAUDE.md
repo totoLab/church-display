@@ -38,10 +38,11 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Buttons carry an icon next to their text label wherever it helps recognition (never icon-only except obvious arrows).
 
 ### Content
-- Songs: lyrics only (no chords), single language, no CCLI reporting. Songbooks are expandable toggles with their songs underneath (search keeps that grouping); searched by title, lyrics or song number. Songs inside a songbook are ordered by their VideoPsalm song number.
+- Songs: lyrics only (no chords), single language, no CCLI reporting. Songbooks are expandable toggles with their songs underneath (search keeps that grouping); searched by title, lyrics or song number, ignoring case and accents, also inside words and forgiving small typos (after the exact matches). Songs inside a songbook are ordered by their VideoPsalm song number.
 - Song list: songbook rows look clearly different from song rows and carry a colour (auto-picked from a fixed palette by name, changeable per songbook in Settings → Tema per contenuto next to its default theme; synced). Songbook and song rows are compact (more songs on screen); phone rows stay touch-sized.
 - Bible: several translations are kept side by side in the library; the operator switches the active one (only one on screen at a time, no side-by-side display). Importing or downloading a Bible adds it, never replaces another.
-- Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse).
+- Bible entry: fast typing (e.g. `gv 3 16`) **and** bible.com-style dropdown pickers (book → chapter → verse). Book names forgive small typos.
+- Bible verse search by words in the active translation (post-MVP), with the same forgiveness as song search.
 - Backgrounds: solid colour and image.
 - Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
 - Blank screen and logo screen. At startup the projector shows a blank screen by default; Settings → Schermo picks blank, logo or theme background (per PC).
