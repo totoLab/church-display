@@ -18,6 +18,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
+use crate::live::Kind;
 use crate::util::{is_hash, now_ms, sha256, write_atomic};
 
 /// How a page is laid out on the screen. Stretching is left out on purpose: it distorts text.
@@ -36,8 +37,8 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn pdf_kind() -> String {
-    "pdf".into()
+fn pdf_kind() -> Kind {
+    Kind::Pdf
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -52,9 +53,9 @@ pub struct Doc {
     pub missing: bool,
     /// File name without its extension.
     pub name: String,
-    /// "pdf" | "video".
+    /// `Pdf` or `Video`.
     #[serde(default = "pdf_kind")]
-    pub kind: String,
+    pub kind: Kind,
     /// Video only: length in seconds.
     #[serde(default)]
     pub duration: f64,
@@ -174,7 +175,7 @@ impl Docs {
             _ => name,
         };
         let name = if name.is_empty() { "Documento" } else { name }.to_string();
-        let kind = if video { "video" } else { "pdf" }.to_string();
+        let kind = if video { Kind::Video } else { Kind::Pdf };
         let linked = self.pending.get(&n.hash).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         // An older version of the same file (edited since) gives way to this one.
         let stale: Vec<String> = self.list.iter().filter(|d| !linked.is_empty() && d.path == linked && d.hash != n.hash).map(|d| d.hash.clone()).collect();
@@ -403,7 +404,7 @@ mod tests {
         assert!(docs.add(n(0.0)).is_err());
         assert!(docs.add(n(f64::INFINITY)).is_err());
         let d = docs.add(n(60.0)).unwrap();
-        assert_eq!((d.kind.as_str(), d.name.as_str(), d.pages), ("video", "Clip", 1));
+        assert_eq!((d.kind, d.name.as_str(), d.pages), (Kind::Video, "Clip", 1));
 
         let mut v = VideoView::new(&d);
         let first = v.seq;
@@ -421,7 +422,7 @@ mod tests {
         assert!(docs.file(&hash).is_some());
         // An index written before videos has no kind: those are PDFs.
         let old: Doc = serde_json::from_str(r#"{"hash":"h","name":"n","pages":1,"crops":[],"fit":"fit","trim":false,"used":0}"#).unwrap();
-        assert_eq!(old.kind, "pdf");
+        assert_eq!(old.kind, Kind::Pdf);
         let _ = fs::remove_dir_all(dir);
     }
 

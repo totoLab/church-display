@@ -15,11 +15,23 @@ pub(crate) struct Slide {
     pub(crate) reference: String,
 }
 
+/// What is on air. Sent to the pages as "song" | "bible" | "pdf" | "video" | "" (nothing yet).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Kind {
+    #[default]
+    #[serde(rename = "")]
+    None,
+    Song,
+    Bible,
+    Pdf,
+    Video,
+}
+
 /// The one live state. Operator, projector and phones are all views of it.
 #[derive(Clone, Serialize, Default)]
 pub(crate) struct Live {
-    /// "song" | "bible" | "pdf" | "video" | "" (nothing yet).
-    pub(crate) kind: String,
+    pub(crate) kind: Kind,
     pub(crate) title: String,
     pub(crate) subtitle: String,
     pub(crate) slides: Vec<Slide>,
@@ -118,11 +130,11 @@ impl Core {
 
     pub(crate) fn retheme(&self, l: &mut Live) {
         let s = self.settings.lock().unwrap();
-        l.theme = s.theme_for(&l.kind, &l.book, l.chosen.as_deref());
+        l.theme = s.theme_for(l.kind, &l.book, l.chosen.as_deref());
         l.preview = s.preview;
         l.logos = s.logos.clone();
         l.active_logo = s.active_logo.clone();
-        l.logo_bg = s.active_logo().filter(|g| !g.plain).map(|_| s.theme_for("", "", None));
+        l.logo_bg = s.active_logo().filter(|g| !g.plain).map(|_| s.theme_for(Kind::None, "", None));
     }
 
     pub(crate) fn broadcast(&self) {
@@ -135,7 +147,7 @@ impl Core {
         let Some(b) = bible.as_ref() else { return false };
         let Some(verses) = b.chapter(book, chapter) else { return false };
         let name = b.book_name(book);
-        l.kind = "bible".into();
+        l.kind = Kind::Bible;
         l.title = format!("{name} {chapter}");
         l.subtitle = b.translation.clone();
         l.slides = verses
@@ -151,7 +163,7 @@ impl Core {
 
     /// Put a song's slides on the live state (index, blank and theme are up to the caller).
     pub(crate) fn load_song(&self, l: &mut Live, s: import::Song) {
-        l.kind = "song".into();
+        l.kind = Kind::Song;
         l.subtitle = s.book.clone();
         // On screen: "12. Titolo (Raccolta)", without the number when the song has none.
         let reference = if s.number > 0 { format!("{}. {} ({})", s.number, s.title, s.book) } else { format!("{} ({})", s.title, s.book) };
@@ -168,8 +180,8 @@ impl Core {
     /// Put a document on air. A PDF: one slide per page (the page number as its label), framed as last chosen for it.
     /// A video: one slide, playing from the start.
     pub(crate) fn load_doc(&self, l: &mut Live, d: &docs::Doc) {
-        let video = d.kind == "video";
-        l.kind = d.kind.clone();
+        let video = d.kind == Kind::Video;
+        l.kind = d.kind;
         l.title = d.name.clone();
         l.subtitle = if video { "Video" } else { "PDF" }.into();
         l.slides = (1..=d.pages).map(|p| Slide { label: if video { d.name.clone() } else { p.to_string() }, ..Default::default() }).collect();
@@ -195,7 +207,7 @@ impl Core {
         let b = self.db.lock().unwrap().bible().ok().flatten();
         let mut l = self.live.lock().unwrap();
         *self.bible.write().unwrap() = b.map(BibleIndex::new);
-        if let (true, Some((book, chapter))) = (l.kind == "bible", l.chapter) {
+        if let (true, Some((book, chapter))) = (l.kind == Kind::Bible, l.chapter) {
             let i = l.index;
             self.load_chapter(&mut l, book, chapter, Some(i));
         }
@@ -293,7 +305,7 @@ impl Core {
                 }
                 Cmd::ShowSong { id, keep, index } => match self.db.lock().unwrap().song(&id).ok().flatten() {
                     Some(s) => {
-                        let at = index.unwrap_or(if keep && l.kind == "song" && l.song_id == id { l.index } else { 0 });
+                        let at = index.unwrap_or(if keep && l.kind == Kind::Song && l.song_id == id { l.index } else { 0 });
                         self.load_song(&mut l, s);
                         l.index = at.min(l.slides.len().saturating_sub(1));
                         l.chosen = None;

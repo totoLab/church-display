@@ -187,3 +187,4 @@ Newest first. One line of decision, one line of why.
 - 2026-12-10: Verse search lives in the reference box (anything that isn't a reference is searched as words) and scans the verses already in memory, no FTS table. Why: one box to learn; ~100 ms per search is enough.
 - 2026-12-10: PC-only POSTs (sync, backups, updates) also refuse a request whose `Origin` is neither the app's own nor this server's host. Why: a web page open on the church PC reaches 127.0.0.1 too, and a form POST needs no CORS preflight, so the loopback check alone let any site trigger them.
 - 2026-12-10: `Core.app` is optional (`app()` unwraps it) so the live logic can be tested without a window; the real handle is always set at startup.
+- 2026-12-10: Runtime status values (what is on air, sync state, busy) are enums with the old JSON names; saved or synced values (theme fields, PDF fit) stay strings so another version's value never fails to parse.

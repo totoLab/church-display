@@ -2,6 +2,7 @@
 //!
 //! Themes are global (they style whole content, never one slide or one song). A songbook, the Bible or PDFs can have their own
 //! default theme; everything else uses the global default. Saved as one JSON value in the library's `meta` table.
+use crate::live::Kind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -379,11 +380,11 @@ impl Settings {
     }
 
     /// The theme for content: an explicit live choice, else the songbook's, Bible's or PDF default, else the global default.
-    pub fn theme_for(&self, kind: &str, book: &str, chosen: Option<&str>) -> Theme {
+    pub fn theme_for(&self, kind: Kind, book: &str, chosen: Option<&str>) -> Theme {
         let own = match kind {
-            "song" => self.book_themes.get(book).map(String::as_str),
-            "bible" => Some(self.bible_theme.as_str()),
-            "pdf" | "video" => Some(self.pdf_theme.as_str()), // «File» in Settings; the field keeps its synced name
+            Kind::Song => self.book_themes.get(book).map(String::as_str),
+            Kind::Bible => Some(self.bible_theme.as_str()),
+            Kind::Pdf | Kind::Video => Some(self.pdf_theme.as_str()), // «File» in Settings; the field keeps its synced name
             _ => None,
         };
         [chosen, own, Some(self.default_theme.as_str())]
@@ -418,10 +419,10 @@ mod tests {
     #[test]
     fn pdf_theme_falls_back_to_default() {
         let mut s = Settings { themes: vec![theme("a"), theme("b")], default_theme: "a".into(), ..Settings::default() };
-        assert_eq!(s.theme_for("pdf", "", None).id, "a");
+        assert_eq!(s.theme_for(Kind::Pdf, "", None).id, "a");
         s.pdf_theme = "b".into();
-        assert_eq!(s.theme_for("pdf", "", None).id, "b");
-        assert_eq!(s.theme_for("video", "", None).id, "b");
+        assert_eq!(s.theme_for(Kind::Pdf, "", None).id, "b");
+        assert_eq!(s.theme_for(Kind::Video, "", None).id, "b");
     }
 
     #[test]
@@ -456,12 +457,12 @@ mod tests {
     fn defaults_resolve_per_songbook_bible_and_global() {
         let mut s = Settings { themes: vec![theme("a"), theme("b"), theme("c")], default_theme: "a".into(), bible_theme: "c".into(), ..Settings::default() };
         s.book_themes.insert("Libro B".into(), "b".into());
-        assert_eq!(s.theme_for("song", "Libro A", None).id, "a"); // no songbook default → global
-        assert_eq!(s.theme_for("song", "Libro B", None).id, "b");
-        assert_eq!(s.theme_for("bible", "", None).id, "c");
-        assert_eq!(s.theme_for("song", "Libro B", Some("c")).id, "c"); // live choice wins
-        assert_eq!(s.theme_for("song", "Libro B", Some("gone")).id, "b"); // deleted live choice falls back
-        assert_eq!(s.theme_for("", "", None).id, "a");
+        assert_eq!(s.theme_for(Kind::Song, "Libro A", None).id, "a"); // no songbook default → global
+        assert_eq!(s.theme_for(Kind::Song, "Libro B", None).id, "b");
+        assert_eq!(s.theme_for(Kind::Bible, "", None).id, "c");
+        assert_eq!(s.theme_for(Kind::Song, "Libro B", Some("c")).id, "c"); // live choice wins
+        assert_eq!(s.theme_for(Kind::Song, "Libro B", Some("gone")).id, "b"); // deleted live choice falls back
+        assert_eq!(s.theme_for(Kind::None, "", None).id, "a");
     }
 
     #[test]

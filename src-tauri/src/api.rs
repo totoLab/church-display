@@ -1,8 +1,8 @@
 //! The core's HTTP and WebSocket interface: what the operator window and the phones talk to.
-use crate::live::Live;
+use crate::live::{Kind, Live};
 use crate::settings::Settings;
 use crate::window::operator_monitor;
-use crate::{answer_away, backup, db, docs, import, set_folder, sync, update, util, Core, Round, Shared};
+use crate::{answer_away, Busy, backup, db, docs, import, set_folder, sync, update, util, Core, Round, Shared};
 use axum::{
     body::Bytes,
     extract::{
@@ -391,7 +391,7 @@ pub(crate) async fn doc_delete(State(core): State<Shared>, Path(hash): Path<Stri
         return ok();
     }
     if l.pdf.as_ref().is_some_and(|v| v.hash == hash) || l.video.as_ref().is_some_and(|v| v.hash == hash) {
-        l.kind.clear();
+        l.kind = Kind::None;
         l.title.clear();
         l.subtitle.clear();
         l.slides.clear();
@@ -570,16 +570,16 @@ pub(crate) async fn backups_get(State(core): State<Shared>) -> Res {
 }
 
 /// Run `f` with the job lock, marking the core busy; refuses while a sync round or another backup is running.
-pub(crate) fn exclusive<T>(core: &Core, busy: &str, f: impl FnOnce() -> Result<T, ApiError>) -> Result<T, ApiError> {
+pub(crate) fn exclusive<T>(core: &Core, busy: Busy, f: impl FnOnce() -> Result<T, ApiError>) -> Result<T, ApiError> {
     let Ok(_job) = core.job.try_lock() else { return Err(ApiError::new(StatusCode::CONFLICT, "Sincronizzazione o backup in corso")) };
-    core.set_sync(|s| s.busy = busy.into());
+    core.set_sync(|s| s.busy = busy);
     let r = f();
-    core.set_sync(|s| s.busy.clear());
+    core.set_sync(|s| s.busy = Busy::Nothing);
     r
 }
 
 pub(crate) async fn backup_now(State(core): State<Shared>) -> Res {
-    exclusive(&core, "backup", || Ok(backup::make(&core.db, &core.backups, "manual")?))?;
+    exclusive(&core, Busy::Backup, || Ok(backup::make(&core.db, &core.backups, "manual")?))?;
     backups_json(&core)
 }
 
@@ -597,7 +597,7 @@ pub(crate) async fn backups_keep(State(core): State<Shared>, Json(b): Json<KeepB
 
 /// Bring a backup's songs, themes, defaults and Bibles back as new edits (see backup.rs). Refused while sync is on.
 pub(crate) async fn backup_restore(State(core): State<Shared>, Path(name): Path<String>) -> Res<backup::Counts> {
-    let counts = exclusive(&core, "restore", || {
+    let counts = exclusive(&core, Busy::Restore, || {
         if !core.db.lock().unwrap().sync_folder().unwrap_or_default().is_empty() {
             return Err(ApiError::new(StatusCode::CONFLICT, "Per ripristinare un backup spegni prima la sincronizzazione"));
         }
@@ -694,7 +694,7 @@ pub(crate) async fn update_check(State(core): State<Shared>) -> Res {
 }
 
 pub(crate) async fn update_install(State(core): State<Shared>) -> Res {
-    tokio::task::spawn_blocking(move || exclusive(&core, "update", || Ok(update::install(&core)?))).await??;
+    tokio::task::spawn_blocking(move || exclusive(&core, Busy::Update, || Ok(update::install(&core)?))).await??;
     ok()
 }
 

@@ -49,21 +49,45 @@ const LOG_ITEMS: usize = 50;
 
 const LOG_ROUNDS: usize = 30;
 
+/// Sent to the pages as "off" | "ok" | "error" | "away".
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum SyncStatus {
+    #[default]
+    Off,
+    Ok,
+    Error,
+    /// Waiting for the operator (see `SyncState::away`).
+    Away,
+}
+
+/// What the core is busy with. Only one thing at a time (see `Core::job`). Sent as "backup" | "sync" | "restore" |
+/// "update" | "" (nothing).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Busy {
+    #[default]
+    #[serde(rename = "")]
+    Nothing,
+    Backup,
+    Sync,
+    Restore,
+    Update,
+}
+
 /// Folder sync as the operator sees it (header dot, Settings).
 #[derive(Clone, Serialize, Default)]
 struct SyncState {
     /// Shared folder; "" = sync off.
     folder: String,
-    /// "off" | "ok" | "error" | "away" (waiting for the operator, see `away`).
-    state: String,
+    state: SyncStatus,
     /// Error shown to the operator; with "ok", what the last round couldn't do (some files held back).
     message: String,
     /// Last successful round (Unix ms).
     last: u64,
     /// Percentage of the round in progress; `None` between rounds.
     progress: Option<u8>,
-    /// What the core is busy with: "backup" | "sync" | "restore" | "" (nothing).
-    busy: String,
+    busy: Busy,
     /// Why the last backup failed ("" = fine). Sync does not run until a backup succeeds.
     backup_error: String,
     /// With state "away": this PC's unsent edits, waiting for the operator to send or discard them.
@@ -133,7 +157,7 @@ fn ip_loop(core: Shared) {
 
 fn answer_away(core: &Core, keep: bool) -> Result<(), String> {
     let _job = core.job.lock().unwrap(); // never during a backup, restore or sync round
-    if core.live.lock().unwrap().sync.state != "away" {
+    if core.live.lock().unwrap().sync.state != SyncStatus::Away {
         return Ok(()); // already answered
     }
     if keep {
@@ -149,7 +173,7 @@ fn answer_away(core: &Core, keep: bool) -> Result<(), String> {
         *core.bible.write().unwrap() = None;
         core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, ..Default::default() }, ..Default::default() });
     }
-    core.set_sync(|s| (s.state, s.away) = ("ok".into(), vec![]));
+    core.set_sync(|s| (s.state, s.away) = (SyncStatus::Ok, vec![]));
     let _ = core.kick.send(true);
     Ok(())
 }
@@ -160,7 +184,7 @@ async fn set_folder(core: Shared, folder: String) -> Result<(), String> {
     let set = move || {
         let _job = core.job.lock().unwrap();
         core.db.lock().unwrap().set_sync_folder(&folder).map_err(|e| e.to_string())?;
-        let state = if folder.is_empty() { "off" } else { "ok" };
+        let state = if folder.is_empty() { SyncStatus::Off } else { SyncStatus::Ok };
         core.set_sync(|s| *s = SyncState { folder, state: state.into(), ..Default::default() });
         Ok(())
     };
@@ -180,17 +204,17 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
         let mut busy = false;
         let backed_up = backup::daily(&core.db, &core.backups, || {
             busy = true;
-            core.set_sync(|s| s.busy = "backup".into());
+            core.set_sync(|s| s.busy = Busy::Backup);
         });
         if busy {
-            core.set_sync(|s| s.busy.clear());
+            core.set_sync(|s| s.busy = Busy::Nothing);
         }
         match &backed_up {
             Ok(_) => core.set_sync(|s| {
                 if !s.backup_error.is_empty() {
                     s.backup_error.clear();
                     if s.message.starts_with(BACKUP_FAILED) {
-                        (s.state, s.message) = (if s.folder.is_empty() { "off" } else { "ok" }.into(), String::new());
+                        (s.state, s.message) = (if s.folder.is_empty() { SyncStatus::Off } else { SyncStatus::Ok }, String::new());
                     }
                 }
             }),
@@ -201,14 +225,14 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                 core.set_sync(|s| {
                     s.backup_error = msg.clone();
                     if !s.folder.is_empty() {
-                        (s.state, s.message) = ("error".into(), msg.clone());
+                        (s.state, s.message) = (SyncStatus::Error, msg.clone());
                     }
                 });
             }
         }
         let syncing = backed_up.is_ok() && !folder.is_empty();
         if syncing {
-            core.set_sync(|s| (s.progress, s.busy) = (Some(0), "sync".into()));
+            core.set_sync(|s| (s.progress, s.busy) = (Some(0), Busy::Sync));
             // Tell clients only when the whole percentage changes.
             let report = |p: u8| {
                 if core.live.lock().unwrap().sync.progress != Some(p) {
@@ -216,7 +240,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                 }
             };
             let result = sync::run(&core.db, std::path::Path::new(&folder), &core.assets, &report);
-            core.set_sync(|s| (s.progress, s.busy) = (None, String::new()));
+            core.set_sync(|s| (s.progress, s.busy) = (None, Busy::Nothing));
             let now = util::now_ms();
             match result {
                 Ok(sync::Outcome { away: Some(unsent), .. }) => {
@@ -227,7 +251,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                         let latest: Vec<_> = unsent.iter().rev().filter(|e| seen.insert((&e.kind, &e.id))).collect();
                         latest.into_iter().rev().map(|e| AwayItem { kind: e.kind.clone(), label: db.away_label(e).unwrap_or_default(), deleted: e.data.is_none() }).collect()
                     };
-                    core.set_sync(|s| (s.state, s.away) = ("away".into(), items));
+                    core.set_sync(|s| (s.state, s.away) = (SyncStatus::Away, items));
                 }
                 Ok(mut o) => {
                     let mut applied = std::mem::take(&mut o.touched.applied);
@@ -240,13 +264,13 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                         core.log_round(Round { at: now, pushed: o.pushed, applied, more, error: problems.clone() });
                     }
                     core.synced(o);
-                    core.set_sync(|s| (s.state, s.message, s.last) = ("ok".into(), problems, now));
+                    core.set_sync(|s| (s.state, s.message, s.last) = (SyncStatus::Ok, problems, now));
                 }
                 Err(e) => {
                     eprintln!("sync: {e}");
                     // A folder that stays offline fails every round: log it once, not every 2 minutes.
                     core.log_error_once(&e.to_string());
-                    core.set_sync(|s| (s.state, s.message) = ("error".into(), e.to_string()));
+                    core.set_sync(|s| (s.state, s.message) = (SyncStatus::Error, e.to_string()));
                 }
             }
         }
@@ -308,7 +332,7 @@ fn main() {
                 let start = core.settings.lock().unwrap().startup_screen.clone();
                 (l.blank, l.logo) = (start == "blank", start == "logo");
             }
-            core.live.lock().unwrap().sync = SyncState { state: if folder.is_empty() { "off" } else { "ok" }.into(), folder, ..Default::default() };
+            core.live.lock().unwrap().sync = SyncState { state: if folder.is_empty() { SyncStatus::Off } else { SyncStatus::Ok }, folder, ..Default::default() };
             core.live.lock().unwrap().update.auto = core.db.lock().unwrap().update_auto()?;
             // Libraries from before sync, or from before several Bibles: log their Bibles once, so other PCs get them.
             let (unlogged, active) = core.db.lock().unwrap().unlogged_bibles()?;
@@ -356,4 +380,20 @@ fn main() {
         })
         .run(context)
         .expect("error while running ChurchDisplay");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pages compare these strings: they must not change with the enums.
+    #[test]
+    fn status_enums_keep_their_json_names() {
+        fn j(v: &impl Serialize) -> String {
+            serde_json::to_string(v).unwrap()
+        }
+        assert_eq!([j(&SyncStatus::Off), j(&SyncStatus::Ok), j(&SyncStatus::Error), j(&SyncStatus::Away)], [r#""off""#, r#""ok""#, r#""error""#, r#""away""#]);
+        assert_eq!([j(&Busy::Nothing), j(&Busy::Backup), j(&Busy::Sync), j(&Busy::Restore), j(&Busy::Update)], [r#""""#, r#""backup""#, r#""sync""#, r#""restore""#, r#""update""#]);
+        assert_eq!([j(&live::Kind::None), j(&live::Kind::Song), j(&live::Kind::Bible), j(&live::Kind::Pdf), j(&live::Kind::Video)], [r#""""#, r#""song""#, r#""bible""#, r#""pdf""#, r#""video""#]);
+    }
 }
