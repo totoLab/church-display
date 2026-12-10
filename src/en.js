@@ -16,6 +16,7 @@ export const EN = {
   'Bibbia': 'Bible',
   'Riferimento o parole del versetto': 'Reference or words from the verse',
   'Versetti con queste parole': 'Verses with these words',
+  'Cerco…': 'Searching…',
   'Invio mostra il primo · Esc per uscire': 'Enter shows the first · Esc to leave',
   'Cerca canto': 'Search songs',
   'gv 3 16': 'john 3 16',

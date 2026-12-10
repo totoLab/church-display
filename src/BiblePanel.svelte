@@ -14,6 +14,7 @@
   let found = $state(null); // lookup result for what is typed
   let error = $state('');
   let hits = $state([]); // not a reference: verses containing the typed words
+  let searching = $state(false); // the lookup is taking long enough to say so
   let sel = $state({ book: null, chapter: null, verse: null });
   let step = $state('book'); // stepped only: book | chapter | verse
   // A tablet (both sides ≥ 600 px) has room for book | chapter | verse at once; a phone, either way round, doesn't.
@@ -43,17 +44,25 @@
       found = null;
       hits = [];
       error = asked = '';
+      searching = false;
       return;
     }
+    let slow;
     const timer = setTimeout(async () => {
-      const r = await api('/api/bible/lookup', { q });
+      // Only after a moment: a reference answers at once and a spinner would just blink.
+      slow = setTimeout(() => (searching = true), 150);
+      const r = await api('/api/bible/lookup', { q }).finally(() => clearTimeout(slow));
       if (ref.trim() !== q) return;
+      searching = false;
       asked = q;
       found = r.error ? null : r;
       error = r.error ?? '';
       hits = r.verses ?? [];
     }, 150);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(slow);
+    };
   });
 
   // Traditional sections of the 66-book canon, by book number; each gets a colour (`--c1`…`--c5`).
@@ -136,7 +145,9 @@
     {#if compact}<button class="on go" disabled={!found} onclick={submit}><Icon name="play" />{t('Mostra')}</button>{/if}
   </div>
   <div class="say">
-    {#if found}
+    {#if searching}
+      <div class="hint searching" role="status"><Icon name="refresh" />{t('Cerco…')}</div>
+    {:else if found}
       <div class="resolved">→ {label}</div>
     {:else if hits.length}
       <div class="hint">{t('Versetti con queste parole')}{#if !compact}<br />{t('Invio mostra il primo · Esc per uscire')}{/if}</div>
@@ -239,6 +250,12 @@
   .resolved { font-weight: 600; color: var(--accent-ink); }
   .err { font-weight: 600; color: var(--live-ink); }
   .hint { font-size: 0.85rem; color: var(--muted); text-wrap: pretty; }
+  .searching { display: flex; align-items: center; gap: 6px; }
+  .searching :global(.icon) { animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .searching :global(.icon) { animation-duration: 2s; } }
+  /* Phone held sideways hides the examples hint below; this one stays. */
+  .stepped .say .hint.searching { display: flex; }
   .hint.wide { grid-column: 1 / -1; }
   .or { display: flex; align-items: center; gap: 8px; }
   .or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
