@@ -95,7 +95,7 @@ pub fn daily(db: &Mutex<Db>, dir: &Path) -> Result<bool, String> {
 }
 
 /// Save what the backup `name` holds as new edits in `db`: songs, themes, defaults and Bibles. Per-PC settings and
-/// state stay. The caller has taken a "restore" backup first and holds the job lock.
+/// state stay. All or nothing: a failure leaves the library as it was. The caller has taken a "restore" backup first and holds the job lock.
 pub fn restore(db: &mut Db, dir: &Path, name: &str, assets: &Path) -> Result<Counts, String> {
     if !list(dir).iter().any(|b| b.name == name) {
         return Err("backup non trovato".into());
@@ -107,39 +107,41 @@ pub fn restore(db: &mut Db, dir: &Path, name: &str, assets: &Path) -> Result<Cou
     fs::copy(dir.join(name), &tmp).map_err(e)?;
     let result = (|| {
         let src = Db::open(&tmp).map_err(e)?;
-        let mut n = Counts::default();
+        db.atomic(|db| {
+            let mut n = Counts::default();
 
-        let (mine, theirs) = (db.all_songs().map_err(e)?, src.all_songs().map_err(e)?);
-        for s in &theirs {
-            n.songs += db.save_song(s).map_err(e)? as usize;
-        }
-        for s in mine.iter().filter(|s| !theirs.iter().any(|t| t.id == s.id)) {
-            n.songs += db.delete_song(&s.id).map_err(e)? as usize;
-        }
-
-        let before = db.settings().map_err(e)?;
-        let bk = src.settings().map_err(e)?;
-        let mut s = before.clone();
-        crate::settings::Defaults::of(&bk).apply_to(&mut s);
-        s.themes = bk.themes;
-        let s = s.validated()?;
-        n.themes = s.themes.iter().filter(|t| !before.themes.contains(t)).count() + before.themes.iter().filter(|t| !s.themes.iter().any(|x| x.id == t.id)).count();
-        db.save_settings(&s).map_err(e)?;
-
-        let (have, want) = (db.bibles().map_err(e)?, src.bibles().map_err(e)?);
-        for (t, _, _) in want.iter().filter(|w| !have.iter().any(|h| h.0 == w.0)) {
-            if let Some(b) = src.bible_named(t).map_err(e)? {
-                db.add_bible(&b, &sync::bible_asset(assets, &b).map_err(e)?).map_err(e)?;
-                n.bibles += 1;
+            let (mine, theirs) = (db.all_songs().map_err(e)?, src.all_songs().map_err(e)?);
+            for s in &theirs {
+                n.songs += db.save_song(s).map_err(e)? as usize;
             }
-        }
-        if let Some((t, _, _)) = want.iter().find(|w| w.2) {
-            db.use_bible(t, true).map_err(e)?;
-        }
-        for (t, _, _) in have.iter().filter(|h| !want.iter().any(|w| w.0 == h.0)) {
-            n.bibles += db.delete_bible(t, true).map_err(e)? as usize;
-        }
-        Ok(n)
+            for s in mine.iter().filter(|s| !theirs.iter().any(|t| t.id == s.id)) {
+                n.songs += db.delete_song(&s.id).map_err(e)? as usize;
+            }
+
+            let before = db.settings().map_err(e)?;
+            let bk = src.settings().map_err(e)?;
+            let mut s = before.clone();
+            crate::settings::Defaults::of(&bk).apply_to(&mut s);
+            s.themes = bk.themes;
+            let s = s.validated()?;
+            n.themes = s.themes.iter().filter(|t| !before.themes.contains(t)).count() + before.themes.iter().filter(|t| !s.themes.iter().any(|x| x.id == t.id)).count();
+            db.save_settings(&s).map_err(e)?;
+
+            let (have, want) = (db.bibles().map_err(e)?, src.bibles().map_err(e)?);
+            for (t, _, _) in want.iter().filter(|w| !have.iter().any(|h| h.0 == w.0)) {
+                if let Some(b) = src.bible_named(t).map_err(e)? {
+                    db.add_bible(&b, &sync::bible_asset(assets, &b).map_err(e)?).map_err(e)?;
+                    n.bibles += 1;
+                }
+            }
+            if let Some((t, _, _)) = want.iter().find(|w| w.2) {
+                db.use_bible(t, true).map_err(e)?;
+            }
+            for (t, _, _) in have.iter().filter(|h| !want.iter().any(|w| w.0 == h.0)) {
+                n.bibles += db.delete_bible(t, true).map_err(e)? as usize;
+            }
+            Ok(n)
+        })
     })();
     cleanup();
     result
@@ -191,6 +193,14 @@ mod tests {
             assert_eq!(d.sync_folder().unwrap(), "/y");
         }
         assert!(restore(&mut db.lock().unwrap(), &backups, "../lib.sqlite", &dir).is_err());
+
+        // A restore that fails halfway changes nothing.
+        let mut d = db.lock().unwrap();
+        let n = d.atomic(|d| -> Result<(), String> {
+            d.save_song(&song("c", "Mezzo")).map_err(e)?;
+            Err("rotto".into())
+        });
+        assert!(n.is_err() && d.song("c").unwrap().is_none());
         fs::remove_dir_all(dir).unwrap();
     }
 

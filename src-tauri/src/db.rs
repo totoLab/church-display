@@ -395,6 +395,14 @@ impl Db {
         self.set_meta("update_auto", if on { "1" } else { "0" })
     }
 
+    /// Run `f` as one transaction: all its changes, or none if it fails.
+    pub fn atomic<T>(&mut self, f: impl FnOnce(&mut Db) -> std::result::Result<T, String>) -> std::result::Result<T, String> {
+        self.conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;
+        let r = f(self);
+        self.conn.execute_batch(if r.is_ok() { "COMMIT" } else { "ROLLBACK" }).map_err(|e| e.to_string())?;
+        r
+    }
+
     /// Every song, for restoring a backup.
     pub fn all_songs(&self) -> Result<Vec<Song>> {
         let ids: Vec<String> = self.conn.prepare("SELECT id FROM songs")?.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
@@ -936,7 +944,7 @@ impl Db {
 
     /// Store a Bible's verses (replacing an older copy of the same translation; other translations stay), not logged.
     pub fn store_bible(&mut self, b: &Bible, hash: &str) -> Result<()> {
-        let tx = self.conn.transaction()?;
+        let tx = self.conn.savepoint()?; // a savepoint, so a restore can run it inside its own transaction
         tx.execute("DELETE FROM bible_verses WHERE translation = ?1", [&b.translation])?;
         {
             let mut st = tx.prepare("INSERT OR REPLACE INTO bible_verses (translation, book, book_name, chapter, verse, text) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;

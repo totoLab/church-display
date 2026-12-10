@@ -6,3 +6,5 @@ Planned next: shared helpers, `sync::run` split, one `ApiError` type, split main
 PR 2 (helpers): `util.rs` holds `now_ms`, `sha256`, `is_hash` (lowercase only), `write_atomic`; `Defaults` moved to settings.rs with `apply_to`, so a new synced field is added in one place.
 
 PR 3 (sync::run split): `run` is ~40 lines over named steps (scan, gate/decide, copy_assets, push, pull, sync_bibles); the 30-day away rule is the pure `decide`, unit-tested.
+
+PR 4 (ApiError): routes return `Result<Json<T>, ApiError>` and use `?`; DB, file and JSON errors become a 500 by themselves, validation 422, "sync is on" for a restore 409. `Db::atomic` makes a backup restore all-or-nothing (`store_bible` uses a savepoint so it nests).

@@ -520,63 +520,69 @@ struct SongQuery {
 }
 
 /// Song search (see `Db::search`).
-async fn songs(State(core): State<Shared>, Query(sq): Query<SongQuery>) -> Response {
+async fn songs(State(core): State<Shared>, Query(sq): Query<SongQuery>) -> Res<Vec<db::SongRef>> {
     let book = sq.book.filter(|b| !b.is_empty());
-    match core.db.lock().unwrap().search(sq.q.as_deref().unwrap_or(""), book.as_deref(), sq.limit.unwrap_or(100).min(2000)) {
-        Ok(list) => Json(list).into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    Ok(Json(core.db.lock().unwrap().search(sq.q.as_deref().unwrap_or(""), book.as_deref(), sq.limit.unwrap_or(100).min(2000))?))
+}
+
+/// A failed request: the status and the message the page shows (`{ "error": … }`). Database, file and JSON errors
+/// become a 500 on their own, so handlers use `?`.
+struct ApiError(StatusCode, String);
+
+impl ApiError {
+    fn new(code: StatusCode, e: impl ToString) -> Self {
+        ApiError(code, e.to_string())
     }
 }
 
-fn err(code: StatusCode, e: impl ToString) -> Response {
-    (code, Json(serde_json::json!({ "error": e.to_string() }))).into_response()
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
+    }
+}
+
+impl<E: ToString> From<E> for ApiError {
+    fn from(e: E) -> Self {
+        ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+    }
+}
+
+/// What a handler answers: JSON, or an `ApiError`.
+type Res<T = serde_json::Value> = Result<Json<T>, ApiError>;
+
+fn ok() -> Res {
+    Ok(Json(serde_json::json!({ "ok": true })))
 }
 
 /// One song with its whole history (newest first), for the editor. `mine` = changed on this PC.
-async fn song_detail(State(core): State<Shared>, Path(id): Path<String>) -> Response {
+async fn song_detail(State(core): State<Shared>, Path(id): Path<String>) -> Res {
     let db = core.db.lock().unwrap();
-    let (song, history) = match (db.song(&id), db.history(&id)) {
-        (Ok(s), Ok(h)) => (s, h),
-        (Err(e), _) | (_, Err(e)) => return err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    };
+    let (song, history) = (db.song(&id)?, db.history(&id)?);
     if song.is_none() && history.is_empty() {
-        return err(StatusCode::NOT_FOUND, "canto non trovato");
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "canto non trovato"));
     }
     let history: Vec<_> = history.iter().map(|c| serde_json::json!({ "hlc": c.hlc, "mine": c.machine == db.machine(), "song": c.song })).collect();
-    Json(serde_json::json!({ "song": song, "history": history })).into_response()
+    Ok(Json(serde_json::json!({ "song": song, "history": history })))
 }
 
 /// Save a song from the editor. An empty `id` creates a new song.
-async fn save_song(State(core): State<Shared>, Json(song): Json<import::Song>) -> Response {
-    let mut song = match song.validated() {
-        Ok(s) => s,
-        Err(e) => return err(StatusCode::UNPROCESSABLE_ENTITY, e),
-    };
+async fn save_song(State(core): State<Shared>, Json(song): Json<import::Song>) -> Res<import::Song> {
+    let mut song = song.validated().map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
     {
         let mut db = core.db.lock().unwrap();
         if song.id.is_empty() {
-            match db.new_song_id() {
-                Ok(id) => song.id = id,
-                Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e),
-            }
+            song.id = db.new_song_id()?;
         }
-        if let Err(e) = db.save_song(&song) {
-            return err(StatusCode::INTERNAL_SERVER_ERROR, e);
-        }
+        db.save_song(&song)?;
     }
     core.song_changed();
-    Json(song).into_response()
+    Ok(Json(song))
 }
 
-async fn delete_song(State(core): State<Shared>, Path(id): Path<String>) -> Response {
-    let r = core.db.lock().unwrap().delete_song(&id);
-    match r {
-        Ok(_) => {
-            core.song_changed();
-            Json(serde_json::json!({ "ok": true })).into_response()
-        }
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+async fn delete_song(State(core): State<Shared>, Path(id): Path<String>) -> Res {
+    core.db.lock().unwrap().delete_song(&id)?;
+    core.song_changed();
+    ok()
 }
 
 #[derive(Deserialize)]
@@ -585,22 +591,14 @@ struct RestoreBody {
 }
 
 /// Bring back an old version (or undo a deletion) as a new change.
-async fn restore_song(State(core): State<Shared>, Path(id): Path<String>, Json(b): Json<RestoreBody>) -> Response {
-    let r = core.db.lock().unwrap().restore(&id, &b.hlc);
-    match r {
-        Ok(_) => {
-            core.song_changed();
-            Json(serde_json::json!({ "ok": true })).into_response()
-        }
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+async fn restore_song(State(core): State<Shared>, Path(id): Path<String>, Json(b): Json<RestoreBody>) -> Res {
+    core.db.lock().unwrap().restore(&id, &b.hlc)?;
+    core.song_changed();
+    ok()
 }
 
-async fn deleted_songs(State(core): State<Shared>) -> Response {
-    match core.db.lock().unwrap().deleted_songs(200) {
-        Ok(list) => Json(list).into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+async fn deleted_songs(State(core): State<Shared>) -> Res<Vec<db::SongRef>> {
+    Ok(Json(core.db.lock().unwrap().deleted_songs(200)?))
 }
 
 async fn songbooks(State(core): State<Shared>) -> Json<serde_json::Value> {
@@ -616,11 +614,9 @@ async fn bible_books(State(core): State<Shared>) -> Json<serde_json::Value> {
     }
 }
 
-async fn bibles(State(core): State<Shared>) -> Response {
-    match core.db.lock().unwrap().bibles() {
-        Ok(list) => Json(list.into_iter().map(|(t, n, active)| serde_json::json!({ "translation": t, "verses": n, "active": active })).collect::<Vec<_>>()).into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+async fn bibles(State(core): State<Shared>) -> Res<Vec<serde_json::Value>> {
+    let list = core.db.lock().unwrap().bibles()?;
+    Ok(Json(list.into_iter().map(|(t, n, active)| serde_json::json!({ "translation": t, "verses": n, "active": active })).collect()))
 }
 
 /// Biggest Bible or songbook file the import screen sends (a whole Bible is ~5 MB of JSON).
@@ -628,18 +624,13 @@ const MAX_IMPORT: usize = 64 * 1024 * 1024;
 
 /// Body: a Bible file as-is (plain JSON verse list or getBible). Added next to the others; a Bible with the same name
 /// is updated.
-async fn add_bible(State(core): State<Shared>, body: String) -> Response {
-    let b = match import::any_bible(&body) {
-        Ok(b) => b,
-        Err(e) => return err(StatusCode::UNPROCESSABLE_ENTITY, e),
-    };
-    let r = sync::bible_asset(&core.assets, &b).map_err(|e| e.to_string()).and_then(|hash| core.db.lock().unwrap().add_bible(&b, &hash).map_err(|e| e.to_string()));
-    if let Err(e) = r {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
+async fn add_bible(State(core): State<Shared>, body: String) -> Res {
+    let b = import::any_bible(&body).map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
+    let hash = sync::bible_asset(&core.assets, &b)?;
+    core.db.lock().unwrap().add_bible(&b, &hash)?;
     core.bible_changed();
     let _ = core.kick.send(false);
-    Json(serde_json::json!({ "translation": b.translation, "verses": b.verses.len() })).into_response()
+    Ok(Json(serde_json::json!({ "translation": b.translation, "verses": b.verses.len() })))
 }
 
 #[derive(Deserialize)]
@@ -647,30 +638,22 @@ struct BibleName {
     translation: String,
 }
 
-async fn use_bible(State(core): State<Shared>, Json(q): Json<BibleName>) -> Response {
-    let r = core.db.lock().unwrap().use_bible(&q.translation, true);
-    match r {
-        Ok(true) => {
-            core.bible_changed();
-            let _ = core.kick.send(false);
-            Json(serde_json::json!({ "ok": true })).into_response()
-        }
-        Ok(false) => err(StatusCode::NOT_FOUND, "Bibbia non trovata"),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+async fn use_bible(State(core): State<Shared>, Json(q): Json<BibleName>) -> Res {
+    if !core.db.lock().unwrap().use_bible(&q.translation, true)? {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "Bibbia non trovata"));
     }
+    core.bible_changed();
+    let _ = core.kick.send(false);
+    ok()
 }
 
-async fn delete_bible(State(core): State<Shared>, Json(q): Json<BibleName>) -> Response {
-    let r = core.db.lock().unwrap().delete_bible(&q.translation, true);
-    match r {
-        Ok(true) => {
-            core.bible_changed();
-            let _ = core.kick.send(false);
-            Json(serde_json::json!({ "ok": true })).into_response()
-        }
-        Ok(false) => err(StatusCode::CONFLICT, "la Bibbia in uso non si può eliminare: scegline prima un'altra"),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+async fn delete_bible(State(core): State<Shared>, Json(q): Json<BibleName>) -> Res {
+    if !core.db.lock().unwrap().delete_bible(&q.translation, true)? {
+        return Err(ApiError::new(StatusCode::CONFLICT, "la Bibbia in uso non si può eliminare: scegline prima un'altra"));
     }
+    core.bible_changed();
+    let _ = core.kick.send(false);
+    ok()
 }
 
 #[derive(Deserialize)]
@@ -690,7 +673,7 @@ struct ImportSongs {
 
 /// VideoPsalm songbooks: per file, how many songs are new, already here, or possible duplicates; with `apply`, adds the
 /// new ones. Songs already here are never touched, so an import can't undo edits or deletes made on any PC.
-async fn import_songs(State(core): State<Shared>, Json(q): Json<ImportSongs>) -> Response {
+async fn import_songs(State(core): State<Shared>, Json(q): Json<ImportSongs>) -> Res {
     let mut out = vec![];
     let mut added = 0;
     for f in q.files {
@@ -707,24 +690,18 @@ async fn import_songs(State(core): State<Shared>, Json(q): Json<ImportSongs>) ->
             songs.iter_mut().for_each(|s| s.book = book.into());
         }
         let mut db = core.db.lock().unwrap();
-        let fits = match songs.iter().map(|s| db.song_fit(s)).collect::<db::Result<Vec<_>>>() {
-            Ok(f) => f,
-            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e),
-        };
+        let fits = songs.iter().map(|s| db.song_fit(s)).collect::<db::Result<Vec<_>>>()?;
         let count = |k| fits.iter().filter(|f| **f == k).count();
         out.push(serde_json::json!({ "name": name, "total": songs.len(), "new": count("new"), "present": count("present"), "duplicate": count("duplicate") }));
         if q.apply {
             let new: Vec<_> = songs.into_iter().zip(&fits).filter(|(_, f)| **f == "new").map(|(s, _)| s).collect();
-            match db.import_songs(&new) {
-                Ok(n) => added += n,
-                Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e),
-            }
+            added += db.import_songs(&new)?;
         }
     }
     if added > 0 {
         core.song_changed();
     }
-    Json(serde_json::json!({ "files": out, "added": added })).into_response()
+    Ok(Json(serde_json::json!({ "files": out, "added": added })))
 }
 
 #[derive(Deserialize)]
@@ -732,17 +709,17 @@ struct LookupQuery {
     q: String,
 }
 
-async fn bible_lookup(State(core): State<Shared>, Query(q): Query<LookupQuery>) -> Response {
+async fn bible_lookup(State(core): State<Shared>, Query(q): Query<LookupQuery>) -> Result<Response, ApiError> {
     let bible = core.bible.read().unwrap();
-    let Some(b) = bible.as_ref() else { return err(StatusCode::NOT_FOUND, "nessuna Bibbia importata") };
-    match b.lookup(&q.q) {
+    let Some(b) = bible.as_ref() else { return Err(ApiError::new(StatusCode::NOT_FOUND, "nessuna Bibbia importata")) };
+    Ok(match b.lookup(&q.q) {
         Ok(r) => Json(serde_json::json!({ "book": r.book, "name": b.book_name(r.book), "chapter": r.chapter, "verse": r.verse, "to": r.to })).into_response(),
         // Not a reference: maybe words from a verse.
         Err(e) => {
             let verses: Vec<_> = b.search(&q.q, 20).iter().map(|v| serde_json::json!({ "book": v.0, "name": v.1, "chapter": v.2, "verse": v.3, "text": v.4 })).collect();
             (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e, "verses": verses }))).into_response()
         }
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -756,23 +733,24 @@ struct PreviewQuery {
 
 /// A song, a Bible chapter or a PDF laid out as slides, like it would go on air, without touching what is on air
 /// (the operator's preview, Settings → Generale).
-async fn preview(State(core): State<Shared>, Query(q): Query<PreviewQuery>) -> Response {
+async fn preview(State(core): State<Shared>, Query(q): Query<PreviewQuery>) -> Res {
+    let not_found = |what| ApiError::new(StatusCode::NOT_FOUND, what);
     let mut l = Live::default();
     if let Some(id) = q.song {
-        let Some(s) = core.db.lock().unwrap().song(&id).ok().flatten() else { return err(StatusCode::NOT_FOUND, "canto non trovato") };
+        let Some(s) = core.db.lock().unwrap().song(&id)? else { return Err(not_found("canto non trovato")) };
         core.load_song(&mut l, s);
     } else if let (Some(book), Some(chapter)) = (q.book, q.chapter) {
         let at = (q.verse.unwrap_or(1) as usize).saturating_sub(1);
         if !core.load_chapter(&mut l, book, chapter, Some(at)) {
-            return err(StatusCode::NOT_FOUND, "capitolo non trovato");
+            return Err(not_found("capitolo non trovato"));
         }
     } else if let Some(hash) = &q.doc {
-        let Some(d) = core.docs.lock().unwrap().get(hash).cloned() else { return err(StatusCode::NOT_FOUND, "documento non trovato") };
+        let Some(d) = core.docs.lock().unwrap().get(hash).cloned() else { return Err(not_found("documento non trovato")) };
         core.load_doc(&mut l, &d);
     } else {
-        return err(StatusCode::BAD_REQUEST, "manca il canto o il capitolo");
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "manca il canto o il capitolo"));
     }
-    Json(serde_json::json!({ "kind": l.kind, "title": l.title, "subtitle": l.subtitle, "slides": l.slides, "index": l.index, "song_id": l.song_id, "book": q.book, "chapter": q.chapter, "hash": q.doc })).into_response()
+    Ok(Json(serde_json::json!({ "kind": l.kind, "title": l.title, "subtitle": l.subtitle, "slides": l.slides, "index": l.index, "song_id": l.song_id, "book": q.book, "chapter": q.chapter, "hash": q.doc })))
 }
 
 async fn docs_list(State(core): State<Shared>) -> Json<Vec<docs::Doc>> {
@@ -798,12 +776,12 @@ fn link_docs(core: &Core, paths: Vec<std::path::PathBuf>) -> serde_json::Value {
 }
 
 /// Pick documents with the system's file dialog (on this PC's screen).
-async fn doc_pick(State(core): State<Shared>) -> Response {
+async fn doc_pick(State(core): State<Shared>) -> Res {
     use tauri_plugin_dialog::DialogExt;
     let app = core.app.clone();
     let picked = tokio::task::spawn_blocking(move || app.dialog().file().add_filter("PDF, MP4, WebM", &["pdf", "mp4", "m4v", "webm"]).blocking_pick_files()).await;
     let paths = picked.ok().flatten().unwrap_or_default().into_iter().filter_map(|p| p.into_path().ok()).collect();
-    Json(link_docs(&core, paths)).into_response()
+    Ok(Json(link_docs(&core, paths)))
 }
 
 /// Files dragged onto the operator window. The webview never learns a dropped file's path, so the drop is taken here
@@ -824,16 +802,16 @@ fn drag_drop(w: &tauri::Window, e: &tauri::DragDropEvent) {
 }
 
 /// Add a stored file to the list with what pdf.js measured (page count, margins).
-async fn doc_add(State(core): State<Shared>, Json(n): Json<docs::NewDoc>) -> Response {
-    let r = core.docs.lock().unwrap().add(n);
-    match r {
-        Ok(d) => {
-            core.docs_changed();
-            Json(d).into_response()
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => err(StatusCode::UNPROCESSABLE_ENTITY, e),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+async fn doc_add(State(core): State<Shared>, Json(n): Json<docs::NewDoc>) -> Res<docs::Doc> {
+    let d = core.docs.lock().unwrap().add(n).map_err(doc_error)?;
+    core.docs_changed();
+    Ok(Json(d))
+}
+
+/// A file the store refused (not a PDF or video, too many pages…) is the client's mistake; anything else is ours.
+fn doc_error(e: std::io::Error) -> ApiError {
+    let code = if e.kind() == std::io::ErrorKind::InvalidInput { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::INTERNAL_SERVER_ERROR };
+    ApiError::new(code, e)
 }
 
 /// The stored file, streamed, with HTTP Range (videos can't seek without it). The type follows the extension.
@@ -846,7 +824,7 @@ async fn doc_file(State(core): State<Shared>, Path(hash): Path<String>, req: Req
             }
             res.into_response()
         }
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+        Err(e) => ApiError::from(e).into_response(),
     }
 }
 
@@ -859,13 +837,9 @@ async fn doc_thumb(State(core): State<Shared>, Path((hash, page)): Path<(String,
     }
 }
 
-async fn doc_put_thumb(State(core): State<Shared>, Path((hash, page)): Path<(String, usize)>, body: Bytes) -> Response {
-    let r = core.docs.lock().unwrap().put_thumb(&hash, page, &body);
-    match r {
-        Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => err(StatusCode::UNPROCESSABLE_ENTITY, e),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+async fn doc_put_thumb(State(core): State<Shared>, Path((hash, page)): Path<(String, usize)>, body: Bytes) -> Res {
+    core.docs.lock().unwrap().put_thumb(&hash, page, &body).map_err(doc_error)?;
+    ok()
 }
 
 /// Thumbnails are all in: clients reload the list (its first-page pictures).
@@ -875,28 +849,24 @@ async fn doc_ready(State(core): State<Shared>) -> Json<serde_json::Value> {
 }
 
 /// Remove a document from this PC. If it is on air, the screen goes blank (its file is gone).
-async fn doc_delete(State(core): State<Shared>, Path(hash): Path<String>) -> Response {
+async fn doc_delete(State(core): State<Shared>, Path(hash): Path<String>) -> Res {
     let mut l = core.live.lock().unwrap();
-    let r = core.docs.lock().unwrap().delete(&hash);
-    match r {
-        Ok(true) => {
-            if l.pdf.as_ref().is_some_and(|v| v.hash == hash) || l.video.as_ref().is_some_and(|v| v.hash == hash) {
-                l.kind.clear();
-                l.title.clear();
-                l.subtitle.clear();
-                l.slides.clear();
-                l.index = 0;
-                l.pdf = None;
-                l.video = None;
-            }
-            l.docs += 1;
-            drop(l);
-            core.broadcast();
-            Json(serde_json::json!({ "ok": true })).into_response()
-        }
-        Ok(false) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    if !core.docs.lock().unwrap().delete(&hash)? {
+        return ok();
     }
+    if l.pdf.as_ref().is_some_and(|v| v.hash == hash) || l.video.as_ref().is_some_and(|v| v.hash == hash) {
+        l.kind.clear();
+        l.title.clear();
+        l.subtitle.clear();
+        l.slides.clear();
+        l.index = 0;
+        l.pdf = None;
+        l.video = None;
+    }
+    l.docs += 1;
+    drop(l);
+    core.broadcast();
+    ok()
 }
 
 impl Core {
@@ -999,36 +969,27 @@ struct SaveSettings {
 
 /// Save what the Settings screen changed since `base`, on top of the current settings, so themes that sync brought
 /// in while the screen was open are kept. Answers with the result. What is on air follows at once.
-async fn save_settings(State(core): State<Shared>, Json(b): Json<SaveSettings>) -> Response {
+async fn save_settings(State(core): State<Shared>, Json(b): Json<SaveSettings>) -> Res<Settings> {
     // One db lock for read, rebase and save, so a sync merge can't slip in between.
-    let saved = {
+    let s = {
         let mut db = core.db.lock().unwrap();
-        match db.settings().map(|now| now.rebased(&b.base, &b.settings).validated()) {
-            Ok(Ok(s)) => db.save_settings(&s).map(|_| s),
-            Ok(Err(e)) => return (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e }))).into_response(),
-            Err(e) => Err(e),
-        }
+        let s = db.settings()?.rebased(&b.base, &b.settings).validated().map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
+        db.save_settings(&s)?;
+        s
     };
-    match saved {
-        Ok(s) => Json(core.settings_changed(s)).into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+    Ok(Json(core.settings_changed(s)))
 }
 
 /// Every version of a theme, newest first (`theme: null` = deleted). `mine` = changed on this PC.
-async fn theme_history(State(core): State<Shared>, Path(id): Path<String>) -> Response {
+async fn theme_history(State(core): State<Shared>, Path(id): Path<String>) -> Res<Vec<serde_json::Value>> {
     let db = core.db.lock().unwrap();
-    match db.theme_history(&id) {
-        Ok(h) => Json(h.into_iter().map(|(hlc, m, t)| serde_json::json!({ "hlc": hlc, "mine": m == db.machine(), "theme": t })).collect::<Vec<_>>()).into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+    let h = db.theme_history(&id)?;
+    Ok(Json(h.into_iter().map(|(hlc, m, t)| serde_json::json!({ "hlc": hlc, "mine": m == db.machine(), "theme": t })).collect()))
 }
 
-async fn deleted_themes(State(core): State<Shared>) -> Response {
-    match core.db.lock().unwrap().deleted_themes() {
-        Ok(list) => Json(list.into_iter().map(|(hlc, t)| serde_json::json!({ "hlc": hlc, "theme": t })).collect::<Vec<_>>()).into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+async fn deleted_themes(State(core): State<Shared>) -> Res<Vec<serde_json::Value>> {
+    let list = core.db.lock().unwrap().deleted_themes()?;
+    Ok(Json(list.into_iter().map(|(hlc, t)| serde_json::json!({ "hlc": hlc, "theme": t })).collect()))
 }
 
 /// The Logo button's menu (operator window or phone): make a logo the active one (`""` = none).
@@ -1037,29 +998,22 @@ struct LogoBody {
     active: String,
 }
 
-async fn set_logo(State(core): State<Shared>, Json(b): Json<LogoBody>) -> Response {
-    let saved = {
+async fn set_logo(State(core): State<Shared>, Json(b): Json<LogoBody>) -> Res<Settings> {
+    let s = {
         let mut db = core.db.lock().unwrap();
-        db.settings().and_then(|mut s| {
-            s.active_logo = b.active;
-            let s = s.validated().map_err(rusqlite::Error::InvalidParameterName)?;
-            db.save_settings(&s).map(|_| s)
-        })
+        let mut s = db.settings()?;
+        s.active_logo = b.active;
+        let s = s.validated().map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
+        db.save_settings(&s)?;
+        s
     };
-    match saved {
-        Ok(s) => Json(core.settings_changed(s)).into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+    Ok(Json(core.settings_changed(s)))
 }
 
 /// Bring back an old version of a theme (or a deleted theme) as a new change. Answers with the new settings.
-async fn restore_theme(State(core): State<Shared>, Path(id): Path<String>, Json(b): Json<RestoreBody>) -> Response {
-    let r = core.db.lock().unwrap().restore_theme(&id, &b.hlc);
-    match r {
-        Ok(Some(s)) => Json(core.settings_changed(s)).into_response(),
-        Ok(None) => err(StatusCode::NOT_FOUND, "versione non trovata"),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+async fn restore_theme(State(core): State<Shared>, Path(id): Path<String>, Json(b): Json<RestoreBody>) -> Res<Settings> {
+    let s = core.db.lock().unwrap().restore_theme(&id, &b.hlc)?.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "versione non trovata"))?;
+    Ok(Json(core.settings_changed(s)))
 }
 
 impl Core {
@@ -1084,17 +1038,15 @@ impl Core {
 }
 
 /// Pick the shared folder with the system's folder dialog (on this PC's screen), then sync at once.
-async fn sync_pick(State(core): State<Shared>) -> Response {
+async fn sync_pick(State(core): State<Shared>) -> Res {
     use tauri_plugin_dialog::DialogExt;
     let app = core.app.clone();
     let picked = tokio::task::spawn_blocking(move || app.dialog().file().set_title("Cartella condivisa per la sincronizzazione").blocking_pick_folder()).await;
-    let Some(path) = picked.ok().flatten().and_then(|p| p.into_path().ok()) else { return Json(serde_json::json!({ "cancelled": true })).into_response() };
+    let Some(path) = picked.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(Json(serde_json::json!({ "cancelled": true }))) };
     let folder = path.to_string_lossy().to_string();
-    if let Err(e) = set_folder(core.clone(), folder.clone()).await {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
+    set_folder(core.clone(), folder.clone()).await?;
     let _ = core.kick.send(true);
-    Json(serde_json::json!({ "folder": folder })).into_response()
+    Ok(Json(serde_json::json!({ "folder": folder })))
 }
 
 /// Recent sync rounds, newest first.
@@ -1108,13 +1060,10 @@ async fn sync_now(State(core): State<Shared>) -> Json<serde_json::Value> {
 }
 
 /// The operator's answer after a long time offline: send the unsent edits (`keep`) or discard them and resync from the folder.
-async fn sync_away(State(core): State<Shared>, Json(a): Json<AwayAnswer>) -> Response {
+async fn sync_away(State(core): State<Shared>, Json(a): Json<AwayAnswer>) -> Res {
     // Off the async threads: the job lock may wait, and the backup copies the whole library.
-    match tokio::task::spawn_blocking(move || answer_away(&core, a.keep)).await {
-        Ok(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Ok(Err(e)) => err(StatusCode::CONFLICT, e),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+    tokio::task::spawn_blocking(move || answer_away(&core, a.keep)).await?.map_err(|e| ApiError::new(StatusCode::CONFLICT, e))?;
+    ok()
 }
 
 fn answer_away(core: &Core, keep: bool) -> Result<(), String> {
@@ -1146,11 +1095,9 @@ struct AwayAnswer {
 }
 
 /// Stop syncing on this PC. The folder and the library are left as they are.
-async fn sync_stop(State(core): State<Shared>) -> Response {
-    if let Err(e) = set_folder(core, String::new()).await {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
-    Json(serde_json::json!({ "ok": true })).into_response()
+async fn sync_stop(State(core): State<Shared>) -> Res {
+    set_folder(core, String::new()).await?;
+    ok()
 }
 
 /// Change the sync folder ("" = stop). Waits for a running round: one still writing to the old folder would mark its
@@ -1255,30 +1202,27 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
     }
 }
 
-fn backups_json(core: &Core) -> Response {
+fn backups_json(core: &Core) -> Res {
     let keep = core.db.lock().unwrap().backup_keep().unwrap_or(10);
-    Json(serde_json::json!({ "keep": keep, "dir": core.backups.to_string_lossy(), "list": backup::list(&core.backups) })).into_response()
+    Ok(Json(serde_json::json!({ "keep": keep, "dir": core.backups.to_string_lossy(), "list": backup::list(&core.backups) })))
 }
 
-async fn backups_get(State(core): State<Shared>) -> Response {
+async fn backups_get(State(core): State<Shared>) -> Res {
     backups_json(&core)
 }
 
 /// Run `f` with the job lock, marking the core busy; refuses while a sync round or another backup is running.
-#[allow(clippy::result_large_err)] // until the routes share a small error type
-fn exclusive<T>(core: &Core, busy: &str, f: impl FnOnce() -> Result<T, String>) -> Result<T, Response> {
-    let Ok(_job) = core.job.try_lock() else { return Err(err(StatusCode::CONFLICT, "Sincronizzazione o backup in corso")) };
+fn exclusive<T>(core: &Core, busy: &str, f: impl FnOnce() -> Result<T, ApiError>) -> Result<T, ApiError> {
+    let Ok(_job) = core.job.try_lock() else { return Err(ApiError::new(StatusCode::CONFLICT, "Sincronizzazione o backup in corso")) };
     core.set_sync(|s| s.busy = busy.into());
     let r = f();
     core.set_sync(|s| s.busy.clear());
-    r.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e))
+    r
 }
 
-async fn backup_now(State(core): State<Shared>) -> Response {
-    match exclusive(&core, "backup", || backup::make(&core.db, &core.backups, "manual")) {
-        Ok(_) => backups_json(&core),
-        Err(r) => r,
-    }
+async fn backup_now(State(core): State<Shared>) -> Res {
+    exclusive(&core, "backup", || Ok(backup::make(&core.db, &core.backups, "manual")?))?;
+    backups_json(&core)
 }
 
 #[derive(Deserialize)]
@@ -1286,28 +1230,22 @@ struct KeepBody {
     n: usize,
 }
 
-async fn backups_keep(State(core): State<Shared>, Json(b): Json<KeepBody>) -> Response {
+async fn backups_keep(State(core): State<Shared>, Json(b): Json<KeepBody>) -> Res {
     let n = b.n.clamp(1, 100);
-    if let Err(e) = core.db.lock().unwrap().set_backup_keep(n) {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
+    core.db.lock().unwrap().set_backup_keep(n)?;
     backup::trim(&core.backups, n);
     backups_json(&core)
 }
 
 /// Bring a backup's songs, themes, defaults and Bibles back as new edits (see backup.rs). Refused while sync is on.
-async fn backup_restore(State(core): State<Shared>, Path(name): Path<String>) -> Response {
-    let r = exclusive(&core, "restore", || {
+async fn backup_restore(State(core): State<Shared>, Path(name): Path<String>) -> Res<backup::Counts> {
+    let counts = exclusive(&core, "restore", || {
         if !core.db.lock().unwrap().sync_folder().unwrap_or_default().is_empty() {
-            return Err("Per ripristinare un backup spegni prima la sincronizzazione".into());
+            return Err(ApiError::new(StatusCode::CONFLICT, "Per ripristinare un backup spegni prima la sincronizzazione"));
         }
         backup::make(&core.db, &core.backups, "restore")?;
-        backup::restore(&mut core.db.lock().unwrap(), &core.backups, &name, &core.assets)
-    });
-    let counts = match r {
-        Ok(c) => c,
-        Err(r) => return r,
-    };
+        Ok(backup::restore(&mut core.db.lock().unwrap(), &core.backups, &name, &core.assets)?)
+    })?;
     let (s, bible) = {
         let db = core.db.lock().unwrap();
         (db.settings().unwrap_or_default(), db.bible().ok().flatten())
@@ -1315,7 +1253,7 @@ async fn backup_restore(State(core): State<Shared>, Path(name): Path<String>) ->
     *core.settings.lock().unwrap() = s;
     core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, applied: vec![], ..Default::default() }, bible, pushed: 0, ..Default::default() });
     core.broadcast();
-    Json(counts).into_response()
+    Ok(Json(counts))
 }
 
 const MAX_ASSET: usize = 25 * 1024 * 1024;
@@ -1332,18 +1270,15 @@ fn image_type(b: &[u8]) -> Option<&'static str> {
 }
 
 /// Store an image by its SHA-256 (same name on every machine, so sync can share it as `assets/<sha256>`).
-async fn upload_asset(State(core): State<Shared>, body: Bytes) -> Response {
+async fn upload_asset(State(core): State<Shared>, body: Bytes) -> Res {
     if image_type(&body).is_none() {
-        return err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "usa un'immagine PNG, JPEG, WebP o GIF");
+        return Err(ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "usa un'immagine PNG, JPEG, WebP o GIF"));
     }
     let hash = util::sha256(&body);
-    let path = core.assets.join(&hash);
-    if !path.exists() {
-        if let Err(e) = util::write_atomic(&core.assets, &hash, &body) {
-            return err(StatusCode::INTERNAL_SERVER_ERROR, e);
-        }
+    if !core.assets.join(&hash).exists() {
+        util::write_atomic(&core.assets, &hash, &body)?;
     }
-    Json(serde_json::json!({ "hash": hash })).into_response()
+    Ok(Json(serde_json::json!({ "hash": hash })))
 }
 
 async fn get_asset(State(core): State<Shared>, Path(hash): Path<String>) -> Response {
@@ -1386,10 +1321,8 @@ struct AutoBody {
     on: bool,
 }
 
-async fn update_auto(State(core): State<Shared>, Json(b): Json<AutoBody>) -> Response {
-    if let Err(e) = core.db.lock().unwrap().set_update_auto(b.on) {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
+async fn update_auto(State(core): State<Shared>, Json(b): Json<AutoBody>) -> Res {
+    core.db.lock().unwrap().set_update_auto(b.on)?;
     {
         let mut l = core.live.lock().unwrap();
         l.update.auto = b.on;
@@ -1401,26 +1334,20 @@ async fn update_auto(State(core): State<Shared>, Json(b): Json<AutoBody>) -> Res
     if b.on {
         tauri::async_runtime::spawn(update::check_quietly(core));
     }
-    Json(serde_json::json!({ "ok": true })).into_response()
+    ok()
 }
 
-async fn update_check(State(core): State<Shared>) -> Response {
-    match update::check(&core).await {
-        Ok(found) => Json(serde_json::json!({ "found": found })).into_response(),
-        Err(e) => {
-            eprintln!("update check: {e}");
-            err(StatusCode::BAD_GATEWAY, "Controllo non riuscito: verifica la connessione")
-        }
-    }
+async fn update_check(State(core): State<Shared>) -> Res {
+    let found = update::check(&core).await.map_err(|e| {
+        eprintln!("update check: {e}");
+        ApiError::new(StatusCode::BAD_GATEWAY, "Controllo non riuscito: verifica la connessione")
+    })?;
+    Ok(Json(serde_json::json!({ "found": found })))
 }
 
-#[allow(clippy::result_large_err)]
-async fn update_install(State(core): State<Shared>) -> Response {
-    match tokio::task::spawn_blocking(move || exclusive(&core, "update", || update::install(&core))).await {
-        Ok(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Ok(Err(r)) => r,
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
+async fn update_install(State(core): State<Shared>) -> Res {
+    tokio::task::spawn_blocking(move || exclusive(&core, "update", || Ok(update::install(&core)?))).await??;
+    ok()
 }
 
 /// POSTs that phones may not make: sync, backups and updates.
@@ -1445,7 +1372,7 @@ async fn pc_only(axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<st
         let h = req.headers();
         let origin = h.get(header::ORIGIN).map(|v| v.as_bytes());
         if !peer.ip().is_loopback() || !origin_ok(origin, h.get(header::HOST).map(|v| v.as_bytes())) {
-            return err(StatusCode::FORBIDDEN, "Si può fare solo dal PC");
+            return ApiError::new(StatusCode::FORBIDDEN, "Si può fare solo dal PC").into_response();
         }
     }
     next.run(req).await
@@ -1667,12 +1594,16 @@ mod tests {
     /// Every error the pages read is `{error}` JSON with its status.
     #[tokio::test]
     async fn errors_are_json() {
-        use super::{header, StatusCode};
-        let r = super::err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "usa un'immagine");
-        assert_eq!(r.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
-        assert_eq!(r.headers()[header::CONTENT_TYPE], "application/json");
-        let body = axum::body::to_bytes(r.into_body(), 1 << 16).await.unwrap();
-        assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap(), serde_json::json!({ "error": "usa un'immagine" }));
+        use super::{header, ApiError, IntoResponse, StatusCode};
+        async fn check(e: ApiError, code: StatusCode, msg: &str) {
+            let r = e.into_response();
+            assert_eq!(r.status(), code);
+            assert_eq!(r.headers()[header::CONTENT_TYPE], "application/json");
+            let body = axum::body::to_bytes(r.into_body(), 1 << 16).await.unwrap();
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap(), serde_json::json!({ "error": msg }));
+        }
+        check(ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "usa un'immagine"), StatusCode::UNSUPPORTED_MEDIA_TYPE, "usa un'immagine").await;
+        check(ApiError::from("rotto"), StatusCode::INTERNAL_SERVER_ERROR, "rotto").await; // `?` on any error: 500
     }
 
     #[test]
