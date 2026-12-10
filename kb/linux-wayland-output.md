@@ -1,6 +1,6 @@
 # Projector window on the right monitor (Linux / GNOME Wayland)
 
-Code: `open_output` in `src-tauri/src/main.rs`.
+Code: `place_output` in `src-tauri/src/window.rs`.
 
 ## Symptoms seen
 

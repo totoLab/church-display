@@ -22,7 +22,7 @@ fn set(core: &Shared, f: impl FnOnce(&mut UpdateState)) {
 }
 
 async fn find(core: &Shared) -> Result<Option<Update>, String> {
-    let mut b = core.app.updater_builder();
+    let mut b = core.app().updater_builder();
     // Debug builds only: try a whole update against a local latest.json (see kb/updates.md).
     if let Some(url) = cfg!(debug_assertions).then(|| std::env::var("CD_UPDATE_URL").ok()).flatten() {
         b = b.endpoints(vec![url.parse().map_err(|_| "CD_UPDATE_URL")?]).map_err(|e| e.to_string())?;
@@ -76,5 +76,5 @@ pub fn install(core: &Shared) -> Result<(), String> {
     let done = bytes.and_then(|b| update.install(b));
     set(core, |s| s.progress = None);
     done.map_err(|e| e.to_string())?;
-    core.app.restart()
+    core.app().restart()
 }

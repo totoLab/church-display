@@ -86,11 +86,13 @@ pub fn make(db: &Mutex<Db>, dir: &Path, kind: &str) -> Result<String, String> {
 }
 
 /// The first backup of the day: nothing if an automatic one already carries today's date. `true` = one was made.
-pub fn daily(db: &Mutex<Db>, dir: &Path) -> Result<bool, String> {
+/// `starting` runs just before a backup is made (not when there is nothing to do).
+pub fn daily(db: &Mutex<Db>, dir: &Path, starting: impl FnOnce()) -> Result<bool, String> {
     let today = db.lock().unwrap().stamp().map_err(e)?[..10].to_string();
     if list(dir).iter().any(|b| b.kind == "auto" && b.at.starts_with(&today)) {
         return Ok(false);
     }
+    starting();
     make(db, dir, "auto").map(|_| true)
 }
 
@@ -172,8 +174,8 @@ mod tests {
         assert_eq!(names, vec![("2026-12-03_100000".into(), "auto".into()), ("2026-12-02_100000".into(), "manual".into())]);
 
         // Only the first automatic backup of a day is made.
-        assert!(daily(&db, &backups).unwrap());
-        assert!(!daily(&db, &backups).unwrap());
+        assert!(daily(&db, &backups, || {}).unwrap());
+        assert!(!daily(&db, &backups, || {}).unwrap());
 
         // Restore: an edited song comes back, a song added later goes, as new changes; per-PC state stays.
         db.lock().unwrap().save_song(&song("a", "Uno")).unwrap();
