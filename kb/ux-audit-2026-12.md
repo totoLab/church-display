@@ -6,6 +6,7 @@ Method and tools; findings ranked 1 = could break a Sunday, 2 = confuses the cre
 - `ui-lint.mjs`: hex colours outside `theme.css` and icon-only buttons without `aria-label`. Mark intentional colours with a `lint-ok` comment. Run before a PR.
 - `ui-matrix.mjs`: every main view × sizes × light/dark → contact sheet. Needs a throwaway instance (debugging.md §2b). The headless browser is English, so Italian text isn't covered.
 - `seed-worst-case.mjs`: synthetic worst-case songs (long/unbroken titles, 60 strophes, emoji, 300 songs). Refuses ports 7777/7778.
+- `check-requirements.mjs`: starts two throwaway cores itself (ports 7791/7792, temp data dirs, a shared temp sync folder), fills them with synthetic data and checks 39 requirements end to end over HTTP and the WebSocket; exit 1 on any failure. Needs `cargo build` first. The sync folder is written into `meta` with sqlite3 between two starts, because the folder picker is a native dialog.
 - `i18n-check.mjs`: was failing (stale `Ctrl 1 … 6` key; Settings has 8 tabs). Fixed.
 
 ## Checked and fine
@@ -28,7 +29,11 @@ Verified by running a throwaway instance (synthetic data):
 - Phone: touch targets, long-title wrapping, tab layout (above).
 - Decision on short sideways phone icons: left as is. The 120 px button can't hold icon + «Schermo vuoto» (Italian is longer than English).
 
-NOT verified yet (needs a manual or scripted pass, listed so nobody assumes they passed): songs ordered by number inside a songbook; Bible search (20 hits, typo-tolerant book names, `gv 3 16`); startup screen choice; logo library and per-PC active logo; transitions; on-screen reference; PDF (trim, zoom, fit); video (play on air, Blank/Logo pause); preview mode and Esc; autosave switches; sync, 30-day guard and restore refusal; update check opt-out; remote layout menu. Grep is not evidence here: nearly every keyword appears in a dozen files.
+Verified by `tools/check-requirements.mjs` (2026-12-11, all 39 pass): projector starts blank by default and on the logo when chosen; settings defaults (preview off, no logo); songs ordered by number inside a songbook; a second Bible is added, not replaced; first one is active; active one can't be deleted; switching translation; `gv 3 16`, `1 gv 2`, `sal 3:4-6`, typo in a book name (Giovani); word search capped at 20, active translation only, case/accent-insensitive, typo-tolerant, no inside-word matches; show song/verse, next, blank, logo; the reference carries the song title and the Bible translation; preview leaves the air untouched; logo library save keeps the active logo; picking the active logo; daily auto backup + keep 10 + manual backup; restore refused while sync is on; update check on by default and switchable; two PCs through a folder: songs, both Bibles and the active one, the logo list arrive, while the active logo, startup screen and update switch stay per PC; a phone connects with no PIN and puts a verse on air.
+
+Already covered by Rust tests, not repeated: the 30-day offline guard and its answers (`sync.rs`: `long_silence_decisions`, `silent_mirror_holds_edits_and_asks`, …).
+
+NOT verified yet (UI-only, needs a browser pass or the Sunday run): transitions on the projector; reference position/alignment per theme; PDF (trim, zoom, fit) and video (play on air, Blank/Logo pause) with real files; preview clicks, double click and Esc in the operator window; autosave switches; remote layout menu; Italian text. Grep is not evidence here: nearly every keyword appears in a dozen files.
 
 ## Not done yet
-Visible Italian text outside `t()`; shortcut lists vs `KEYS` check; Italian-language shots; WebKitGTK pass (`wk-shot.py`); empty/error states (missing PDF/video, failing sync/backup); requirements checklist; scripted Sunday run; hallway test on Windows.
+Visible Italian text outside `t()`; shortcut lists vs `KEYS` check; Italian-language shots; WebKitGTK pass (`wk-shot.py`); empty/error states (missing PDF/video, failing sync/backup); UI-only requirements (above); scripted Sunday run; hallway test on Windows.
