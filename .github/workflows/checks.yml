@@ -9,6 +9,7 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-22.04
+    timeout-minutes: 30 # a hung check fails in half an hour, not GitHub's 6 h
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

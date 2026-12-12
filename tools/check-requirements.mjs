@@ -27,11 +27,15 @@ const cores = {};
 async function start(name, port) {
   const data = path.join(root, name);
   const p = spawn(BIN, [], { env: { ...process.env, XDG_DATA_HOME: data, CHURCHDISPLAY_PORT: String(port), CHURCHDISPLAY_HEADLESS: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
-  p.stderr.on('data', () => {});
+  let log = '';
+  p.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
   const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(`${base}/api/songbooks`)).ok) break; } catch {}
-    await wait(100);
+  // A core that never answers stops the run with what it printed, instead of hanging a later step.
+  const up = await until(async () => { try { return (await fetch(`${base}/api/songbooks`)).ok; } catch { return false; } }, 30000);
+  if (!up) {
+    p.kill();
+    console.error(`core ${name} did not start on :${port}${p.exitCode !== null ? ` (exited ${p.exitCode})` : ''}\n${log}`);
+    process.exit(1);
   }
   cores[name] = { p, base, data, port };
   return base;
@@ -48,12 +52,13 @@ const api = async (base, p, body, raw) => {
   let json; try { json = JSON.parse(text); } catch { json = text; }
   return { status: r.status, json };
 };
-const live = (base, role = 'view') => new Promise((res) => {
+const live = (base, role = 'view') => new Promise((res, rej) => {
   const w = new WebSocket(base.replace('http', 'ws') + `/ws?role=${role}`);
   w.state = null;
   w.seen = 0;
   w.onmessage = (e) => { w.state = JSON.parse(e.data); w.seen++; };
   w.onopen = async () => { await wait(200); res(w); };
+  w.onerror = () => rej(new Error(`WebSocket to ${base} failed`));
 });
 // Send a command and wait for the state it causes.
 const enc = encodeURIComponent;
