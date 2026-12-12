@@ -227,4 +227,42 @@ mod tests {
         assert_eq!(got, want.map(|(a, k)| (a.to_string(), k.to_string())));
         fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn restore_brings_bibles_back_or_changes_nothing() {
+        use crate::import::{Bible, Verse};
+        let dir = std::env::temp_dir().join(format!("cd-backup-bibles-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("assets")).unwrap();
+        let (backups, assets) = (dir.join("backups"), dir.join("assets"));
+        let db = Mutex::new(Db::open(&dir.join("lib.sqlite")).unwrap());
+        let bible = |t: &str| Bible { translation: t.into(), verses: vec![Verse(43, "Giovanni".into(), 3, 16, format!("{t} v"))] };
+        {
+            let mut d = db.lock().unwrap();
+            d.save_song(&song("a", "Uno")).unwrap();
+            d.add_bible(&bible("T"), "h1").unwrap(); // the first one is active
+            d.add_bible(&bible("U"), "h2").unwrap();
+        }
+        let name = make(&db, &backups, "manual").unwrap();
+        let mut d = db.lock().unwrap();
+        d.save_song(&song("a", "Rotto")).unwrap();
+        assert!(d.use_bible("U", true).unwrap() && d.delete_bible("T", true).unwrap());
+        d.add_bible(&bible("V"), "h3").unwrap();
+        let now = |d: &Db| (d.song("a").unwrap().unwrap().title, d.bibles().unwrap(), d.local_changes("").unwrap().len());
+        let before = now(&d);
+
+        // Fails halfway (the songs are done when T's file can't be written): nothing changes.
+        let not_a_dir = dir.join("lib.sqlite");
+        assert!(restore(&mut d, &backups, &name, &not_a_dir).is_err());
+        assert_eq!(now(&d), before);
+
+        // T comes back as the active Bible, V goes; all inside the restore's transaction.
+        let n = restore(&mut d, &backups, &name, &assets).unwrap();
+        assert_eq!((n.songs, n.bibles), (1, 2));
+        assert_eq!(d.song("a").unwrap().unwrap().title, "Uno");
+        assert_eq!(d.bibles().unwrap(), vec![("T".into(), 1, true), ("U".into(), 1, false)]);
+        assert_eq!(d.bible().unwrap().unwrap().verses[0].4, "T v");
+        drop(d);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }
