@@ -285,9 +285,8 @@ impl Settings {
                 l.name = "Logo".into();
             }
         }
-        if !self.logos.iter().any(|l| l.id == self.active_logo) {
-            self.active_logo.clear();
-        }
+        // A logo in use that isn't in the list (deleted on another PC, or the list being rebuilt after «discard») is kept:
+        // it is per PC, and shows as no logo (`active_logo()`) until the list has it again.
         if !["blank", "logo", "theme"].contains(&self.startup_screen.as_str()) {
             self.startup_screen = "blank".into();
         }
@@ -473,7 +472,8 @@ mod tests {
         assert_eq!((s.logos.len(), s.active_logo.as_str(), s.logos[0].full, s.logos[0].plain), (1, s.logos[0].id.as_str(), true, false));
         assert!(!s.migrate_logos()); // once
         s.active_logo = "gone".into();
-        assert_eq!(s.clone().validated().unwrap().active_logo, "");
+        let v = s.clone().validated().unwrap();
+        assert_eq!((v.active_logo.as_str(), v.active_logo().is_none()), ("gone", true)); // kept, but shows no logo
         s.logos[0].image = "../x".into();
         assert!(s.validated().is_err());
     }
