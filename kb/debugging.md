@@ -92,6 +92,15 @@ so that loops (it once toggled Blank hundreds of times).
 
 ## 4. Logs
 
+The core logs through `tauri-plugin-log` (`log::info!/error!`, never `eprintln!`): stdout in dev, and
+`churchdisplay.log` in the app log dir (capped at 1 MB, one file) so an installed Windows build, which has no console,
+still leaves a trace. Panics are logged too. Settings → Generale → Registro copies the last ~200 KB (`GET /api/log`) or opens the folder (`POST /api/log/open`; both
+PC only, never from a phone). Frontend `console.*` is not forwarded yet.
+- `check-requirements.mjs` reads a core's log file with `logOf(name)` and keeps both stdout and stderr for its
+  "did not start" report (the log goes to stdout now, not stderr).
+- Path guards: match `/api/log` exactly or `/api/log/…`, never `starts_with("/api/log")`: that also caught `/api/logo`
+  and blocked phones from picking the active logo (found by the phone check in `check-requirements.mjs`).
+
 `npm run tauri dev` prints `loaded N songs`, `loaded Bible …`, and `skipping <file>: <error>` for songbooks that fail to parse.
 Always check the song count after a parser change (expected 1,306).
 
