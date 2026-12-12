@@ -791,6 +791,22 @@ pub(crate) fn router(core: Shared) -> Router {
 
 #[cfg(test)]
 mod tests {
+    /// Backup, restore and update take the job lock without waiting: while a sync round (or another job) holds it,
+    /// they are refused, so two of them never run at once. Sync rounds, the folder change and the "away" answer wait
+    /// for the lock instead.
+    #[test]
+    fn one_job_at_a_time() {
+        let core = crate::live::tests::core();
+        let round = core.job.lock().unwrap();
+        for busy in [crate::Busy::Backup, crate::Busy::Restore, crate::Busy::Update] {
+            let refused = super::exclusive(&core, busy, || Ok(()));
+            assert!(matches!(refused, Err(super::ApiError(axum::http::StatusCode::CONFLICT, _))), "refused while the lock is held");
+        }
+        drop(round);
+        assert!(super::exclusive(&core, crate::Busy::Backup, || Ok(())).is_ok());
+        assert!(core.job.try_lock().is_ok(), "released afterwards");
+    }
+
     #[test]
     fn phones_cannot_install_updates() {
         assert!(super::local_only("/api/update/install") && super::local_only("/api/update/auto"));
