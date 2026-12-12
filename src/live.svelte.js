@@ -74,13 +74,19 @@ export function showPreview(p, i = p.index) {
 // The core counts phones by the role they announce.
 const role = location.hash === '#/remote' ? 'remote' : 'view';
 
-let ws;
+let ws, lostAt = 0;
 function connect() {
   ws = new WebSocket(`ws://${CORE}/ws?role=${role}`);
-  ws.onopen = () => (live.connected = true);
+  ws.onopen = () => {
+    live.connected = true;
+    // On the PC this goes to the log (src/log.js): a core that went away mid-service is worth knowing about.
+    if (lostAt) console.warn(`connection to the core back after ${Math.round((performance.now() - lostAt) / 1000)} s`);
+    lostAt = 0;
+  };
   ws.onmessage = (e) => Object.assign(live, JSON.parse(e.data), { videoAt: performance.now() });
   ws.onclose = () => {
     live.connected = false;
+    lostAt ||= performance.now(); // the first failure counts, not each retry
     setTimeout(connect, 1000);
   };
 }

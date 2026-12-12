@@ -48,7 +48,7 @@ Whenever code does something that can fail and the user would want to know why a
 - Autosave is a per-PC choice in Settings → Generale, one switch each: Settings (default on; off = Salva / Ctrl S, asks before leaving) and the song editor (default off; on = saves ~2 s after typing stops).
 - Optional preview, per PC (Settings → Generale, default off): clicking a song, verse or PDF opens it in the middle column without going on air; a click on a slide or Enter puts it on air (no extra buttons), a double click on a song or document in the list sends it straight on air, Esc or «Canto/Versetto/Documento in onda» goes back to what is on air. Phones follow the PC's setting: a pick opens in the «In onda» tab off air, a tap on a slide puts it on air.
 - The app version is shown in the bottom-left corner of Settings, under the tabs.
-- Each PC keeps a local log file (capped, never synced or sent anywhere); Settings → Generale → Registro copies it or opens its folder, from the PC only.
+- Each PC keeps a local log file (capped, never synced or sent anywhere) with the core's errors and those of its own windows (operator, projector; phones' stay on the phone); Settings → Generale → Registro copies it or opens its folder, from the PC only.
 - Buttons carry an icon next to their text label wherever it helps recognition (never icon-only except obvious arrows).
 
 ### Content

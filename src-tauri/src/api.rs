@@ -600,6 +600,25 @@ pub(crate) async fn log_get(State(core): State<Shared>) -> Res {
     Ok(Json(serde_json::json!({ "dir": dir.to_string_lossy(), "text": text })))
 }
 
+#[derive(Deserialize)]
+pub(crate) struct ClientLog {
+    view: String,
+    level: String,
+    msg: String,
+}
+
+/// An error from one of this PC's windows (operator, projector): `src/log.js` sends it here.
+pub(crate) async fn log_client(Json(c): Json<ClientLog>) -> Res {
+    let view: String = c.view.chars().filter(char::is_ascii_alphanumeric).take(20).collect();
+    let mut msg: String = c.msg.chars().take(2000).collect(); // a runaway message (a whole stack, a data URL) stays short
+    if msg.len() < c.msg.len() {
+        msg.push('…');
+    }
+    let level = if c.level == "error" { log::Level::Error } else { log::Level::Warn };
+    log::log!(target: "churchdisplay::window", level, "{view}: {msg}");
+    ok()
+}
+
 /// Open the log folder in the system file manager.
 pub(crate) async fn log_open(State(core): State<Shared>) -> Res {
     let dir = core.app.as_ref().and_then(|a| a.path().app_log_dir().ok()).unwrap_or_default();
@@ -823,6 +842,7 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/docs/{hash}/thumb/{page}", get(doc_thumb).post(doc_put_thumb).layer(DefaultBodyLimit::max(MAX_ASSET)))
         .route("/api/log", get(log_get))
         .route("/api/log/open", post(log_open))
+        .route("/api/log/client", post(log_client))
         .route("/api/backups", get(backups_get).post(backup_now))
         .route("/api/backups/keep", post(backups_keep))
         .route("/api/backups/{name}/restore", post(backup_restore))
