@@ -405,6 +405,13 @@ pub(crate) async fn doc_delete(State(core): State<Shared>, Path(hash): Path<Stri
     ok()
 }
 
+/// Test tool, compiled out of release builds: link files by path, as a drop or the file picker would (the UI checks
+/// can't drive a native dialog). Body: `["/abs/path.pdf", …]`; answers like `/api/docs/pick`.
+#[cfg(debug_assertions)]
+pub(crate) async fn debug_link(State(core): State<Shared>, Json(paths): Json<Vec<std::path::PathBuf>>) -> Json<serde_json::Value> {
+    Json(link_docs(&core, paths))
+}
+
 /// Dev tool, compiled out of release builds (it would expose window info to the whole LAN).
 /// Debug snapshot: monitors and windows as the compositor actually placed them.
 /// `curl localhost:7777/api/debug` lets us verify window placement without seeing the screen.
@@ -785,12 +792,28 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/sync/log", get(sync_log))
         .route("/api/sync/stop", post(sync_stop));
     #[cfg(debug_assertions)]
-    let router = router.route("/api/debug", get(debug));
+    let router = router.route("/api/debug", get(debug)).route("/api/debug/link", post(debug_link));
     router.fallback(asset).layer(middleware::from_fn(app_cors)).layer(middleware::from_fn(pc_only)).with_state(core)
 }
 
 #[cfg(test)]
 mod tests {
+    /// Backup, restore and update take the job lock without waiting: while a sync round (or another job) holds it,
+    /// they are refused, so two of them never run at once. Sync rounds, the folder change and the "away" answer wait
+    /// for the lock instead.
+    #[test]
+    fn one_job_at_a_time() {
+        let core = crate::live::tests::core();
+        let round = core.job.lock().unwrap();
+        for busy in [crate::Busy::Backup, crate::Busy::Restore, crate::Busy::Update] {
+            let refused = super::exclusive(&core, busy, || Ok(()));
+            assert!(matches!(refused, Err(super::ApiError(axum::http::StatusCode::CONFLICT, _))), "refused while the lock is held");
+        }
+        drop(round);
+        assert!(super::exclusive(&core, crate::Busy::Backup, || Ok(())).is_ok());
+        assert!(core.job.try_lock().is_ok(), "released afterwards");
+    }
+
     #[test]
     fn phones_cannot_install_updates() {
         assert!(super::local_only("/api/update/install") && super::local_only("/api/update/auto"));

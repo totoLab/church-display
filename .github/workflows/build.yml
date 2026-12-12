@@ -23,12 +23,12 @@ jobs:
             path: src-tauri/target/release/bundle/nsis/*.exe
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Tag matches package.json
         if: github.ref_type == 'tag'
         shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with: { node-version: lts/*, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -51,7 +51,7 @@ jobs:
           releaseDraft: true
           generateReleaseNotes: true
           includeUpdaterJson: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ChurchDisplay-${{ matrix.bundle }}
           path: ${{ matrix.path }}

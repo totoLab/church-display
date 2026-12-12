@@ -133,7 +133,7 @@ impl Core {
         l.theme = s.theme_for(l.kind, &l.book, l.chosen.as_deref());
         l.preview = s.preview;
         l.logos = s.logos.clone();
-        l.active_logo = s.active_logo.clone();
+        l.active_logo = s.active_logo().map(|g| g.id.clone()).unwrap_or_default(); // not in the list: no logo
         l.logo_bg = s.active_logo().filter(|g| !g.plain).map(|_| s.theme_for(Kind::None, "", None));
     }
 

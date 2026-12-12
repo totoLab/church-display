@@ -4,7 +4,8 @@ import { CORE_PORT } from '../../playwright.config.js';
 export const CORE = `http://127.0.0.1:${CORE_PORT}`;
 
 export async function api(path, body) {
-  const r = await fetch(CORE + path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const raw = body instanceof Uint8Array; // a file (image upload): sent as it is
+  const r = await fetch(CORE + path, body === undefined ? {} : { method: 'POST', headers: raw ? {} : { 'content-type': 'application/json' }, body: raw || typeof body === 'string' ? body : JSON.stringify(body) });
   return r.json();
 }
 

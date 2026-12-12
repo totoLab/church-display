@@ -24,9 +24,9 @@ const check = (name, ok, detail = '') => {
 
 // ---- cores ----
 const cores = {};
-async function start(name, port) {
+async function start(name, port, env = {}) {
   const data = path.join(root, name);
-  const p = spawn(BIN, [], { env: { ...process.env, XDG_DATA_HOME: data, CHURCHDISPLAY_PORT: String(port), CHURCHDISPLAY_HEADLESS: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const p = spawn(BIN, [], { env: { ...process.env, XDG_DATA_HOME: data, CHURCHDISPLAY_PORT: String(port), CHURCHDISPLAY_HEADLESS: '1', ...env }, stdio: ['ignore', 'ignore', 'pipe'] });
   let log = '';
   p.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
   const base = `http://127.0.0.1:${port}`;
@@ -135,10 +135,12 @@ try {
   let s = await send(wa, { cmd: 'show_song', id: song.id });
   check('live: show a song (uncovers the blank startup screen)', s.kind === 'song' && s.song_id === song.id && !s.blank && s.index === 0, JSON.stringify({ kind: s.kind, blank: s.blank }));
   check('live: on-screen reference carries the song number, title and songbook', s.slides?.[0]?.reference === '2. Beta due (Raccolta prova)', s.slides?.[0]?.reference);
-  const seen = wa.seen;
+  // What is on air must not change. Not "no message at all": an unrelated broadcast (sync, backup status) may come.
+  const onAir = () => JSON.stringify([wa.state.kind, wa.state.song_id, wa.state.index, wa.state.blank, wa.state.slides?.length]);
+  const airBefore = onAir();
   const pv = await api(A, `/api/preview?book=43&chapter=3&verse=16`);
   await wait(300);
-  check('preview: a Bible chapter laid out without touching the air', pv.status === 200 && pv.json.slides?.length === 36 && pv.json.slides[pv.json.index]?.label === '3:16' && wa.seen === seen && wa.state.song_id === song.id, `${pv.status} ${pv.json.slides?.length} ${wa.seen - seen}`);
+  check('preview: a Bible chapter laid out without touching the air', pv.status === 200 && pv.json.slides?.length === 36 && pv.json.slides[pv.json.index]?.label === '3:16' && onAir() === airBefore, `${pv.status} ${pv.json.slides?.length} ${airBefore} → ${onAir()}`);
   s = await send(wa, { cmd: 'next' });
   check('live: next slide', s.index === 1);
   s = await send(wa, { cmd: 'show_verse', book: 43, chapter: 3, verse: 16 });
@@ -283,6 +285,46 @@ try {
   check('sync: the losing edit stays in history', alfaA.history.some((h) => firstText(h.song) === 'prima A') && alfaB.history.some((h) => firstText(h.song) === 'prima A'));
   check('sync: a delete reaches the other PC', !(await detail(B, beta)).song);
 
+  // Back after over 30 days with no news from the others: B's new edits are held back; when A's arrive, B asks first.
+  // "31 days" is B's last-heard time moved back in its database while it is stopped.
+  const away = async (docs) => {
+    await stop('b');
+    execFileSync('sqlite3', [dbFile('b'), `INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_ok', '${Date.now() - 31 * 86400e3}')`]);
+    if (docs) fs.writeFileSync(path.join(path.dirname(dbFile('b')), 'docs', 'index.json'), JSON.stringify(docs));
+    await start('b', 7792);
+    return live(B);
+  };
+  const text = async (base, id) => firstText((await detail(base, id)).song);
+  let wb2 = await away();
+  await api(B, '/api/songs', { ...(await detail(B, zeta)).song, sections: [{ label: 'S1', text: 'B tornato' }, { label: 'S2', text: 'seconda strofa' }] });
+  await api(A, '/api/songs', { ...(await detail(A, alfa)).song, sections: [{ label: 'S1', text: 'A nel frattempo' }] });
+  await syncUntil(() => wb2.state?.sync?.state === 'away');
+  check('sync: back after 30 days offline, the PC holds its edits and asks', wb2.state.sync.state === 'away' && wb2.state.sync.away.length > 0, JSON.stringify(wb2.state.sync).slice(0, 200));
+  check('sync: while it asks, nothing goes out or comes in', (await text(A, zeta)) === 'scritto su B' && (await text(B, alfa)) === 'poi B', `${await text(A, zeta)} / ${await text(B, alfa)}`);
+  const sent = await api(B, '/api/sync/away', { keep: true });
+  await syncUntil(async () => (await text(A, zeta)) === 'B tornato' && (await text(B, alfa)) === 'A nel frattempo');
+  check('sync: «send them»: the held edits go out and the others\' come in', sent.status === 200 && (await text(A, zeta)) === 'B tornato' && (await text(B, alfa)) === 'A nel frattempo', `${sent.status} ${await text(A, zeta)} / ${await text(B, alfa)}`);
+  wb2.close();
+
+  // «Discard»: B's held edits go, the library comes back from the folder; per-PC settings and documents stay.
+  const bDir = path.dirname(dbFile('b'));
+  const bPdf = path.join(root, 'b-foglio.pdf');
+  fs.writeFileSync(bPdf, '%PDF-1.4\n%%EOF\n');
+  fs.mkdirSync(path.join(bDir, 'docs'), { recursive: true });
+  wb2 = await away([{ hash: 'c'.repeat(64), path: bPdf, name: 'foglio B', kind: 'pdf', duration: 0, pages: 1, crops: [], fit: 'fit', trim: false, used: 1 }]);
+  const bs = (await api(B, '/api/settings')).json.settings;
+  await api(B, '/api/settings', { settings: { ...bs, startup_screen: 'logo' }, base: bs });
+  await api(B, '/api/logo', { active: 'logo-prova' });
+  await api(B, '/api/songs', { ...(await detail(B, zeta)).song, sections: [{ label: 'S1', text: 'B da scartare' }, { label: 'S2', text: 'seconda strofa' }] });
+  await api(A, '/api/songs', { ...(await detail(A, alfa)).song, sections: [{ label: 'S1', text: 'A di nuovo' }] });
+  await syncUntil(() => wb2.state?.sync?.state === 'away');
+  const dropped = await api(B, '/api/sync/away', { keep: false });
+  await syncUntil(async () => (await text(B, zeta)) === 'B tornato' && (await text(B, alfa)) === 'A di nuovo');
+  check('sync: «discard»: the held edits go and the library comes back from the folder', dropped.status === 200 && (await text(B, zeta)) === 'B tornato' && (await text(B, alfa)) === 'A di nuovo' && (await text(A, zeta)) === 'B tornato', `${dropped.status} ${await text(B, zeta)} / ${await text(B, alfa)}`);
+  const bAfter = (await api(B, '/api/settings')).json.settings;
+  check('sync: «discard» keeps the per-PC settings and documents', bAfter.startup_screen === 'logo' && bAfter.active_logo === 'logo-prova' && (await api(B, '/api/docs')).json.some((d) => d.name === 'foglio B'), JSON.stringify({ s: bAfter.startup_screen, l: bAfter.active_logo }));
+  wb2.close();
+
   // Phones: a phone counts, and can do what the operator does.
   // Phones come from the LAN, not loopback: use this PC's LAN address when it has one.
   const lan = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address;
@@ -299,6 +341,8 @@ try {
   check('remote: phone previous verse', label() === '1:1', label());
   ps = await send(phone, { cmd: 'show_song', id: zeta });
   await send(phone, { cmd: 'next' });
+  // An unrelated broadcast (a sync round's status) can be the message `send` waited for: wait for the state itself.
+  await until(() => wa.state.song_id === zeta && wa.state.index === 1, 2000);
   check('remote: phone shows a song and moves to the next slide', wa.state.kind === 'song' && wa.state.song_id === zeta && wa.state.index === 1, JSON.stringify({ k: wa.state.kind, i: wa.state.index }));
   check('remote: phone blank', (await send(phone, { cmd: 'blank' })).blank === true);
   await send(phone, { cmd: 'blank' });
@@ -385,6 +429,34 @@ try {
   // The log notes the failed backup as a round with its error; nothing may be pushed or brought in.
   check('backups: no sync round runs after a failed backup', cLog.every((r) => r.error.startsWith('Backup non riuscito') && !r.pushed && !r.applied.length) && cSongs.length === 0, JSON.stringify(cLog).slice(0, 200));
   wc.close();
+
+  // Update: a backup comes before installing. A local latest.json offers a newer version whose download fails its
+  // signature check: the backup must already be there, and the app keeps running (debug builds read CD_UPDATE_URL).
+  const { createServer } = await import('node:http');
+  const feed = createServer((req, res) => {
+    if (req.url === '/new') return res.end('not an installer');
+    const p = { signature: 'bm90IGEgc2lnbmF0dXJl', url: 'http://127.0.0.1:7795/new' };
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ version: '99.0.0', notes: 'prova', platforms: Object.fromEntries(['linux-x86_64', 'linux-x86_64-appimage', 'windows-x86_64', 'windows-x86_64-nsis', 'darwin-x86_64', 'darwin-aarch64'].map((k) => [k, p])) }));
+  }).listen(7795, '127.0.0.1');
+  const D = await start('d', 7794, { CD_UPDATE_URL: 'http://127.0.0.1:7795/latest.json' });
+  const updates = async () => (await api(D, '/api/backups')).json.list.filter((b) => (b.name ?? b).includes('-update'));
+  const found = await api(D, '/api/update/check', {});
+  const inst = await api(D, '/api/update/install', {});
+  check('updates: a backup is taken before installing (a bad download changes nothing else)', found.json?.found === true && inst.status >= 400 && (await updates()).length === 1 && (await api(D, '/api/songbooks')).status === 200, JSON.stringify({ found: found.json, inst: inst.status, b: (await updates()).length }));
+  feed.close();
+
+  // Daily backup on a new day, with the app left running and sync off: the day's automatic backup is moved back to
+  // yesterday (as if the PC had been on since then); the next round must take today's.
+  const dBackups = path.join(path.dirname(dbFile('d')), 'backups');
+  const autos = () => (api(D, '/api/backups')).then((r) => r.json.list.filter((b) => b.kind === 'auto'));
+  const [today] = await autos();
+  const yesterday = new Date(Date.parse(today.at.slice(0, 10)) - 86400e3).toISOString().slice(0, 10) + today.at.slice(10);
+  fs.renameSync(path.join(dBackups, `library-${today.at}.sqlite`), path.join(dBackups, `library-${yesterday}.sqlite`));
+  await api(D, '/api/sync/now', {});
+  await until(async () => (await autos()).length === 2);
+  const days = (await autos()).map((b) => b.at.slice(0, 10));
+  check('backups: a PC left on overnight takes the new day\'s backup on its next round', days.length === 2 && days[0] === today.at.slice(0, 10) && days[1] === yesterday.slice(0, 10), JSON.stringify(days));
 } catch (e) {
   failures++;
   console.log('FAIL  script error:', e);

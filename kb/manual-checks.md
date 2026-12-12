@@ -1,0 +1,49 @@
+# Checks only a person can do
+
+What no script reaches (`cargo test`, `tools/check-requirements.mjs`, Playwright). Run them before a release that touches
+the area, and on the church PC before a Sunday with a new feature.
+Rule: whenever we find something a script can't verify, add it here.
+
+## Church PC (Windows, WebView2)
+- [ ] The projector window opens full screen on the second monitor (the projector), not on the operator's screen.
+- [ ] A real PDF draws properly on the projector: sharp text, fit/fill/fit width, zoom and pan, trim white margins.
+- [ ] A real video (MP4 and WebM) plays on the projector, smoothly, from where the operator puts it on air.
+- [ ] The video's sound comes out of the projector PC's speakers / mixer, not somewhere else (default output device).
+- [ ] Native file pickers open (import, PDF/video, logo and theme images) and dragging a PDF onto the File tab works.
+- [ ] A phone on the church Wi-Fi reaches the PC (firewall, Wi-Fi client isolation) and drives the live screen.
+- [ ] A signed update from GitHub Releases: offered in Settings, installs only on click, backup taken first, app restarts.
+- [ ] The projector switched on or plugged in after the app started, and unplugged mid-service: note what the output does.
+- [ ] At the projector's real resolution and shape (4:3 or 16:9) lyrics and verses fill the screen and nothing is cut.
+- [ ] Windows display scaling at 125% / 150%: the operator window still fits, nothing clipped.
+- [ ] Fades run smoothly on the projector (no stutter or flash), also over an image background.
+- [ ] Outline, shadow, coloured band and the Inter font look on the projector as they do in the previews.
+- [ ] A full-screen logo shows whole (never cropped); image backgrounds fill the screen without stretching.
+- [ ] Shortcuts reach the app in WebView2 (Ctrl 1-3, Ctrl S, Ctrl E, ?, B, L, digits); Ctrl C/V/X/Z/A still work in fields.
+- [ ] Closing the window (title bar ×) with unsaved Settings (autosave off): note whether it asks first.
+- [ ] The UI language follows Windows: Italian on an Italian Windows, English on an English one.
+- [ ] Importing the church's own VideoPsalm songbooks and Bible: counts match VideoPsalm, accents intact, numbers in order.
+- [ ] Downloading a Bible from getBible works through the church's internet connection.
+- [ ] Left on overnight (Saturday to Sunday): the day's backup is taken on the first round of the new day.
+
+## Linux (WebKitGTK)
+- [ ] PDF draws in the packaged app (AppImage or `tools/wk-shot.py`).
+- [ ] Video plays (needs the GStreamer plugins).
+- [ ] The projector window lands on the right monitor (see linux-wayland-output.md).
+
+## Real phones and tablets (iPhone Safari, Android Chrome)
+- [ ] Held sideways: tabs rail and live controls column on the chosen sides; upright tablet layouts; Bible tab layouts.
+- [ ] Typing in the search box doesn't zoom the page; nothing sits under the notch or the home bar.
+- [ ] The phone locked or left idle for a few minutes, then woken: it reconnects and shows what is on air.
+- [ ] Video: poster frame and position shown; the seek bar and ±10 s are easy with a thumb.
+
+## Sync over a real cloud folder
+- [ ] Two PCs on a real Google Drive for desktop folder: an edit on one arrives on the other; Drive's own delays and
+      conflict copies don't break a round.
+
+## People
+- [ ] Hallway test: someone who has never used the app runs a song, a Bible verse, a PDF, blank and logo, with no help.
+      Note where they hesitate.
+- [ ] Someone untrained runs the phone remote (song, verses, blank, logo) with no help.
+- [ ] The long-offline question (send the held edits or discard them) is understood without explanation.
+- [ ] A full rehearsal of a Sunday service on the church PC with the projector and a phone.
+- [ ] Readability on the real projector from the back of the room: theme sizes, outline/shadow, contrast.
