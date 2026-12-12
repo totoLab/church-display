@@ -90,8 +90,28 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
+        let mut r = (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response();
+        r.extensions_mut().insert(Failed(self.1));
+        r
     }
+}
+
+/// The message of an `ApiError`, carried on its response so `log_errors` can write it down.
+#[derive(Clone)]
+struct Failed(String);
+
+/// Every error the operator sees (and any 5xx) also goes to the log, with its route: the screen forgets, the log
+/// doesn't. Path only, never the query (search text). A plain 404 (a thumbnail not made yet) is routine: not logged.
+pub(crate) async fn log_errors(req: Request, next: Next) -> Response {
+    let (method, path) = (req.method().clone(), req.uri().path().to_owned());
+    let r = next.run(req).await;
+    let (status, msg) = (r.status(), r.extensions().get::<Failed>().map(|f| f.0.clone()));
+    if status.is_server_error() {
+        log::error!("{method} {path} → {}: {}", status.as_u16(), msg.unwrap_or_default());
+    } else if let Some(m) = msg {
+        log::warn!("{method} {path} → {}: {m}", status.as_u16());
+    }
+    r
 }
 
 impl<E: ToString> From<E> for ApiError {
@@ -816,7 +836,7 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/sync/stop", post(sync_stop));
     #[cfg(debug_assertions)]
     let router = router.route("/api/debug", get(debug)).route("/api/debug/link", post(debug_link));
-    router.fallback(asset).layer(middleware::from_fn(app_cors)).layer(middleware::from_fn(pc_only)).with_state(core)
+    router.fallback(asset).layer(middleware::from_fn(app_cors)).layer(middleware::from_fn(pc_only)).layer(middleware::from_fn(log_errors)).with_state(core)
 }
 
 #[cfg(test)]

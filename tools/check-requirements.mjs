@@ -114,6 +114,10 @@ try {
   check('bible: importing a second one adds it, never replaces', r1.status === 200 && r2.status === 200 && list.length === 2, JSON.stringify(list));
   check('bible: the first imported is the active one', list.find((b) => b.active)?.translation === 'Prova Uno');
   check('bible: active one cannot be deleted', (await api(A, '/api/bibles/delete', { translation: 'Prova Uno' })).status === 409);
+  // Errors the operator sees on screen also land in the log, with the request that caused them.
+  check('log: a refused request is logged with its route and reason', await until(() => /POST \/api\/bibles\/delete → 409/.test(logOf('a'))), logOf('a').slice(-300));
+  const bad = await api(A, '/api/bibles', 'non è una Bibbia', true);
+  check('log: a failed import is logged with its route and error', bad.status >= 400 && await until(() => logOf('a').includes(`POST /api/bibles → ${bad.status}: ${bad.json.error}`)), `${bad.status} ${logOf('a').slice(-300)}`);
   await api(A, '/api/bibles/use', { translation: 'Prova Due' });
   list = (await api(A, '/api/bibles')).json;
   check('bible: switching the active translation', list.find((b) => b.active)?.translation === 'Prova Due');
@@ -470,6 +474,11 @@ try {
   await until(async () => (await autos()).length === 2);
   const days = (await autos()).map((b) => b.at.slice(0, 10));
   check('backups: a PC left on overnight takes the new day\'s backup on its next round', days.length === 2 && days[0] === today.at.slice(0, 10) && days[1] === yesterday.slice(0, 10), JSON.stringify(days));
+  // Rotation: an old backup that can't be deleted (here a folder with a backup's name) must leave a trace.
+  const stuck = 'library-2000-01-01_000000.sqlite';
+  fs.mkdirSync(path.join(dBackups, stuck));
+  await api(D, '/api/backups/keep', { n: 1 });
+  check('log: an old backup that cannot be deleted is logged', fs.existsSync(path.join(dBackups, stuck)) && await until(() => logOf('d').includes(stuck)), logOf('d').slice(-300));
 } catch (e) {
   failures++;
   console.log('FAIL  script error:', e);
