@@ -2,7 +2,7 @@
 // getBible list from a recorded copy: no network in the checks).
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
-import { api, setSettings, songId } from './core.js';
+import { api, send, setSettings, songId } from './core.js';
 import { png } from './fixtures.js';
 
 const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
@@ -117,4 +117,82 @@ test('Importa: the getBible list is filtered by language, Italian first', async 
   await expect(names).toHaveText(['Diodati Prova', 'Riveduta Prova']);
   await page.locator('label.lang select').selectOption('en');
   await expect(names).toHaveText(['King James Prova']);
+});
+
+test('Generale: the language picker switches the menus (and back), the preview switch is saved', async ({ page }) => {
+  await open(page, 'Generale');
+  await page.locator('#ui-lang').selectOption('en');
+  await expect(page.locator('nav button', { hasText: 'General' })).toBeVisible(); // reopened on the same tab, in English
+  await page.locator('#ui-lang').selectOption('');
+  await expect(page.locator('nav button', { hasText: 'Generale' })).toBeVisible(); // the system's: Italian here
+
+  const preview = page.getByLabel('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda');
+  const saved = async () => (await api('/api/settings')).settings.preview;
+  await preview.check();
+  await expect.poll(saved).toBe(true);
+  await preview.uncheck();
+  await expect.poll(saved).toBe(false);
+});
+
+test('Schermo: what the projector shows at startup is picked on the page', async ({ page }) => {
+  await open(page, 'Schermo');
+  const saved = async () => (await api('/api/settings')).settings.startup_screen;
+  for (const [label, v] of [['Logo', 'logo'], ['Sfondo del tema', 'theme'], ['Schermo vuoto', 'blank']]) {
+    await page.locator('label.mon', { hasText: label }).locator('input[name=start]').check();
+    await expect.poll(saved).toBe(v);
+  }
+});
+
+test('Temi: an effect changed in the editor reaches the projector', async ({ page, context }) => {
+  const { settings: s } = await api('/api/settings');
+  const was = s.themes.find((t) => t.id === s.default_theme);
+  await setSettings((x) => ({ themes: x.themes.map((t) => (t.id === x.default_theme ? { ...t, italic: false, transition: 'none' } : t)), book_themes: { ...x.book_themes, 'Raccolta UI': x.default_theme } }));
+  await send({ cmd: 'show_song', id: await songId('Primo canto') });
+  const out = await context.newPage();
+  await out.goto('/#/output');
+  await expect(out.locator('.fit')).toHaveCSS('font-style', 'normal');
+  try {
+    await open(page, 'Temi'); // opens on the default theme
+    await page.getByLabel('Corsivo').check();
+    await expect(out.locator('.fit')).toHaveCSS('font-style', 'italic');
+  } finally {
+    await setSettings((x) => ({ themes: x.themes.map((t) => (t.id === x.default_theme ? was : t)) }));
+  }
+});
+
+test('Importa: a Bible from a file is added next to the others, the one in use stays', async ({ page }) => {
+  const bibles = async () => api('/api/bibles');
+  const active = (await bibles()).find((b) => b.active).translation;
+  const books = [{ nr: 43, name: 'Giovanni', chapters: [{ chapter: 1, verses: [{ verse: 1, text: 'file uno' }, { verse: 2, text: 'file due' }] }] }];
+  await page.route('https://api.getbible.net/**', (r) => r.fulfill({ json: {} }));
+  await open(page, 'Importa');
+  await page.locator('label', { hasText: 'Aggiungi da file…' }).locator('input').setInputFiles({ name: 'bibbia.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ translation: 'Da file UI', books })) });
+  await expect(page.getByText('«Da file UI» salvata (2 versetti)')).toBeVisible();
+  await expect(page.locator('.bible .name b', { hasText: 'Da file UI' })).toBeVisible();
+  const list = await bibles();
+  expect(list.find((b) => b.translation === 'Da file UI')).toMatchObject({ active: false });
+  expect(list.find((b) => b.active).translation).toBe(active);
+  await api('/api/bibles/delete', { translation: 'Da file UI' });
+});
+
+// Backup names have one-second resolution: wait for the clock's next second so the next backup gets its own name.
+const nextSecond = () => new Promise((r) => setTimeout(r, 1020 - (Date.now() % 1000)));
+
+test('Backup: restoring a backup from the page brings the library back', async ({ page }) => {
+  await api('/api/songs', { id: '', title: 'Canto backup UI', book: 'Raccolta UI', number: 90, sections: [{ label: 'S1', text: 'com\'era' }] });
+  const id = await songId('Canto backup UI');
+  await nextSecond();
+  const snap = (await api('/api/backups', {})).list.find((b) => b.kind === 'manual').name;
+  await api('/api/songs', { id, title: 'Canto backup UI', book: 'Raccolta UI', number: 90, sections: [{ label: 'S1', text: 'rovinato' }] });
+  await nextSecond(); // the backup taken before restoring gets its own name
+
+  await open(page, 'Backup');
+  expect((await api('/api/backups')).list[0].name).toBe(snap); // newest first: the first row
+  const row = page.locator('.round').first();
+  await row.getByRole('button', { name: 'Ripristina' }).click();
+  await row.locator('.actions').getByRole('button', { name: 'Ripristina' }).click();
+  await expect(page.getByText(/Backup ripristinato: \d+ canti/)).toBeVisible();
+  expect((await api(`/api/songs/${id}`)).song.sections[0].text).toBe('com\'era');
+  expect((await api('/api/backups')).list.some((b) => b.kind === 'restore')).toBe(true);
+  await api(`/api/songs/${id}/delete`, {});
 });
