@@ -1257,6 +1257,7 @@ async fn backups_get(State(core): State<Shared>) -> Response {
 }
 
 /// Run `f` with the job lock, marking the core busy; refuses while a sync round or another backup is running.
+#[allow(clippy::result_large_err)] // until the routes share a small error type
 fn exclusive<T>(core: &Core, busy: &str, f: impl FnOnce() -> Result<T, String>) -> Result<T, Response> {
     let Ok(_job) = core.job.try_lock() else { return Err(err(StatusCode::CONFLICT, "Sincronizzazione o backup in corso")) };
     core.set_sync(|s| s.busy = busy.into());
@@ -1407,6 +1408,7 @@ async fn update_check(State(core): State<Shared>) -> Response {
     }
 }
 
+#[allow(clippy::result_large_err)]
 async fn update_install(State(core): State<Shared>) -> Response {
     match tokio::task::spawn_blocking(move || exclusive(&core, "update", || update::install(&core))).await {
         Ok(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
@@ -1654,6 +1656,17 @@ mod tests {
     fn phones_cannot_install_updates() {
         assert!(super::local_only("/api/update/install") && super::local_only("/api/update/auto"));
         assert!(!super::local_only("/api/songs"));
+    }
+
+    /// Every error the pages read is `{error}` JSON with its status.
+    #[tokio::test]
+    async fn errors_are_json() {
+        use super::{header, StatusCode};
+        let r = super::err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "usa un'immagine");
+        assert_eq!(r.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(r.headers()[header::CONTENT_TYPE], "application/json");
+        let body = axum::body::to_bytes(r.into_body(), 1 << 16).await.unwrap();
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap(), serde_json::json!({ "error": "usa un'immagine" }));
     }
 
     #[test]

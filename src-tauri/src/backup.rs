@@ -192,4 +192,28 @@ mod tests {
         assert!(restore(&mut db.lock().unwrap(), &backups, "../lib.sqlite", &dir).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn list_reads_only_backup_names() {
+        let dir = std::env::temp_dir().join(format!("cd-backup-names-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for n in [
+            "library-2026-12-05_110203.sqlite",
+            "library-2026-12-06_110203-manual.sqlite",
+            "library-2026-12-07_110203-restore.sqlite",
+            "library-2026-12-08_110203-update.sqlite",
+            "library-2026-12-09_110203-other.sqlite", // unknown kind
+            "library-2026-12-09.sqlite",              // stamp too short
+            "library-.sqlite",
+            "library-2026-12-05_110203.sqlite-wal",
+            "notes.txt",
+        ] {
+            fs::write(dir.join(n), b"x").unwrap();
+        }
+        let got: Vec<_> = list(&dir).into_iter().map(|b| (b.at, b.kind)).collect();
+        let want = [("2026-12-08_110203", "update"), ("2026-12-07_110203", "restore"), ("2026-12-06_110203", "manual"), ("2026-12-05_110203", "auto")];
+        assert_eq!(got, want.map(|(a, k)| (a.to_string(), k.to_string())));
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

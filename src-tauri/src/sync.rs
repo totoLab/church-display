@@ -115,7 +115,6 @@ pub const AWAY_MS: u64 = 30 * 24 * 3600 * 1000;
 /// One sync round: copy assets both ways, push this PC's new changes, merge the other PCs' files.
 /// The database lock is only held for the database work, never while files are copied.
 /// `progress` gets the round's percentage after each step (a file copied or read, the push, the merge).
-
 pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) -> io::Result<Outcome> {
     if !folder.is_dir() {
         return Err(other("cartella non raggiungibile"));

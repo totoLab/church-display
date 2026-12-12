@@ -1297,6 +1297,9 @@ mod tests {
         assert_eq!(db.bible().unwrap().unwrap().verses[0].4, "tre");
         assert!(db.delete_bible("T", true).unwrap());
         assert_eq!(db.bibles().unwrap(), vec![("U".into(), 1, true)]);
+        let logged = db.local_changes("").unwrap().len();
+        assert!(db.delete_bible("T", true).unwrap()); // already gone: done, not "in use"
+        assert_eq!(db.local_changes("").unwrap().len(), logged); // and nothing logged again
         assert_eq!(db.unlogged_bibles().unwrap(), (vec![], false));
     }
 
@@ -1314,8 +1317,7 @@ mod tests {
         assert_eq!(db.machine(), machine);
         assert_eq!(db.song_count().unwrap(), 1);
         assert_eq!(db.settings().unwrap(), Settings::default());
-        let mut s = Settings::default();
-        s.output_monitor = "HDMI-1".into();
+        let s = Settings { output_monitor: "HDMI-1".into(), ..Default::default() };
         db.save_settings(&s).unwrap();
         drop(db);
         assert_eq!(Db::open(&path).unwrap().settings().unwrap().output_monitor, "HDMI-1");

@@ -121,7 +121,7 @@ export const EN = {
   "nell'editor: chiudi (o «Resta» se chiede conferma)": 'in the editor: close (or “Stay” when it asks)',
   'Altro': 'Other',
   'impostazioni (Esc o di nuovo Ctrl , per chiudere)': 'settings (Esc or Ctrl , again to close)',
-  'nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 6)': 'in settings: previous / next tab (also Ctrl 1 … 6)',
+  'nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 8)': 'in settings: previous / next tab (also Ctrl 1 … 8)',
   'nelle impostazioni: salva (se il salvataggio automatico è spento)': 'in settings: save (when autosave is off)',
   '?  oppure  F1': '?  or  F1',
   'questo elenco': 'this list',
