@@ -31,8 +31,6 @@ async function layersAfterNext(page, where = '.fit') {
   return page.locator(where).count();
 }
 
-// The switch to "none" lands mid-fade, and the slide comes back while still fading out: Svelte revives that element,
-// and its next fade-out must use the new theme (it reused the old one before Screen.svelte's riseOut became a function).
 test('fade: the projector animates; none: it cuts', async ({ page }) => {
   await theme({ transition: 'fade', transition_ms: 1000 });
   await send({ cmd: 'show_song', id: await songId('Primo canto') });
@@ -50,4 +48,25 @@ test('previews never animate', async ({ page }) => {
   await page.goto('/#/operator');
   await expect(page.locator('.right .preview .fit')).toHaveCount(1);
   expect(await layersAfterNext(page, '.right .preview .fit')).toBe(1);
+});
+
+// Regression (kb/debugging.md, "A fade that ignores…"): switch to "none" mid-fade, bring the fading slide back, then
+// change slide. That slide's fade-out must follow the new theme (it took the old 1 s before riseOut became a function).
+test('a transition change mid-fade applies to the next slide change', async ({ page }) => {
+  await theme({ transition: 'fade', transition_ms: 1000 });
+  await send({ cmd: 'show_song', id: await songId('Primo canto') });
+  await page.goto('/#/output');
+  await page.waitForTimeout(800);
+  await send({ cmd: 'goto', index: 0 });
+  await page.waitForTimeout(1200);
+  await send({ cmd: 'next' });
+  await page.waitForTimeout(100);
+  await theme({ transition: 'none' });
+  await page.waitForTimeout(500);
+  await send({ cmd: 'goto', index: 0 }); // back to the slide still fading out
+  await page.waitForTimeout(1500);
+  const t0 = Date.now();
+  await send({ cmd: 'next' });
+  while ((await page.locator('.fit').count()) > 1 && Date.now() - t0 < 3000) await page.waitForTimeout(25);
+  expect(Date.now() - t0).toBeLessThan(400);
 });
