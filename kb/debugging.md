@@ -52,6 +52,19 @@ Kill both afterwards: the test core is the one started with the full binary path
 it, seeds a synthetic library (`tests/ui/seed.js`), then runs `tests/ui/*.spec.js` one at a time (one live state).
 Tests read the live state straight from the core (`tests/ui/core.js`: `state()`, `send()`), not from the page.
 Wait for the page to show what the core has before pressing a live key: the page's state arrives a moment later.
+That rule bit five times while writing the 2026-12-12 checks: a key acts on the page's own copy of the state, so two
+presses in a row (F F, ← →, Space Space, R R) need a page-side wait between them (the fit radio, the video time, the
+progress bar), not a poll of the core. A core poll passes while the page is still a step behind.
+- `send()` (both helpers) resolves on the *next* message, whatever caused it: a sync or backup status broadcast can
+  arrive first. Check the state you expect (`until(...)`), never "no message came" or the state `send()` returned.
+- Files go into the File tab through «Apri file…» with the native dialog answered by `/api/debug/link` (debug builds
+  only: links paths like a drop). `tests/ui/fixtures.js`: a hand-written 3-page PDF and `fixtures/clip.webm` (ffmpeg testsrc).
+- The projector's PDF is checked by its pixels: the dark ink's box on the canvas, mapped to the screen (`docs.spec.js`).
+- States the core can't easily reach (sync "away") are injected with `page.routeWebSocket`, rewriting each message.
+  Reload after setting the route: going to the same `#/` URL doesn't reconnect.
+- Network the checks must not use (getBible's list, `/api/update/check`) is answered with `page.route` from a recorded copy.
+- In `check-requirements.mjs`: "31 days offline" = B's `sync_ok` meta moved back while it is stopped; "new day" = the
+  day's automatic backup renamed to yesterday; an update = a local latest.json via `CD_UPDATE_URL` with a bad signature.
 Failures leave a trace in `test-results/` (`npx playwright show-trace …`). WebKit only runs with `CI=1` (in CI): Playwright's
 WebKit build needs Ubuntu libraries Arch doesn't have.
 

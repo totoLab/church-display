@@ -14,6 +14,16 @@ The Requirements section below is the source of truth.
 - If code you're writing would conflict with a requirement, stop and ask; don't silently diverge.
 - Record decisions, not discussion. One line per item.
 
+## Tests first (rule for Claude)
+For a new feature or a behaviour change, write the check first and see it fail, then implement until it passes. Core
+behaviour goes in `tools/check-requirements.mjs` (or a Rust unit test), what the pages show or do in `tests/ui/`
+(Playwright). Bug fixes start with a check that reproduces the bug. Only what no script can reach goes to
+kb/manual-checks.md.
+
+## Manual checks (rule for Claude)
+What no script can verify (real projector, Windows/WebView2, sound, native dialogs, an untrained crew) is listed in
+[kb/manual-checks.md](kb/manual-checks.md). Whenever you find another such check, add it there in the same turn.
+
 ## Version bump (rule for Claude)
 Before opening a PR, ask the user whether it should bump the app version (patch, minor, major or none). If yes, run `npm version X.Y.Z --no-git-tag-version` and include the change in the PR.
 
