@@ -174,8 +174,11 @@ mod tests {
         assert_eq!(names, vec![("2026-12-03_100000".into(), "auto".into()), ("2026-12-02_100000".into(), "manual".into())]);
 
         // Only the first automatic backup of a day is made.
-        assert!(daily(&db, &backups, || {}).unwrap());
-        assert!(!daily(&db, &backups, || {}).unwrap());
+        // The core shows "busy: backup" only when one is really made, not every round.
+        let started = std::cell::Cell::new(0);
+        assert!(daily(&db, &backups, || started.set(started.get() + 1)).unwrap());
+        assert!(!daily(&db, &backups, || started.set(started.get() + 1)).unwrap());
+        assert_eq!(started.get(), 1);
 
         // Restore: an edited song comes back, a song added later goes, as new changes; per-PC state stays.
         db.lock().unwrap().save_song(&song("a", "Uno")).unwrap();

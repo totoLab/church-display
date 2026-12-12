@@ -812,6 +812,25 @@ mod tests {
         check(ApiError::from("rotto"), StatusCode::INTERNAL_SERVER_ERROR, "rotto").await; // `?` on any error: 500
     }
 
+    #[tokio::test]
+    async fn songbook_colours_come_from_the_settings_in_use() {
+        let core = crate::live::tests::core();
+        core.settings.lock().unwrap().book_colors.insert("Libro".into(), "#112233".into()); // not saved in the library
+        let got = super::songbooks(axum::extract::State(std::sync::Arc::new(core))).await.0;
+        assert_eq!(got, serde_json::json!([{ "name": "Libro", "count": 2, "color": "#112233" }]));
+    }
+
+    #[tokio::test]
+    async fn restore_is_refused_while_sync_is_on() {
+        use super::{IntoResponse, StatusCode};
+        let core = crate::live::tests::core();
+        core.db.lock().unwrap().set_sync_folder("/somewhere").unwrap();
+        let backups = core.backups.clone();
+        let r = super::backup_restore(axum::extract::State(std::sync::Arc::new(core)), axum::extract::Path("x".into())).await;
+        assert_eq!(r.err().unwrap().into_response().status(), StatusCode::CONFLICT); // was 500
+        assert!(crate::backup::list(&backups).is_empty()); // refused before the "restore" backup
+    }
+
     #[test]
     fn web_pages_cannot_post_to_the_pc_only_routes() {
         use super::origin_ok;

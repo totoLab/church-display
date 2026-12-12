@@ -398,7 +398,7 @@ impl Core {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::bible::BibleIndex;
     use crate::db::Db;
@@ -406,7 +406,7 @@ mod tests {
     use std::sync::{mpsc, Mutex, RwLock};
 
     /// A core with no windows: a library with one song and a Bible of John 1–2 and Acts 1, three verses each.
-    fn core() -> Core {
+    pub(crate) fn core() -> Core {
         let mut db = Db::memory().unwrap();
         for (id, title) in [("a", "Uno"), ("b", "Due")] {
             let sections = ["prima", "seconda", "terza"].map(|t| Section { label: t.into(), text: format!("{title} {t}") }).to_vec();
