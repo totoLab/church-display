@@ -1,4 +1,4 @@
-// Usage: node tools/check-requirements.mjs   (after `cargo build` in src-tauri)
+// Usage: node tools/check-requirements.mjs   (builds src-tauri first, so it never tests a stale binary)
 // End-to-end checks of the requirements the core can prove headless: starts two THROWAWAY cores (own data dirs,
 // ports 7791/7792, one shared sync folder in a temp dir), fills them with synthetic data, prints PASS/FAIL per
 // requirement and exits 1 on any failure. UI-only requirements (autosave, preview clicks, remote layout menu…) are
@@ -8,11 +8,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+execFileSync('cargo', ['build', '--quiet'], { cwd: 'src-tauri', stdio: 'inherit' });
 const BIN = path.resolve('src-tauri/target/debug/churchdisplay');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-req-'));
 const folder = path.join(root, 'shared');
 fs.mkdirSync(folder);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Poll until `ok()` holds (or time runs out): no fixed sleeps that a slow machine can outrun.
+const until = async (ok, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await ok()) return true; return !!(await ok()); };
 let failures = 0;
 const check = (name, ok, detail = '') => {
   if (!ok) failures++;
@@ -48,10 +51,12 @@ const api = async (base, p, body, raw) => {
 const live = (base) => new Promise((res) => {
   const w = new WebSocket(base.replace('http', 'ws') + '/ws?role=view');
   w.state = null;
-  w.onmessage = (e) => { w.state = JSON.parse(e.data); };
+  w.seen = 0;
+  w.onmessage = (e) => { w.state = JSON.parse(e.data); w.seen++; };
   w.onopen = async () => { await wait(200); res(w); };
 });
-const send = async (w, cmd) => { w.send(JSON.stringify(cmd)); await wait(200); return w.state; };
+// Send a command and wait for the state it causes.
+const send = async (w, cmd) => { const n = w.seen; w.send(JSON.stringify(cmd)); await until(() => w.seen > n, 2000); return w.state; };
 
 // ---- synthetic data (never samples/) ----
 const words = ['pace', 'luce', 'cammino', 'grazia', 'vita', 'fede', 'gioia', 'parola'];
@@ -119,16 +124,17 @@ try {
   const song = (await api(A, '/api/songs?q=beta')).json[0];
   let s = await send(wa, { cmd: 'show_song', id: song.id });
   check('live: show a song (uncovers the blank startup screen)', s.kind === 'song' && s.song_id === song.id && !s.blank && s.index === 0, JSON.stringify({ kind: s.kind, blank: s.blank }));
-  check('live: on-screen reference carries the song number/title', JSON.stringify(s).includes('Beta due'));
+  check('live: on-screen reference carries the song number, title and songbook', s.slides?.[0]?.reference === '2. Beta due (Raccolta prova)', s.slides?.[0]?.reference);
+  const seen = wa.seen;
   const pv = await api(A, `/api/preview?book=43&chapter=3&verse=16`);
-  await wait(200);
-  check('preview: a Bible chapter laid out without touching the air', pv.status === 200 && wa.state.kind === 'song' && wa.state.song_id === song.id, `${pv.status} ${wa.state.kind}`);
+  await wait(300);
+  check('preview: a Bible chapter laid out without touching the air', pv.status === 200 && pv.json.slides?.length === 36 && pv.json.slides[pv.json.index]?.label === '3:16' && wa.seen === seen && wa.state.song_id === song.id, `${pv.status} ${pv.json.slides?.length} ${wa.seen - seen}`);
   s = await send(wa, { cmd: 'next' });
   check('live: next slide', s.index === 1);
   s = await send(wa, { cmd: 'show_verse', book: 43, chapter: 3, verse: 16 });
-  check('live: show a verse with its translation', s.kind === 'bible' && JSON.stringify(s).includes('Prova Due'));
+  check('live: show a verse with its translation', s.kind === 'bible' && s.slides?.[s.index]?.reference?.endsWith('3:16 (Prova Due)'), s.slides?.[s.index]?.reference);
   s = await send(wa, { cmd: 'next' });
-  check('live: next verse', s.slides[s.index] && JSON.stringify(s.slides[s.index]).includes('3:17'));
+  check('live: next verse', s.slides?.[s.index]?.label === '3:17', s.slides?.[s.index]?.label);
   s = await send(wa, { cmd: 'blank' });
   check('live: blank', s.blank === true);
   s = await send(wa, { cmd: 'blank' });
@@ -170,12 +176,13 @@ try {
 
   // Sync A → B.
   const wb = await live(B);
-  for (let i = 0; i < 3; i++) {
+  await until(async () => {
     await api(A, '/api/sync/now', {});
-    await wait(1500);
     await api(B, '/api/sync/now', {});
-    await wait(1500);
-  }
+    await wait(500);
+    const b = (await api(B, '/api/bibles')).json;
+    return (await api(B, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json.length === 3 && b.length === 2 && b.some((x) => x.active && x.translation === 'Prova Due') && (await api(B, '/api/settings')).json.settings.logos.length === 1;
+  }, 20000);
   const bSongs = (await api(B, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json;
   check('sync: songs reach the other PC', bSongs.length === 3, JSON.stringify(bSongs.length));
   const bBibles = (await api(B, '/api/bibles')).json;
@@ -187,13 +194,33 @@ try {
 
   // Phones: a phone counts, and can do what the operator does.
   const phone = await new Promise((res) => { const w = new WebSocket(A.replace('http', 'ws') + '/ws?role=remote'); w.onopen = () => res(w); });
-  await wait(300);
+  await until(() => wa.state.phones === 1);
   check('remote: phone connects with no PIN', wa.state.phones === 1, `${wa.state.phones}`);
   phone.send(JSON.stringify({ cmd: 'show_verse', book: 19, chapter: 1, verse: 1 }));
-  await wait(300);
-  check('remote: phone puts a verse on air', wa.state.kind === 'bible' && !wa.state.logo);
+  await until(() => wa.state.kind === 'bible' && wa.state.slides?.[wa.state.index]?.label === '1:1');
+  check('remote: phone puts Salmi 1:1 on air', wa.state.kind === 'bible' && !wa.state.logo && wa.state.slides?.[wa.state.index]?.reference?.startsWith('Salmi 1:1'), wa.state.slides?.[wa.state.index]?.reference);
   phone.close();
   wa.close(); wb.close();
+
+  // A failed backup stops sync. A third PC joins the folder, but its backups folder can't be written (a file in its
+  // place): the daily backup fails, so its first round must not run.
+  await start('c', 7793);
+  await stop('c');
+  const cDir = path.dirname(dbFile('c'));
+  execFileSync('sqlite3', [dbFile('c'), `INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_folder', '${folder}')`]);
+  fs.rmSync(path.join(cDir, 'backups'), { recursive: true, force: true });
+  fs.writeFileSync(path.join(cDir, 'backups'), 'not a folder');
+  const C = await start('c', 7793);
+  const wc = await live(C);
+  await until(() => wc.state?.sync?.backup_error);
+  await api(C, '/api/sync/now', {});
+  await wait(1500);
+  check('backups: a failed backup is shown', wc.state.sync?.state === 'error' && wc.state.sync.backup_error.startsWith('Backup non riuscito'), JSON.stringify(wc.state.sync));
+  const cLog = (await api(C, '/api/sync/log')).json;
+  const cSongs = (await api(C, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json;
+  // The log notes the failed backup as a round with its error; nothing may be pushed or brought in.
+  check('backups: no sync round runs after a failed backup', cLog.every((r) => r.error.startsWith('Backup non riuscito') && !r.pushed && !r.applied.length) && cSongs.length === 0, JSON.stringify(cLog).slice(0, 200));
+  wc.close();
 } catch (e) {
   failures++;
   console.log('FAIL  script error:', e);

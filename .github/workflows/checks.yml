@@ -19,11 +19,13 @@ jobs:
         with: { workspaces: src-tauri }
       - run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev sqlite3 xvfb
       - run: npm ci
-      - run: npm run build # dist/ is the Rust build's frontendDist
+      - run: npm run build # the core embeds the built pages
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
       - run: cargo test
         working-directory: src-tauri
       - run: node tools/i18n-check.mjs
+      - run: node tools/ui-lint.mjs
+      - run: xvfb-run -a node tools/check-requirements.mjs # headless core, but GTK still wants a display
