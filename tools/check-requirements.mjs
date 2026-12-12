@@ -1,0 +1,397 @@
+// Usage: node tools/check-requirements.mjs   (builds src-tauri first, so it never tests a stale binary)
+// End-to-end checks of the requirements the core can prove headless: starts two THROWAWAY cores (own data dirs,
+// ports 7791/7792, one shared sync folder in a temp dir), fills them with synthetic data, prints PASS/FAIL per
+// requirement and exits 1 on any failure. UI-only requirements (autosave, preview clicks, remote layout menu…) are
+// not covered here: see kb/ux-audit-2026-12.md.
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+execFileSync('cargo', ['build', '--quiet'], { cwd: 'src-tauri', stdio: 'inherit' });
+const BIN = path.resolve('src-tauri/target/debug/churchdisplay');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-req-'));
+const folder = path.join(root, 'shared');
+fs.mkdirSync(folder);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Poll until `ok()` holds (or time runs out): no fixed sleeps that a slow machine can outrun.
+const until = async (ok, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await ok()) return true; return !!(await ok()); };
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && !ok ? `  (${detail})` : ''}`);
+};
+
+// ---- cores ----
+const cores = {};
+async function start(name, port) {
+  const data = path.join(root, name);
+  const p = spawn(BIN, [], { env: { ...process.env, XDG_DATA_HOME: data, CHURCHDISPLAY_PORT: String(port), CHURCHDISPLAY_HEADLESS: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+  let log = '';
+  p.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
+  const base = `http://127.0.0.1:${port}`;
+  // A core that never answers stops the run with what it printed, instead of hanging a later step.
+  const up = await until(async () => { try { return (await fetch(`${base}/api/songbooks`)).ok; } catch { return false; } }, 30000);
+  if (!up) {
+    p.kill();
+    console.error(`core ${name} did not start on :${port}${p.exitCode !== null ? ` (exited ${p.exitCode})` : ''}\n${log}`);
+    process.exit(1);
+  }
+  cores[name] = { p, base, data, port };
+  return base;
+}
+async function stop(name) {
+  const c = cores[name];
+  c.p.kill();
+  await new Promise((r) => c.p.once('exit', r));
+}
+const dbFile = (name) => execFileSync('find', [cores[name].data, '-name', 'library.sqlite', '-not', '-path', '*/backups/*'], { encoding: 'utf8' }).trim().split('\n')[0];
+const api = async (base, p, body, raw) => {
+  const r = await fetch(base + p, body === undefined ? {} : { method: 'POST', headers: raw ? {} : { 'content-type': 'application/json' }, body: raw ? body : JSON.stringify(body) });
+  const text = await r.text();
+  let json; try { json = JSON.parse(text); } catch { json = text; }
+  return { status: r.status, json };
+};
+const live = (base, role = 'view') => new Promise((res, rej) => {
+  const w = new WebSocket(base.replace('http', 'ws') + `/ws?role=${role}`);
+  w.state = null;
+  w.seen = 0;
+  w.onmessage = (e) => { w.state = JSON.parse(e.data); w.seen++; };
+  w.onopen = async () => { await wait(200); res(w); };
+  w.onerror = () => rej(new Error(`WebSocket to ${base} failed`));
+});
+// Send a command and wait for the state it causes.
+const enc = encodeURIComponent;
+const detail = async (base, id) => (await api(base, `/api/songs/${id}`)).json;
+const titles = async (base, q) => (await api(base, `/api/songs?q=${enc(q)}`)).json.map((x) => x.title);
+const inBookOf = async (base, book) => (await api(base, `/api/songs?book=${enc(book)}`)).json;
+const firstText = (song) => song?.sections?.[0]?.text;
+const send = async (w, cmd) => { const n = w.seen; w.send(JSON.stringify(cmd)); await until(() => w.seen > n, 2000); return w.state; };
+
+// ---- synthetic data (never samples/) ----
+const words = ['pace', 'luce', 'cammino', 'grazia', 'vita', 'fede', 'gioia', 'parola'];
+const gbBible = (translation, tag) => ({
+  translation,
+  books: [[1, 'Genesi'], [19, 'Salmi'], [43, 'Giovanni'], [62, '1 Giovanni']].map(([nr, name]) => ({
+    nr, name,
+    chapters: [1, 2, 3].map((chapter) => ({
+      chapter,
+      verses: Array.from({ length: 36 }, (_, i) => ({ verse: i + 1, text: `${tag} ${name} ${chapter}:${i + 1} ${words[i % 8]} ${i === 15 && nr === 43 && chapter === 3 ? 'misericordia' : 'amore'}` })),
+    })),
+  })),
+});
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c6300010000050001' + '0d0a2db40000000049454e44ae426082', 'hex');
+
+try {
+  let A = await start('a', 7791);
+  const B0 = await start('b', 7792);
+
+  // Startup screen default: blank.
+  let wa = await live(A);
+  check('startup: projector starts blank by default', wa.state?.blank === true && !wa.state?.logo, JSON.stringify({ blank: wa.state?.blank, logo: wa.state?.logo }));
+  const st = (await api(A, '/api/settings')).json.settings;
+  check('settings defaults: startup blank, preview off, no logo', st.startup_screen === 'blank' && st.preview === false && st.active_logo === '');
+
+  // Songs: order by number inside a songbook.
+  for (const [n, t] of [[12, 'Zeta dodici'], [2, 'Beta due'], [7, 'Alfa sette']]) {
+    await api(A, '/api/songs', { id: '', title: t, book: 'Raccolta prova', number: n, sections: [{ label: 'S1', text: `Testo ${t}\nriga` }, { label: 'S2', text: 'seconda strofa' }] });
+  }
+  const inBook = (await api(A, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json.map((s) => s.number);
+  check('songs: ordered by number inside a songbook', JSON.stringify(inBook) === '[2,7,12]', JSON.stringify(inBook));
+
+  // Bibles: two side by side, the first is active, switching, active can't be deleted.
+  const r1 = await api(A, '/api/bibles', JSON.stringify(gbBible('Prova Uno', 'uno')), true);
+  const r2 = await api(A, '/api/bibles', JSON.stringify(gbBible('Prova Due', 'due')), true);
+  let list = (await api(A, '/api/bibles')).json;
+  check('bible: importing a second one adds it, never replaces', r1.status === 200 && r2.status === 200 && list.length === 2, JSON.stringify(list));
+  check('bible: the first imported is the active one', list.find((b) => b.active)?.translation === 'Prova Uno');
+  check('bible: active one cannot be deleted', (await api(A, '/api/bibles/delete', { translation: 'Prova Uno' })).status === 409);
+  await api(A, '/api/bibles/use', { translation: 'Prova Due' });
+  list = (await api(A, '/api/bibles')).json;
+  check('bible: switching the active translation', list.find((b) => b.active)?.translation === 'Prova Due');
+
+  // Bible entry.
+  const look = async (q) => (await api(A, `/api/bible/lookup?q=${encodeURIComponent(q)}`));
+  let l = await look('gv 3 16');
+  check('bible: `gv 3 16` → Giovanni 3:16', l.status === 200 && l.json.book === 43 && l.json.chapter === 3 && l.json.verse === 16, JSON.stringify(l.json));
+  l = await look('Giovani 3 16');
+  check('bible: book name forgives a typo (Giovani)', l.status === 200 && l.json.book === 43, JSON.stringify(l.json));
+  l = await look('1 gv 2');
+  check('bible: `1 gv 2` → 1 Giovanni 2', l.status === 200 && l.json.book === 62 && l.json.chapter === 2, JSON.stringify(l.json));
+  l = await look('sal 3:4-6');
+  check('bible: range `sal 3:4-6`', l.status === 200 && l.json.book === 19 && l.json.verse === 4 && l.json.to === 6, JSON.stringify(l.json));
+  l = await look('amore');
+  check('bible: word search lists at most 20 verses', l.status === 422 && l.json.verses?.length === 20, `${l.json.verses?.length}`);
+  check('bible: word search uses the active translation', l.json.verses?.every((v) => v.text.startsWith('due ')));
+  l = await look('MISERICÒRDIA');
+  check('bible: word search ignores case and accents', l.json.verses?.length === 1 && l.json.verses[0].verse === 16, JSON.stringify(l.json.verses?.map((v) => v.verse)));
+  l = await look('misericrodia');
+  check('bible: word search forgives a typo', l.json.verses?.some((v) => v.book === 43 && v.chapter === 3 && v.verse === 16), JSON.stringify(l.json.verses?.length));
+  l = await look('cordia');
+  check('bible: word search does not match inside words', l.json.verses?.length === 0, `${l.json.verses?.length}`);
+
+  // Live: show, preview leaves the air alone, next, blank, logo.
+  const song = (await api(A, '/api/songs?q=beta')).json[0];
+  let s = await send(wa, { cmd: 'show_song', id: song.id });
+  check('live: show a song (uncovers the blank startup screen)', s.kind === 'song' && s.song_id === song.id && !s.blank && s.index === 0, JSON.stringify({ kind: s.kind, blank: s.blank }));
+  check('live: on-screen reference carries the song number, title and songbook', s.slides?.[0]?.reference === '2. Beta due (Raccolta prova)', s.slides?.[0]?.reference);
+  const seen = wa.seen;
+  const pv = await api(A, `/api/preview?book=43&chapter=3&verse=16`);
+  await wait(300);
+  check('preview: a Bible chapter laid out without touching the air', pv.status === 200 && pv.json.slides?.length === 36 && pv.json.slides[pv.json.index]?.label === '3:16' && wa.seen === seen && wa.state.song_id === song.id, `${pv.status} ${pv.json.slides?.length} ${wa.seen - seen}`);
+  s = await send(wa, { cmd: 'next' });
+  check('live: next slide', s.index === 1);
+  s = await send(wa, { cmd: 'show_verse', book: 43, chapter: 3, verse: 16 });
+  check('live: show a verse with its translation', s.kind === 'bible' && s.slides?.[s.index]?.reference?.endsWith('3:16 (Prova Due)'), s.slides?.[s.index]?.reference);
+  s = await send(wa, { cmd: 'next' });
+  check('live: next verse', s.slides?.[s.index]?.label === '3:17', s.slides?.[s.index]?.label);
+  s = await send(wa, { cmd: 'blank' });
+  check('live: blank', s.blank === true);
+  s = await send(wa, { cmd: 'blank' });
+  s = await send(wa, { cmd: 'logo' });
+  check('live: logo', s.logo === true);
+  await send(wa, { cmd: 'logo' });
+
+  // Logos: library list, active per PC.
+  const img = (await api(A, '/api/assets', PNG, true)).json.hash;
+  const before = (await api(A, '/api/settings')).json.settings;
+  const after = { ...before, logos: [{ id: 'logo-prova', name: 'Prova', image: img, full: false, plain: true }], startup_screen: 'logo' };
+  const saved = await api(A, '/api/settings', { settings: after, base: before });
+  check('logos: saving the library does not change the active logo', saved.status === 200 && saved.json.logos.length === 1 && saved.json.active_logo === '', JSON.stringify(saved.json).slice(0, 200));
+  const act = await api(A, '/api/logo', { active: 'logo-prova' });
+  check('logos: picking the active logo', act.status === 200 && act.json.active_logo === 'logo-prova');
+
+  // Backups.
+  const bk = (await api(A, '/api/backups')).json;
+  check('backups: automatic backup at first start, keep 10', bk.keep === 10 && bk.list.some((b) => JSON.stringify(b).includes('auto')), JSON.stringify(bk).slice(0, 200));
+  const man = await api(A, '/api/backups', {});
+  check('backups: manual backup', man.status === 200 && man.json.list.length === bk.list.length + 1, `${man.status}`);
+  check('updates: automatic check on by default', wa.state.update?.auto === true, JSON.stringify(wa.state.update));
+  await api(A, '/api/update/auto', { on: false });
+  await wait(200);
+  check('updates: automatic check can be switched off', wa.state.update?.auto === false);
+
+  // Song search over HTTP (in its own songbook, so the sync counts below stay put).
+  await api(A, '/api/songs', { id: '', title: 'Perché città', book: 'Altra raccolta', number: 20, sections: [{ label: 'S1', text: 'canto accentato' }] });
+  check('songs: search by title', (await titles(A, 'zeta'))[0] === 'Zeta dodici');
+  check('songs: search by lyrics', (await titles(A, 'canto accentato'))[0] === 'Perché città');
+  check('songs: search by song number', (await titles(A, '7'))[0] === 'Alfa sette', JSON.stringify(await titles(A, '7')));
+  check('songs: search ignores case and accents', (await titles(A, 'PERCHE CITTA'))[0] === 'Perché città');
+  check('songs: search finds text inside words', (await titles(A, 'odic')).includes('Zeta dodici'));
+  check('songs: search forgives a typo', (await titles(A, 'dodcii')).includes('Zeta dodici'), JSON.stringify(await titles(A, 'dodcii')));
+
+  // VideoPsalm import: only songs the library lacks are added; an edited song is never overwritten.
+  const vp = '{Text:"Raccolta import",Guid:"bk-imp",Songs:[{Guid:"imp-1",ID:1,Text:"Importato uno",Verses:[{ID:1,Text:"riga uno"}]},{Guid:"imp-2",ID:2,Text:"Importato due",Verses:[{ID:1,Text:"riga due"}]}]}';
+  const im1 = await api(A, '/api/import/songs', { files: [{ text: vp }], apply: true });
+  check('import: VideoPsalm songs are added', im1.json.added === 2, JSON.stringify(im1.json));
+  const imp = (await inBookOf(A, 'Raccolta import')).find((x) => x.title === 'Importato uno');
+  await api(A, '/api/songs', { ...(await detail(A, imp.id)).song, sections: [{ label: 'S1', text: 'riga modificata' }] });
+  const im2 = await api(A, '/api/import/songs', { files: [{ text: vp }], apply: true });
+  check('import: again adds nothing and keeps the edit', im2.json.added === 0 && im2.json.files[0].present === 2 && firstText((await detail(A, imp.id)).song) === 'riga modificata', JSON.stringify(im2.json));
+
+  // History: an edit keeps the old version; a deleted song comes back from it.
+  const kept = (await api(A, '/api/songs', { id: '', title: 'Da ripristinare', book: 'Altra raccolta', number: 1, sections: [{ label: 'S1', text: 'testo originale' }] })).json;
+  const gone = (await api(A, '/api/songs', { id: '', title: 'Da cancellare', book: 'Altra raccolta', number: 2, sections: [{ label: 'S1', text: 'presto via' }] })).json;
+  await api(A, '/api/songs', { ...kept, sections: [{ label: 'S1', text: 'testo cambiato' }] });
+  let d = await detail(A, kept.id);
+  check('songs: an edit keeps the old version in history', d.history.length === 2 && d.history.some((h) => firstText(h.song) === 'testo originale'), JSON.stringify(d.history.map((h) => firstText(h.song))));
+  await api(A, `/api/songs/${gone.id}/delete`, {});
+  const back = (await detail(A, gone.id)).history.find((h) => h.song);
+  await api(A, `/api/songs/${gone.id}/restore`, { hlc: back.hlc });
+  check('songs: a deleted song comes back from history', firstText((await detail(A, gone.id)).song) === 'presto via');
+
+  // Restore a backup: songs come back as new edits that stay in history, and a backup is taken first.
+  await api(A, '/api/songs', { ...kept, sections: [{ label: 'S1', text: 'testo originale' }] });
+  const names = async () => (await api(A, '/api/backups')).json.list.map((b) => b.name);
+  const beforeBk = await names();
+  await wait(1100); // backup names have one-second resolution
+  await api(A, '/api/backups', {});
+  const snap = (await names()).find((n) => !beforeBk.includes(n));
+  await api(A, '/api/songs', { ...kept, sections: [{ label: 'S1', text: 'rovinato' }] });
+  await api(A, `/api/songs/${gone.id}/delete`, {});
+  const histBefore = (await detail(A, kept.id)).history.length;
+  await wait(1100);
+  const rs = await api(A, `/api/backups/${enc(snap)}/restore`, {});
+  d = await detail(A, kept.id);
+  check('backups: restore brings back edited and deleted songs', rs.status === 200 && firstText(d.song) === 'testo originale' && firstText((await detail(A, gone.id)).song) === 'presto via', `${rs.status} ${JSON.stringify(rs.json).slice(0, 120)}`);
+  check('backups: restored songs are new edits in history', d.history.length === histBefore + 1 && d.history.some((h) => firstText(h.song) === 'rovinato'), `${histBefore} → ${d.history.length}`);
+  check('backups: a backup is taken before restoring', (await api(A, '/api/backups')).json.list.some((b) => b.kind === 'restore'));
+
+  // Rotation: only the newest N are kept, manual backups included.
+  await api(A, '/api/backups/keep', { n: 2 });
+  for (let i = 0; i < 2; i++) { await wait(1100); await api(A, '/api/backups', {}); }
+  const rot = (await api(A, '/api/backups')).json;
+  check('backups: only the newest N are kept', rot.keep === 2 && rot.list.length === 2, `${rot.keep} ${rot.list.length}`);
+  await api(A, '/api/backups/keep', { n: 10 });
+
+  // Themes, songbook colours and the defaults (synced, checked on B below).
+  const s0 = (await api(A, '/api/settings')).json.settings;
+  const s1 = { ...s0, themes: [...s0.themes, { ...s0.themes[0], id: 'tema-prova', name: 'Tema prova' }], book_colors: { 'Raccolta prova': '#123456' }, book_themes: { 'Raccolta prova': 'tema-prova' }, bible_theme: 'tema-prova', pdf_theme: 'tema-prova' };
+  const sv = await api(A, '/api/settings', { settings: s1, base: s0 });
+  check('themes: a theme, songbook colour and defaults are saved', sv.status === 200 && sv.json.book_colors?.['Raccolta prova'] === '#123456' && (await api(A, '/api/songbooks')).json.find((b) => b.name === 'Raccolta prova')?.color === '#123456', `${sv.status}`);
+
+  // Restart both with the shared sync folder (the folder picker is a native dialog, so it is set in the db).
+  wa.close();
+  await stop('a');
+  await stop('b');
+  for (const n of ['a', 'b']) execFileSync('sqlite3', [dbFile(n), `INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_folder', '${folder}')`]);
+  A = await start('a', 7791);
+  const B = await start('b', 7792);
+  wa = await live(A);
+  check('startup: projector starts on the logo when chosen', wa.state?.logo === true && !wa.state?.blank, JSON.stringify({ blank: wa.state?.blank, logo: wa.state?.logo }));
+  const name = (await api(A, '/api/backups')).json.list[0];
+  const rr = await api(A, `/api/backups/${encodeURIComponent(name?.name ?? name)}/restore`, {});
+  check('backups: restore refused while sync is on', rr.status === 409, `${rr.status}`);
+
+  // Sync A → B.
+  const wb = await live(B);
+  // Sync rounds on both PCs until `ok()` holds.
+  const syncUntil = (ok) => until(async () => {
+    await api(A, '/api/sync/now', {});
+    await api(B, '/api/sync/now', {});
+    await wait(500);
+    return ok();
+  }, 20000);
+  await syncUntil(async () => {
+    const b = (await api(B, '/api/bibles')).json;
+    const st = (await api(B, '/api/settings')).json.settings;
+    return (await inBookOf(B, 'Raccolta prova')).length === 3 && b.length === 2 && b.some((x) => x.active && x.translation === 'Prova Due') && st.logos.length === 1 && st.themes.some((t) => t.id === 'tema-prova');
+  });
+  const bSongs = (await api(B, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json;
+  check('sync: songs reach the other PC', bSongs.length === 3, JSON.stringify(bSongs.length));
+  const bBibles = (await api(B, '/api/bibles')).json;
+  check('sync: every Bible and the active one reach the other PC', bBibles.length === 2 && bBibles.find((b) => b.active)?.translation === 'Prova Due', JSON.stringify(bBibles));
+  const bSet = (await api(B, '/api/settings')).json.settings;
+  check('sync: the logo list reaches the other PC', bSet.logos.length === 1 && bSet.logos[0].id === 'logo-prova');
+  check('sync: the active logo and startup screen stay per PC', bSet.active_logo === '' && bSet.startup_screen === 'blank', JSON.stringify({ a: bSet.active_logo, s: bSet.startup_screen }));
+  check('sync: the update switch stays per PC', wb.state.update?.auto === true);
+  check('sync: themes, songbook colours and defaults reach the other PC', bSet.themes.some((t) => t.id === 'tema-prova') && bSet.book_colors['Raccolta prova'] === '#123456' && bSet.book_themes['Raccolta prova'] === 'tema-prova' && bSet.bible_theme === 'tema-prova' && bSet.pdf_theme === 'tema-prova', JSON.stringify({ c: bSet.book_colors, t: bSet.book_themes, b: bSet.bible_theme }));
+
+  // Two ways: an edit from B, the same song edited on both (the later edit wins, the other stays in history), a delete from A.
+  const idOf = async (base, title) => (await inBookOf(base, 'Raccolta prova')).find((x) => x.title === title)?.id;
+  const [zeta, alfa, beta] = [await idOf(B, 'Zeta dodici'), await idOf(B, 'Alfa sette'), await idOf(B, 'Beta due')];
+  await api(B, '/api/songs', { ...(await detail(B, zeta)).song, sections: [{ label: 'S1', text: 'scritto su B' }, { label: 'S2', text: 'seconda strofa' }] });
+  const alfaSong = (await detail(A, alfa)).song;
+  await api(A, '/api/songs', { ...alfaSong, sections: [{ label: 'S1', text: 'prima A' }] });
+  await wait(50);
+  await api(B, '/api/songs', { ...alfaSong, sections: [{ label: 'S1', text: 'poi B' }] });
+  await api(A, `/api/songs/${beta}/delete`, {});
+  await syncUntil(async () => firstText((await detail(A, zeta)).song) === 'scritto su B' && firstText((await detail(A, alfa)).song) === 'poi B' && firstText((await detail(B, alfa)).song) === 'poi B' && !(await detail(B, beta)).song);
+  check('sync: an edit on B reaches A', firstText((await detail(A, zeta)).song) === 'scritto su B');
+  const [alfaA, alfaB] = [await detail(A, alfa), await detail(B, alfa)];
+  check('sync: same song edited on both PCs, the last edit wins on both', firstText(alfaA.song) === 'poi B' && firstText(alfaB.song) === 'poi B', `${firstText(alfaA.song)} / ${firstText(alfaB.song)}`);
+  check('sync: the losing edit stays in history', alfaA.history.some((h) => firstText(h.song) === 'prima A') && alfaB.history.some((h) => firstText(h.song) === 'prima A'));
+  check('sync: a delete reaches the other PC', !(await detail(B, beta)).song);
+
+  // Phones: a phone counts, and can do what the operator does.
+  // Phones come from the LAN, not loopback: use this PC's LAN address when it has one.
+  const lan = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address;
+  const P = lan ? `http://${lan}:7791` : A;
+  const phone = await live(P, 'remote');
+  await until(() => wa.state.phones === 1);
+  check('remote: phone connects with no PIN', wa.state.phones === 1, `${wa.state.phones}`);
+  const label = () => wa.state.slides?.[wa.state.index]?.label;
+  let ps = await send(phone, { cmd: 'show_verse', book: 19, chapter: 1, verse: 1 });
+  check('remote: phone puts Salmi 1:1 on air', ps.kind === 'bible' && !ps.logo && ps.slides?.[ps.index]?.reference?.startsWith('Salmi 1:1'), ps.slides?.[ps.index]?.reference);
+  await send(phone, { cmd: 'next' });
+  check('remote: phone next verse', label() === '1:2', label());
+  await send(phone, { cmd: 'prev' });
+  check('remote: phone previous verse', label() === '1:1', label());
+  ps = await send(phone, { cmd: 'show_song', id: zeta });
+  await send(phone, { cmd: 'next' });
+  check('remote: phone shows a song and moves to the next slide', wa.state.kind === 'song' && wa.state.song_id === zeta && wa.state.index === 1, JSON.stringify({ k: wa.state.kind, i: wa.state.index }));
+  check('remote: phone blank', (await send(phone, { cmd: 'blank' })).blank === true);
+  await send(phone, { cmd: 'blank' });
+  check('remote: phone logo', (await send(phone, { cmd: 'logo' })).logo === true);
+  await send(phone, { cmd: 'logo' });
+  const pb = await api(P, '/api/bibles/use', { translation: 'Prova Uno' });
+  check('remote: phone switches the active Bible', pb.status === 200 && (await api(A, '/api/bibles')).json.find((b) => b.active)?.translation === 'Prova Uno', `${pb.status}`);
+  await api(A, '/api/bibles/use', { translation: 'Prova Due' });
+  const pl = await api(P, '/api/logo', { active: '' });
+  check('remote: phone picks the active logo', pl.status === 200 && pl.json.active_logo === '', `${pl.status}`);
+  await api(A, '/api/logo', { active: 'logo-prova' });
+  if (lan) check('remote: a phone cannot reach the PC-only routes (backups)', (await api(P, '/api/backups', {})).status === 403);
+  else console.log('SKIP  remote: PC-only routes from a phone (no LAN address)');
+  phone.close();
+  wa.close(); wb.close();
+
+  // A failed backup stops sync. A third PC joins the folder, but its backups folder can't be written (a file in its
+  // place): the daily backup fails, so its first round must not run.
+  const C1 = await start('c', 7793);
+  const cs = (await api(C1, '/api/settings')).json.settings;
+  await api(C1, '/api/settings', { settings: { ...cs, startup_screen: 'theme' }, base: cs });
+  await stop('c');
+  const cDir = path.dirname(dbFile('c'));
+  // A document is linked through the native dialog or a drop, so its list entry is written here, pointing at a file in place.
+  const pdf = path.join(root, 'documenti', 'foglio.pdf');
+  fs.mkdirSync(path.dirname(pdf));
+  fs.writeFileSync(pdf, '%PDF-1.4\n%%EOF\n');
+  // The core only sniffs a file's first bytes: a WebM header is enough to stand for a video.
+  const video = path.join(root, 'documenti', 'clip.webm');
+  fs.writeFileSync(video, Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  const docHash = 'a'.repeat(64), vidHash = 'b'.repeat(64);
+  fs.mkdirSync(path.join(cDir, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(cDir, 'docs', 'index.json'), JSON.stringify([
+    { hash: docHash, path: pdf, name: 'foglio', kind: 'pdf', duration: 0, pages: 3, crops: [], fit: 'fit', trim: false, used: 2 },
+    { hash: vidHash, path: video, name: 'clip', kind: 'video', duration: 30, pages: 1, crops: [], fit: 'fit', trim: false, used: 1 },
+  ]));
+  execFileSync('sqlite3', [dbFile('c'), `INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_folder', '${folder}')`]);
+  fs.rmSync(path.join(cDir, 'backups'), { recursive: true, force: true });
+  fs.writeFileSync(path.join(cDir, 'backups'), 'not a folder');
+  const C = await start('c', 7793);
+  const wc = await live(C);
+  check('startup: projector starts on the theme background when chosen', wc.state && !wc.state.blank && !wc.state.logo, JSON.stringify({ blank: wc.state?.blank, logo: wc.state?.logo }));
+  const docs = async () => (await api(C, '/api/docs')).json;
+
+  // PDF on air: pages, fit modes, zoom, trim; the layout is remembered per document.
+  let cv = await send(wc, { cmd: 'show_doc', hash: docHash });
+  check('pdf: on air from its first page', cv.kind === 'pdf' && cv.slides.length === 3 && cv.index === 0 && cv.pdf?.fit === 'fit', JSON.stringify({ k: cv.kind, n: cv.slides?.length }));
+  cv = await send(wc, { cmd: 'next' });
+  check('pdf: next page', cv.index === 1);
+  cv = await send(wc, { cmd: 'pdf_view', fit: 'width' });
+  check('pdf: fit width', cv.pdf.fit === 'width');
+  cv = await send(wc, { cmd: 'pdf_view', zoom: 2, cx: 0.5, cy: 0.3 });
+  check('pdf: zoom in and pan', cv.pdf.zoom === 2 && Math.abs(cv.pdf.cy - 0.3) < 0.01, JSON.stringify(cv.pdf));
+  cv = await send(wc, { cmd: 'pdf_view', trim: true });
+  check('pdf: trim white margins', cv.pdf.trim === true);
+  const pdfEntry = (await docs()).find((x) => x.hash === docHash);
+  check('pdf: fit and trim are remembered for that document', pdfEntry.fit === 'width' && pdfEntry.trim === true, JSON.stringify(pdfEntry));
+
+  // Video: plays when put on air; Blank and Logo pause it; play shows it again.
+  cv = await send(wc, { cmd: 'show_doc', hash: vidHash });
+  check('video: starts playing when put on air', cv.kind === 'video' && cv.video?.playing === true, JSON.stringify(cv.video));
+  cv = await send(wc, { cmd: 'blank' });
+  check('video: Blank pauses it', cv.blank && cv.video.playing === false);
+  cv = await send(wc, { cmd: 'video', play: true });
+  check('video: play shows it again', !cv.blank && cv.video.playing === true);
+  cv = await send(wc, { cmd: 'video', pos: 12 });
+  check('video: seek', Math.abs(cv.video.pos - 12) < 1, `${cv.video.pos}`);
+  cv = await send(wc, { cmd: 'logo' });
+  check('video: Logo pauses it', cv.logo && cv.video.playing === false);
+  await send(wc, { cmd: 'logo' });
+
+  check('documents: a PDF is used where it is on the PC', (await docs()).length === 2 && !(await docs())[0].missing && !(await docs()).some((x) => x.missing) && !JSON.stringify(await docs()).includes('documenti'), JSON.stringify(await docs()));
+  fs.renameSync(pdf, pdf + '.spostato');
+  check('documents: a moved or deleted file shows as not found', (await docs()).find((x) => x.hash === docHash)?.missing === true);
+  fs.renameSync(pdf + '.spostato', pdf);
+  const closed = await api(C, `/api/docs/${docHash}/delete`, {});
+  check('documents: Close takes it off the list and never touches the file', closed.status === 200 && !(await docs()).some((x) => x.hash === docHash) && fs.existsSync(pdf));
+  await until(() => wc.state?.sync?.backup_error);
+  await api(C, '/api/sync/now', {});
+  await wait(1500);
+  check('backups: a failed backup is shown', wc.state.sync?.state === 'error' && wc.state.sync.backup_error.startsWith('Backup non riuscito'), JSON.stringify(wc.state.sync));
+  const cLog = (await api(C, '/api/sync/log')).json;
+  const cSongs = (await api(C, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json;
+  // The log notes the failed backup as a round with its error; nothing may be pushed or brought in.
+  check('backups: no sync round runs after a failed backup', cLog.every((r) => r.error.startsWith('Backup non riuscito') && !r.pushed && !r.applied.length) && cSongs.length === 0, JSON.stringify(cLog).slice(0, 200));
+  wc.close();
+} catch (e) {
+  failures++;
+  console.log('FAIL  script error:', e);
+} finally {
+  for (const n of Object.keys(cores)) { try { cores[n].p.kill(); } catch {} }
+  await wait(300);
+  fs.rmSync(root, { recursive: true, force: true });
+}
+console.log(failures ? `\n${failures} failed` : '\nall passed');
+process.exit(failures ? 1 : 0);

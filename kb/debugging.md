@@ -46,6 +46,15 @@ node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "c
 `js:<expression>` runs it and prints the result (e.g. a synthetic file drop, a `<video>`'s state).
 Kill both afterwards: the test core is the one started with the full binary path; `tauri dev`'s is `target/debug/churchdisplay`.
 
+## 2b-bis. Browser tests: `npm run test:ui` (Playwright)
+
+`playwright.config.js` builds the core, starts a throwaway one (port 7801, a temp data dir) and a Vite on 1431 pointed at
+it, seeds a synthetic library (`tests/ui/seed.js`), then runs `tests/ui/*.spec.js` one at a time (one live state).
+Tests read the live state straight from the core (`tests/ui/core.js`: `state()`, `send()`), not from the page.
+Wait for the page to show what the core has before pressing a live key: the page's state arrives a moment later.
+Failures leave a trace in `test-results/` (`npx playwright show-trace …`). WebKit only runs with `CI=1` (in CI): Playwright's
+WebKit build needs Ubuntu libraries Arch doesn't have.
+
 ## 2c. Screenshots in WebKitGTK: `tools/wk-shot.py`
 
 `ui-shot.mjs` renders in Chromium (= Windows' WebView2). The Linux app runs on WebKitGTK, which renders some CSS differently
@@ -81,6 +90,12 @@ Always check the song count after a parser change (expected 1,306).
   stylesheet, so a `:global` rule in one view applies to every view. Found in a headless screenshot.
   Fix: the projector view sets those body styles in an `$effect` while mounted and clears them on unmount.
   Rule: no `:global(body)` rules in view components.
+- **A fade that ignores the theme's new transition (once)**: changing a theme's transition while a slide was fading out,
+  then going back to that slide before the fade ended, made its next fade-out use the old transition. Svelte caches an
+  `out:` transition's options per element and never clears them; going back revives the element mid-outro (it isn't
+  recreated), so its next outro reused the cached options (`node_modules/svelte/.../transitions.js`, `current_options ??=`).
+  Fix: `riseOut` returns a function, which Svelte evaluates on every run. Found by `tests/ui/output.spec.js`.
+  Rule: an `out:` transition whose options depend on state returns a function.
 - **Settings tabs slow to switch (old tab lingering under the new one)**: `Screen.svelte`'s transitions are `|global`
   (the projector needs them to crossfade across `{#key}` blocks), and global outros also play when a parent block is
   removed. The Settings preview had `animate` always on, so leaving the themes tab waited for its 0.4 s fade (measured
@@ -118,3 +133,6 @@ Don't size an `<img>` with `max-width/max-height: 100%` inside a box whose heigh
 (iOS) can resolve the loop to a zero-high box, WebKitGTK to an overflowing image. Put the ratio on the `<img>`
 (`width: 100%; aspect-ratio: 4 / 3; object-fit: contain`). Check phone layouts with `wk-shot.py` at phone width, not
 only Chromium.
+
+## A core that never starts in CI (GitHub runner)
+Symptom: `check-requirements` waits forever, the core prints nothing after a GTK `dbind-WARNING`. Cause (gdb on the runner): Tauri builds the config window before `setup`, and tao's `portal::theme()` blocks on a D-Bus call to the desktop portal that nobody on the runner's session bus answers. Fix: `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent` for steps that start a core, so the connection fails at once and tao falls back. Finding where a process is stuck in CI: `sudo gdb -batch -ex "thread apply all bt" -p <pid>`.

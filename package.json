@@ -1,14 +1,16 @@
 {
   "name": "churchdisplay",
   "private": true,
-  "version": "0.13.5",
+  "version": "0.13.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test:ui": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
     "@tauri-apps/cli": "^2.0.0",
     "svelte": "^5.0.0",

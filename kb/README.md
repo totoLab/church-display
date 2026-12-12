@@ -16,6 +16,7 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [windows.md](windows.md) | Building and testing on Windows: setup, quirks, what is still unverified |
 | [phone-remote-access.md](phone-remote-access.md) | Getting a phone to reach the laptop: firewall, Wi-Fi isolation, Tailscale |
 | [debugging.md](debugging.md) | Debugging without seeing the screen: `/api/debug`, headless screenshots, WebSocket flows |
+| [ux-audit-2026-12.md](ux-audit-2026-12.md) | UX/UI coherence audit: tools, what was checked, ranked findings |
 | [sync.md](sync.md) | Sync through a shared folder: layout, what syncs, rules, testing |
 | [themes-settings.md](themes-settings.md) | Themes, which theme applies, Settings screen, image assets, output monitor picker |
 | [ui-design.md](ui-design.md) | The UI design, the design canvas, and every UI decision made since |

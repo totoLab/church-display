@@ -562,7 +562,7 @@
   .away { max-width: 560px; }
   .away ul { margin: 0; padding-left: 20px; max-height: 30vh; overflow-y: auto; }
   .away h3, .away p { margin: 0; }
-  .away .error { color: var(--danger, #e5484d); }
+  .away .error { color: var(--live-ink); }
   .away .hint { color: var(--muted); font-size: 0.9rem; }
   .away .acts { display: flex; gap: 10px; flex-wrap: wrap; }
   .away .acts .danger { background: var(--live); color: #fff; border-color: var(--live); }
@@ -595,10 +595,10 @@
   .trim.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
   /* Floating over the preview, bottom right, like a map's zoom. */
   .zoom { position: absolute; right: 8px; bottom: 8px; display: flex; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
-  .zoom button { border: 0; border-radius: 0; min-width: 34px; height: 32px; padding: 0 6px; background: rgb(255 255 255 / 0.92); color: #111; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+  .zoom button { border: 0; border-radius: 0; min-width: 34px; height: 32px; padding: 0 6px; background: rgb(255 255 255 / 0.92); color: #111; font-weight: 700; font-size: 1.05rem; cursor: pointer; } /* lint-ok: fixed light chip over the preview in both themes */
   .zoom button + button { border-left: 1px solid rgb(0 0 0 / 0.12); }
   .zoom .pct { font-size: 0.8rem; font-variant-numeric: tabular-nums; min-width: 52px; }
-  .zoom button:disabled { color: #999; cursor: default; }
+  .zoom button:disabled { color: #999; cursor: default; } /* lint-ok */
   .gear.news::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
   .gear { position: relative; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -609,7 +609,7 @@
   .logobtn { position: relative; display: flex; }
   .logobtn > button:first-child { flex: 1; }
   .logobtn .pick { position: absolute; right: 4px; bottom: 4px; min-height: 0; width: 26px; height: 22px; padding: 0; border-width: 1px; font-size: 0.8rem; font-weight: 400; }
-  .logobtn .menu { position: absolute; right: 0; bottom: 100%; z-index: 5; margin-bottom: 4px; min-width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--bg); border: 1px solid #888; border-radius: 10px; box-shadow: 0 4px 16px #0006; }
+  .logobtn .menu { position: absolute; right: 0; bottom: 100%; z-index: 5; margin-bottom: 4px; min-width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--bg); border: 1px solid var(--control-border); border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.4); }
   .logobtn .menu button { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 40px; padding: 0 10px; font-size: 0.95rem; white-space: nowrap; }
   .logobtn .menu .thumb { width: 3.2em; height: 1.8em; margin: 0; }
   .btns small { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }

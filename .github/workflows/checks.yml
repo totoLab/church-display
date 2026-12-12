@@ -9,6 +9,7 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-22.04
+    timeout-minutes: 30 # a hung check fails in half an hour, not GitHub's 6 h
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,11 +20,22 @@ jobs:
         with: { workspaces: src-tauri }
       - run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev sqlite3 xvfb
       - run: npm ci
-      - run: npm run build # dist/ is the Rust build's frontendDist
+      - run: npm run build # the core embeds the built pages
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
       - run: cargo test
         working-directory: src-tauri
       - run: node tools/i18n-check.mjs
+      - run: node tools/ui-lint.mjs
+      # The cores still create their (hidden) window, and tao asks the desktop portal for the theme over D-Bus: on the
+      # runner's session bus nothing ever answers, so startup hung. An address that fails at once makes it fall back.
+      - run: xvfb-run -a node tools/check-requirements.mjs # headless core, but GTK still wants a display
+        env: { DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent' }
+      - run: npx playwright install --with-deps chromium webkit
+      - run: xvfb-run -a npx playwright test # CI=true adds the WebKit project (Playwright's WebKit won't run on Arch)
+        env: { DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent' }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-traces, path: test-results/, retention-days: 7 }

@@ -237,9 +237,9 @@
 
 <style>
   /* Section colours: ≥3:1 against the panel in each palette. */
-  .panel { --c0: var(--muted); --c1: #b45309; --c2: #15803d; --c3: #7e22ce; --c4: #0f766e; --c5: #be185d; }
+  .panel { --c0: var(--muted); --c1: #b45309; --c2: #15803d; --c3: #7e22ce; --c4: #0f766e; --c5: #be185d; } /* lint-ok */
   @media (prefers-color-scheme: dark) {
-    .panel { --c1: #fbbf24; --c2: #4ade80; --c3: #c084fc; --c4: #2dd4bf; --c5: #f472b6; }
+    .panel { --c1: #fbbf24; --c2: #4ade80; --c3: #c084fc; --c4: #2dd4bf; --c5: #f472b6; } /* lint-ok */
   }
   .section { display: flex; flex-direction: column; gap: 4px; }
   .sec-name { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 700; color: var(--c); }
