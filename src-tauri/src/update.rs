@@ -41,7 +41,7 @@ pub async fn check(core: &Shared) -> Result<bool, String> {
 /// The check nobody asked for: offline or GitHub down = no news, silently.
 pub async fn check_quietly(core: Shared) {
     if let Err(e) = check(&core).await {
-        eprintln!("update check: {e}");
+        log::warn!("update check: {e}");
     }
 }
 

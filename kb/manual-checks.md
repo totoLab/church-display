@@ -24,11 +24,14 @@ Rule: whenever we find something a script can't verify, add it here.
 - [ ] Importing the church's own VideoPsalm songbooks and Bible: counts match VideoPsalm, accents intact, numbers in order.
 - [ ] Downloading a Bible from getBible works through the church's internet connection.
 - [ ] Left on overnight (Saturday to Sunday): the day's backup is taken on the first round of the new day.
+- [ ] The installed (release) build writes `churchdisplay.log` in its log folder; Settings → Registro «Apri la cartella»
+      opens it in Explorer and «Copia il registro» puts the log on the clipboard (paste it into a message).
 
 ## Linux (WebKitGTK)
 - [ ] PDF draws in the packaged app (AppImage or `tools/wk-shot.py`).
 - [ ] Video plays (needs the GStreamer plugins).
 - [ ] The projector window lands on the right monitor (see linux-wayland-output.md).
+- [ ] Settings → Registro «Apri la cartella» opens the log folder in the file manager (`xdg-open`).
 
 ## Real phones and tablets (iPhone Safari, Android Chrome)
 - [ ] Held sideways: tabs rail and live controls column on the chosen sides; upright tablet layouts; Bible tab layouts.

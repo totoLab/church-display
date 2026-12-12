@@ -30,6 +30,9 @@ Before opening a PR, ask the user whether it should bump the app version (patch,
 ## Keyboard shortcuts (rule for Claude)
 Whenever you add or change an operator feature, ask whether it needs a keyboard shortcut (anything used live, repeatedly, or mid-service). If it does, add it through the existing handlers (`liveKey` in `src/live.svelte.js` for on-air keys, `onkey` in `src/Operator.svelte` for the rest), list it in the help sheet (`KEYS` in `Operator.svelte`, opened with ?), show the key on the button (`<small>`/`<kbd>`), and update the shortcut list in `kb/ui-design.md`. Never bind a bare letter while the user is typing in a field, and never bind Ctrl-letter combos the webview needs (Ctrl C/V/X/Z/A).
 
+## Logging (rule for Claude)
+Whenever code does something that can fail and the user would want to know why afterwards (file or network I/O, sync, backup, import, update, opening documents, moving windows…), log the failure with `log::error!`/`log::warn!` and enough context (what, which file or item, the error). Never `eprintln!`/`println!`: they are lost on a Windows release build. Don't log routine success at more than `info`, and never log lyrics, Bible text or personal details. A check for a failure path can read the log file (`logOf` in `tools/check-requirements.mjs`).
+
 ## Requirements
 
 ### Users & scope
@@ -45,6 +48,7 @@ Whenever you add or change an operator feature, ask whether it needs a keyboard 
 - Autosave is a per-PC choice in Settings → Generale, one switch each: Settings (default on; off = Salva / Ctrl S, asks before leaving) and the song editor (default off; on = saves ~2 s after typing stops).
 - Optional preview, per PC (Settings → Generale, default off): clicking a song, verse or PDF opens it in the middle column without going on air; a click on a slide or Enter puts it on air (no extra buttons), a double click on a song or document in the list sends it straight on air, Esc or «Canto/Versetto/Documento in onda» goes back to what is on air. Phones follow the PC's setting: a pick opens in the «In onda» tab off air, a tap on a slide puts it on air.
 - The app version is shown in the bottom-left corner of Settings, under the tabs.
+- Each PC keeps a local log file (capped, never synced or sent anywhere); Settings → Generale → Registro copies it or opens its folder, from the PC only.
 - Buttons carry an icon next to their text label wherever it helps recognition (never icon-only except obvious arrows).
 
 ### Content

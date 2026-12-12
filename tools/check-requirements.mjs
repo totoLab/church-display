@@ -26,9 +26,9 @@ const check = (name, ok, detail = '') => {
 const cores = {};
 async function start(name, port, env = {}) {
   const data = path.join(root, name);
-  const p = spawn(BIN, [], { env: { ...process.env, XDG_DATA_HOME: data, CHURCHDISPLAY_PORT: String(port), CHURCHDISPLAY_HEADLESS: '1', ...env }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const p = spawn(BIN, [], { env: { ...process.env, XDG_DATA_HOME: data, CHURCHDISPLAY_PORT: String(port), CHURCHDISPLAY_HEADLESS: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
-  p.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
+  for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { log = (log + d).slice(-4000); });
   const base = `http://127.0.0.1:${port}`;
   // A core that never answers stops the run with what it printed, instead of hanging a later step.
   const up = await until(async () => { try { return (await fetch(`${base}/api/songbooks`)).ok; } catch { return false; } }, 30000);
@@ -45,6 +45,11 @@ async function stop(name) {
   c.p.kill();
   await new Promise((r) => c.p.once('exit', r));
 }
+// This PC's log file (app log dir), '' while there is none.
+const logOf = (name) => {
+  const f = execFileSync('find', [cores[name].data, '-name', 'churchdisplay.log'], { encoding: 'utf8' }).trim().split('\n')[0];
+  return f ? fs.readFileSync(f, 'utf8') : '';
+};
 const dbFile = (name) => execFileSync('find', [cores[name].data, '-name', 'library.sqlite', '-not', '-path', '*/backups/*'], { encoding: 'utf8' }).trim().split('\n')[0];
 const api = async (base, p, body, raw) => {
   const r = await fetch(base + p, body === undefined ? {} : { method: 'POST', headers: raw ? {} : { 'content-type': 'application/json' }, body: raw ? body : JSON.stringify(body) });
@@ -89,6 +94,9 @@ try {
   // Startup screen default: blank.
   let wa = await live(A);
   check('startup: projector starts blank by default', wa.state?.blank === true && !wa.state?.logo, JSON.stringify({ blank: wa.state?.blank, logo: wa.state?.logo }));
+  check('log: each PC writes a log file (a Windows release build has no console)', await until(() => /library .* songs, machine/.test(logOf('a'))), logOf('a').slice(0, 200));
+  const got = await api(A, '/api/log');
+  check('log: Settings reads this PC\'s log', got.status === 200 && /library .* songs/.test(got.json?.text ?? ''), `${got.status}`);
   const st = (await api(A, '/api/settings')).json.settings;
   check('settings defaults: startup blank, preview off, no logo', st.startup_screen === 'blank' && st.preview === false && st.active_logo === '');
 
@@ -106,6 +114,10 @@ try {
   check('bible: importing a second one adds it, never replaces', r1.status === 200 && r2.status === 200 && list.length === 2, JSON.stringify(list));
   check('bible: the first imported is the active one', list.find((b) => b.active)?.translation === 'Prova Uno');
   check('bible: active one cannot be deleted', (await api(A, '/api/bibles/delete', { translation: 'Prova Uno' })).status === 409);
+  // Errors the operator sees on screen also land in the log, with the request that caused them.
+  check('log: a refused request is logged with its route and reason', await until(() => /POST \/api\/bibles\/delete → 409/.test(logOf('a'))), logOf('a').slice(-300));
+  const bad = await api(A, '/api/bibles', 'non è una Bibbia', true);
+  check('log: a failed import is logged with its route and error', bad.status >= 400 && await until(() => logOf('a').includes(`POST /api/bibles → ${bad.status}: ${bad.json.error}`)), `${bad.status} ${logOf('a').slice(-300)}`);
   await api(A, '/api/bibles/use', { translation: 'Prova Due' });
   list = (await api(A, '/api/bibles')).json;
   check('bible: switching the active translation', list.find((b) => b.active)?.translation === 'Prova Due');
@@ -355,6 +367,10 @@ try {
   check('remote: phone picks the active logo', pl.status === 200 && pl.json.active_logo === '', `${pl.status}`);
   await api(A, '/api/logo', { active: 'logo-prova' });
   if (lan) check('remote: a phone cannot reach the PC-only routes (backups)', (await api(P, '/api/backups', {})).status === 403);
+  if (lan) {
+    const r = [await api(P, '/api/log'), await api(P, '/api/log/open', {})].map((x) => x.status);
+    check('remote: a phone can neither read the log nor open its folder', r.every((x) => x === 403), JSON.stringify(r));
+  }
   else console.log('SKIP  remote: PC-only routes from a phone (no LAN address)');
   phone.close();
   wa.close(); wb.close();
@@ -424,6 +440,7 @@ try {
   await api(C, '/api/sync/now', {});
   await wait(1500);
   check('backups: a failed backup is shown', wc.state.sync?.state === 'error' && wc.state.sync.backup_error.startsWith('Backup non riuscito'), JSON.stringify(wc.state.sync));
+  check('log: a failed backup leaves its reason in the log file', logOf('c').includes('Backup non riuscito'), logOf('c').slice(-300));
   const cLog = (await api(C, '/api/sync/log')).json;
   const cSongs = (await api(C, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json;
   // The log notes the failed backup as a round with its error; nothing may be pushed or brought in.
@@ -457,6 +474,11 @@ try {
   await until(async () => (await autos()).length === 2);
   const days = (await autos()).map((b) => b.at.slice(0, 10));
   check('backups: a PC left on overnight takes the new day\'s backup on its next round', days.length === 2 && days[0] === today.at.slice(0, 10) && days[1] === yesterday.slice(0, 10), JSON.stringify(days));
+  // Rotation: an old backup that can't be deleted (here a folder with a backup's name) must leave a trace.
+  const stuck = 'library-2000-01-01_000000.sqlite';
+  fs.mkdirSync(path.join(dBackups, stuck));
+  await api(D, '/api/backups/keep', { n: 1 });
+  check('log: an old backup that cannot be deleted is logged', fs.existsSync(path.join(dBackups, stuck)) && await until(() => logOf('d').includes(stuck)), logOf('d').slice(-300));
 } catch (e) {
   failures++;
   console.log('FAIL  script error:', e);

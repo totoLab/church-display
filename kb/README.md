@@ -34,4 +34,6 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [sessions/2026-11-29.md](sessions/2026-11-29.md) | First Windows release build; installed app loading forever (CORS) |
 | [sessions/2026-11-30.md](sessions/2026-11-30.md) | Roadmap review; Italian/English UI; PDF display |
 | [sessions/2026-12-05.md](sessions/2026-12-05.md) | Local backups and restore |
+| [sessions/2026-12-06.md](sessions/2026-12-06.md) | Log file and «Copia il registro» |
 | [sessions/2026-12-12.md](sessions/2026-12-12.md) | Scripting the automatable checks; «discard» lost the logo in use |
+| [sessions/2026-12-12-log-file-rebase.md](sessions/2026-12-12-log-file-rebase.md) | Log file branch rebuilt tests-first on main; logging rule; /api/logo guard bug |

@@ -312,6 +312,20 @@
     if (r.error) bkError = tError(r.error);
     return r;
   }
+  let logMsg = $state('');
+  async function copyLog() {
+    const l = await api('/api/log');
+    try {
+      await navigator.clipboard.writeText(l.text || '');
+      logMsg = l.text ? t('Registro copiato: incollalo in un messaggio.') : t('Il registro è vuoto.');
+    } catch {
+      logMsg = t('Non riesco a copiare. Il file è in: {dir}', { dir: l.dir });
+    }
+  }
+  async function openLog() {
+    const r = await post('/api/log/open', {});
+    logMsg = r.error ? tError(r.error) : '';
+  }
   async function backupNow() {
     const r = await bkCall('/api/backups', {});
     if (!r.error) bk = r;
@@ -694,6 +708,10 @@
       <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
       <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
       <p class="hint sub">{t('Lo vedi nella colonna centrale (sul telefono, nella scheda In onda); lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
+      <h3>{t('Registro')}</h3>
+      <p class="hint">{t('Se qualcosa non va, il programma lo annota in un file su questo PC. Copialo e mandalo a chi se ne occupa.')}</p>
+      <div class="actions"><button onclick={copyLog}><Icon name="copy" />{t('Copia il registro')}</button><button onclick={openLog}><Icon name="folder-open" />{t('Apri la cartella')}</button></div>
+      {#if logMsg}<p class="hint">{logMsg}</p>{/if}
     </div>
   {:else if tab === 'import'}
     <!-- Import is below, always mounted: picked files and a running download survive a tab change. -->

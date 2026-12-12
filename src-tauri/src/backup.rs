@@ -71,7 +71,9 @@ fn make_at(db: &Mutex<Db>, dir: &Path, stamp: &str, kind: &str, keep: usize) -> 
 /// Delete all but the newest `keep` backups.
 pub fn trim(dir: &Path, keep: usize) {
     for old in list(dir).into_iter().skip(keep.max(1)) {
-        let _ = fs::remove_file(dir.join(old.name));
+        if let Err(err) = fs::remove_file(dir.join(&old.name)) {
+            log::warn!("backup: could not delete the old {}: {err}", old.name); // they would pile up unseen
+        }
     }
 }
 

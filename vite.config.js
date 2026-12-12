@@ -39,6 +39,8 @@ export default defineConfig(({ command }) => ({
     host: true,
     // Windows locks the .exe while Cargo writes it: watching src-tauri/target crashes Vite with EBUSY.
     watch: { ignored: ['**/src-tauri/**'] },
-    proxy: { '/api': core, '/ws': { target: core, ws: true } },
+    // changeOrigin off: the core's PC-only guard compares Origin with Host, and the shorthand form would rewrite Host
+    // to the core's address, refusing every PC-only POST (backups, sync, log folder) from the dev window.
+    proxy: { '/api': { target: core, changeOrigin: false }, '/ws': { target: core, ws: true, changeOrigin: false } },
   },
 }));
