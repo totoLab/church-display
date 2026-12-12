@@ -48,7 +48,7 @@ password), the core forgets the path (`delete`).
 
 ## Gotchas
 - **Tauri drag-and-drop**: on by default and kept on, because only the native drop knows a file's path. The webview
-  gets no HTML5 `drop` events; `drag_drop` in `main.rs` sends `cd-drag` / `cd-drop` window events instead.
+  gets no HTML5 `drop` events; `drag_drop` in `window.rs` sends `cd-drag` / `cd-drop` window events instead.
 - **pdf.js 6**: `PDFDocumentProxy` has no `destroy()` any more; destroy the loading task (`getDocument(...)`) instead.
 - **Svelte dev warning** `state_proxy_equality_mismatch` at startup comes from pdf.js's own feature detection calling
   `Array.prototype.includes` (Svelte's dev build patches it). Harmless; dev only.

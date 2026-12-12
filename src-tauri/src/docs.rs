@@ -18,6 +18,8 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
+use crate::live::Kind;
+use crate::util::{is_hash, now_ms, sha256, write_atomic};
 
 /// How a page is laid out on the screen. Stretching is left out on purpose: it distorts text.
 pub const FITS: [&str; 3] = ["fit", "fill", "width"];
@@ -35,8 +37,8 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn pdf_kind() -> String {
-    "pdf".into()
+fn pdf_kind() -> Kind {
+    Kind::Pdf
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -51,9 +53,9 @@ pub struct Doc {
     pub missing: bool,
     /// File name without its extension.
     pub name: String,
-    /// "pdf" | "video".
+    /// `Pdf` or `Video`.
     #[serde(default = "pdf_kind")]
-    pub kind: String,
+    pub kind: Kind,
     /// Video only: length in seconds.
     #[serde(default)]
     pub duration: f64,
@@ -88,21 +90,6 @@ pub struct Docs {
     pending: HashMap<String, PathBuf>,
 }
 
-pub fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
-
-fn valid_hash(h: &str) -> bool {
-    h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-}
-
-/// Write via a temp name and rename, so a crash never leaves half a file under the real name.
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let tmp = path.with_extension("part");
-    fs::write(&tmp, bytes)?;
-    fs::rename(&tmp, path)
-}
-
 fn bad(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, msg)
 }
@@ -111,12 +98,14 @@ impl Docs {
     /// Open (or create) the store in `dir`. An unreadable index starts empty; the files stay where they are.
     pub fn open(dir: PathBuf) -> io::Result<Self> {
         fs::create_dir_all(&dir)?;
-        let list = fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        // Entry by entry: one this version can't read (a kind from a newer version) mustn't take the whole list with it.
+        let entries: Vec<serde_json::Value> = fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let list = entries.into_iter().filter_map(|e| serde_json::from_value(e).ok()).collect();
         Ok(Docs { dir, list, pending: HashMap::new() })
     }
 
     fn save(&self) -> io::Result<()> {
-        write_atomic(&self.dir.join("index.json"), &serde_json::to_vec(&self.list)?)
+        write_atomic(&self.dir, "index.json", &serde_json::to_vec(&self.list)?)
     }
 
     /// Most recently used first.
@@ -126,7 +115,7 @@ impl Docs {
             d.missing = self.file(&d.hash).is_none();
             d.path.clear(); // the list goes to the whole LAN: no folder names
         }
-        l.sort_by(|a, b| b.used.cmp(&a.used));
+        l.sort_by_key(|d| std::cmp::Reverse(d.used));
         l
     }
 
@@ -136,7 +125,7 @@ impl Docs {
 
     /// The document's file, if it is still there.
     pub fn file(&self, hash: &str) -> Option<PathBuf> {
-        if !valid_hash(hash) {
+        if !is_hash(hash) {
             return None;
         }
         let linked = self.pending.get(hash).cloned().or_else(|| self.get(hash).filter(|d| !d.path.is_empty()).map(|d| PathBuf::from(&d.path)));
@@ -147,7 +136,7 @@ impl Docs {
     }
 
     pub fn thumb(&self, hash: &str, page: usize) -> Option<PathBuf> {
-        valid_hash(hash).then(|| self.dir.join(hash).join(format!("{page}.jpg"))).filter(|p| p.exists())
+        is_hash(hash).then(|| self.dir.join(hash).join(format!("{page}.jpg"))).filter(|p| p.exists())
     }
 
     /// Take note of a file on this PC. Answers its id, and the document if it is already in the list (then there is
@@ -188,7 +177,7 @@ impl Docs {
             _ => name,
         };
         let name = if name.is_empty() { "Documento" } else { name }.to_string();
-        let kind = if video { "video" } else { "pdf" }.to_string();
+        let kind = if video { Kind::Video } else { Kind::Pdf };
         let linked = self.pending.get(&n.hash).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         // An older version of the same file (edited since) gives way to this one.
         let stale: Vec<String> = self.list.iter().filter(|d| !linked.is_empty() && d.path == linked && d.hash != n.hash).map(|d| d.hash.clone()).collect();
@@ -225,7 +214,7 @@ impl Docs {
         }
         let dir = self.dir.join(hash);
         fs::create_dir_all(&dir)?;
-        write_atomic(&dir.join(format!("{page}.jpg")), jpeg)
+        write_atomic(&dir, &format!("{page}.jpg"), jpeg)
     }
 
     /// Mark as just used (shown on air or dropped again). Answers the document.
@@ -258,7 +247,7 @@ impl Docs {
         if listed {
             self.save()?;
         }
-        if valid_hash(hash) {
+        if is_hash(hash) {
             for e in EXTS {
                 let _ = fs::remove_file(self.dir.join(format!("{hash}.{e}")));
             }
@@ -273,11 +262,6 @@ fn kind_of(path: &Path) -> io::Result<&'static str> {
     let mut head = Vec::new();
     fs::File::open(path)?.take(16).read_to_end(&mut head)?;
     sniff(&head).ok_or_else(|| bad("formato non supportato: usa PDF, MP4 o WebM"))
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// A margin box must be inside the page and not degenerate; anything else means "no trim" for that page.
@@ -422,7 +406,7 @@ mod tests {
         assert!(docs.add(n(0.0)).is_err());
         assert!(docs.add(n(f64::INFINITY)).is_err());
         let d = docs.add(n(60.0)).unwrap();
-        assert_eq!((d.kind.as_str(), d.name.as_str(), d.pages), ("video", "Clip", 1));
+        assert_eq!((d.kind, d.name.as_str(), d.pages), (Kind::Video, "Clip", 1));
 
         let mut v = VideoView::new(&d);
         let first = v.seq;
@@ -440,7 +424,14 @@ mod tests {
         assert!(docs.file(&hash).is_some());
         // An index written before videos has no kind: those are PDFs.
         let old: Doc = serde_json::from_str(r#"{"hash":"h","name":"n","pages":1,"crops":[],"fit":"fit","trim":false,"used":0}"#).unwrap();
-        assert_eq!(old.kind, "pdf");
+        assert_eq!(old.kind, Kind::Pdf);
+
+        // A document of a kind this version doesn't know is skipped; the others stay listed.
+        let index = docs.dir.clone();
+        let doc = |hash: &str, kind: &str| format!(r#"{{"hash":"{hash}","name":"n","pages":1,"crops":[],"fit":"fit","trim":false,"used":0,"kind":"{kind}"}}"#);
+        fs::write(index.join("index.json"), format!("[{},{}]", doc("a", "audio"), doc("b", "video"))).unwrap();
+        let reopened = Docs::open(index).unwrap();
+        assert_eq!(reopened.list.iter().map(|d| (d.hash.as_str(), d.kind)).collect::<Vec<_>>(), [("b", Kind::Video)]);
         let _ = fs::remove_dir_all(dir);
     }
 

@@ -6,11 +6,11 @@
 //! Themes, the theme defaults and the active Bible are logged the same way (`kind`), so sync (`sync.rs`)
 //! exchanges every `changes` row between machines; merging them is idempotent.
 use crate::import::{Bible, Song, Verse};
-use crate::settings::{Settings, Theme};
+use crate::settings::{Defaults, Settings, Theme};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use crate::util::now_ms;
 
 pub type Result<T> = rusqlite::Result<T>;
 use crate::bible::FEW;
@@ -107,29 +107,6 @@ impl Entry {
     }
 }
 
-/// The synced part of the settings: which theme each kind of content uses. The output monitor stays per PC.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Defaults {
-    pub default_theme: String,
-    pub bible_theme: String,
-    /// Missing in changes logged by older versions.
-    #[serde(default)]
-    pub pdf_theme: String,
-    pub book_themes: std::collections::BTreeMap<String, String>,
-    /// Missing in changes logged by older versions.
-    #[serde(default)]
-    pub book_colors: std::collections::BTreeMap<String, String>,
-    /// The logo list travels with the defaults (which one is active stays per PC). `None` in changes logged by older versions.
-    #[serde(default)]
-    pub logos: Option<Vec<crate::settings::Logo>>,
-}
-
-impl Defaults {
-    fn of(s: &Settings) -> Self {
-        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone(), book_colors: s.book_colors.clone(), logos: Some(s.logos.clone()) }
-    }
-}
-
 /// The Bible on sync: its file is `assets/<hash>` (plain JSON Bible format).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BibleRef {
@@ -177,10 +154,6 @@ pub struct Db {
     machine: String,
     /// Last HLC issued or seen: (wall ms, counter).
     clock: (u64, u32),
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 fn parse_hlc(h: &str) -> Option<(u64, u32)> {
@@ -350,7 +323,6 @@ impl Db {
         Ok(true)
     }
 
-    /// Import many songs in one transaction (VideoPsalm import). Unchanged songs log nothing. Returns how many changed.
     /// How an imported song fits the library: "present" (this song is or was here: same id, even if deleted since, so an
     /// import never undoes an edit or a delete), "duplicate" (another song has its number in that songbook) or "new".
     pub fn song_fit(&self, s: &Song) -> Result<&'static str> {
@@ -363,6 +335,7 @@ impl Db {
         Ok(if taken { "duplicate" } else { "new" })
     }
 
+    /// Import many songs in one transaction (VideoPsalm import). Unchanged songs log nothing. Returns how many changed.
     pub fn import_songs(&mut self, songs: &[Song]) -> Result<usize> {
         self.conn.execute_batch("BEGIN")?;
         let r = songs.iter().try_fold(0, |n, s| Ok(n + self.save_song(s)? as usize));
@@ -420,6 +393,14 @@ impl Db {
 
     pub fn set_update_auto(&self, on: bool) -> Result<()> {
         self.set_meta("update_auto", if on { "1" } else { "0" })
+    }
+
+    /// Run `f` as one transaction: all its changes, or none if it fails.
+    pub fn atomic<T>(&mut self, f: impl FnOnce(&mut Db) -> std::result::Result<T, String>) -> std::result::Result<T, String> {
+        self.conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;
+        let r = f(self);
+        self.conn.execute_batch(if r.is_ok() { "COMMIT" } else { "ROLLBACK" }).map_err(|e| e.to_string())?;
+        r
     }
 
     /// Every song, for restoring a backup.
@@ -504,7 +485,8 @@ impl Db {
     /// Per-PC settings (monitor, startup screen, preview), the machine id and the sync folder stay.
     pub fn reset_synced(&mut self) -> Result<()> {
         let (mut s, fresh) = (self.settings()?, Settings::default());
-        (s.themes, s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.book_colors, s.logos) = (fresh.themes, fresh.default_theme, fresh.bible_theme, fresh.pdf_theme, fresh.book_themes, fresh.book_colors, fresh.logos);
+        Defaults::of(&fresh).apply_to(&mut s);
+        s.themes = fresh.themes;
         // One transaction: a crash after the log is gone but before the settings are reset would make the next start
         // log the discarded themes again, as the newest edits.
         self.conn.execute_batch(
@@ -645,11 +627,7 @@ impl Db {
         }
         if let Some(Some(json)) = self.latest("defaults", "defaults")? {
             let d: Defaults = serde_json::from_str(&json).map_err(json_err)?;
-            // Changes logged before the logo list have none: keep this PC's.
-            (s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.book_colors) = (d.default_theme, d.bible_theme, d.pdf_theme, d.book_themes, d.book_colors);
-            if let Some(logos) = d.logos {
-                s.logos = logos;
-            }
+            d.apply_to(&mut s);
         }
         let Ok(s) = s.validated() else { return Ok(false) };
         let changed = s != self.settings()?;
@@ -725,10 +703,13 @@ impl Db {
         Ok(true)
     }
 
-    /// Remove a stored Bible. The active one can't be removed (switch first). `log` = deleted here, not by sync.
+    /// Remove a stored Bible (one already gone counts as removed). The active one can't be removed (switch first): `false`. `log` = deleted here, not by sync.
     pub fn delete_bible(&mut self, translation: &str, log: bool) -> Result<bool> {
-        if self.meta("bible")?.as_deref() == Some(translation) || self.bible_hash(translation)?.is_none() {
+        if self.meta("bible")?.as_deref() == Some(translation) {
             return Ok(false);
+        }
+        if self.bible_hash(translation)?.is_none() {
+            return Ok(true); // already gone
         }
         self.conn.execute("DELETE FROM bible_verses WHERE translation = ?1", [translation])?;
         self.conn.execute("DELETE FROM bibles WHERE translation = ?1", [translation])?;
@@ -888,7 +869,7 @@ impl Db {
         self.conn.prepare("SELECT book, count(*) FROM songs GROUP BY book ORDER BY book")?.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?.collect()
     }
 
-    // ---- settings (this machine only; not part of the change log) ----
+    // ---- settings (saved as one value per PC; themes and defaults are also logged, so they sync) ----
 
     /// Saved settings, or the defaults on first run. Unreadable settings (e.g. from a newer version) also fall back.
     pub fn settings(&self) -> Result<Settings> {
@@ -959,12 +940,11 @@ impl Db {
         Ok(())
     }
 
-    // ---- Bibles (imported files, read-only; not part of the change log) ----
+    // ---- Bibles (verses are read-only; adding, choosing and deleting a Bible is logged) ----
 
-    /// Import a translation and make it the active one, replacing the previous one.
     /// Store a Bible's verses (replacing an older copy of the same translation; other translations stay), not logged.
     pub fn store_bible(&mut self, b: &Bible, hash: &str) -> Result<()> {
-        let tx = self.conn.transaction()?;
+        let tx = self.conn.savepoint()?; // a savepoint, so a restore can run it inside its own transaction
         tx.execute("DELETE FROM bible_verses WHERE translation = ?1", [&b.translation])?;
         {
             let mut st = tx.prepare("INSERT OR REPLACE INTO bible_verses (translation, book, book_name, chapter, verse, text) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
@@ -1295,6 +1275,9 @@ mod tests {
         assert_eq!(db.bible().unwrap().unwrap().verses[0].4, "tre");
         assert!(db.delete_bible("T", true).unwrap());
         assert_eq!(db.bibles().unwrap(), vec![("U".into(), 1, true)]);
+        let logged = db.local_changes("").unwrap().len();
+        assert!(db.delete_bible("T", true).unwrap()); // already gone: done, not "in use"
+        assert_eq!(db.local_changes("").unwrap().len(), logged); // and nothing logged again
         assert_eq!(db.unlogged_bibles().unwrap(), (vec![], false));
     }
 
@@ -1312,9 +1295,7 @@ mod tests {
         assert_eq!(db.machine(), machine);
         assert_eq!(db.song_count().unwrap(), 1);
         assert_eq!(db.settings().unwrap(), Settings::default());
-        let mut s = Settings::default();
-        s.output_monitor = "HDMI-1".into();
-        db.save_settings(&s).unwrap();
+        db.save_settings(&Settings { output_monitor: "HDMI-1".into(), ..Settings::default() }).unwrap();
         drop(db);
         assert_eq!(Db::open(&path).unwrap().settings().unwrap().output_monitor, "HDMI-1");
         std::fs::remove_dir_all(dir).unwrap();

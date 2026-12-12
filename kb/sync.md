@@ -1,6 +1,6 @@
 # Sync (shared folder)
 
-Code: `src-tauri/src/sync.rs` (one round), `Db::merge` / `local_changes` (`db.rs`), `sync_loop` and `/api/sync/*` (`main.rs`).
+Code: `src-tauri/src/sync.rs` (one round), `Db::merge` / `local_changes` (`db.rs`), `sync_loop` (`main.rs`) and `/api/sync/*` (`api.rs`).
 The user picks a folder that another tool keeps in sync between PCs (Google Drive for desktop, NAS, Dropbox, Syncthing,
 rclone). The app has no cloud login: it only reads and writes files there.
 
@@ -64,7 +64,7 @@ Images and Bible files travel as `assets/<sha256>`.
   Holding back the whole file meant an older PC got none of a newer PC's changes once they were compacted into one file.
 - A compacted file that already exists (crash before the old files were deleted) still gets the old files deleted.
 - Two PCs with the same machine id (copied app data) lose nothing (`cloned_machine_id_loses_nothing`).
-- POSTs to `/api/sync/*` and `/api/backups*` are refused unless they come from loopback (`pc_only` in main.rs): a phone
+- POSTs to `/api/sync/*` and `/api/backups*` are refused unless they come from loopback (`pc_only` in api.rs): a phone
   on the Wi-Fi could discard the library. Under `vite` dev everything comes through the proxy, so it doesn't apply.
 - Away dialog: «Decidi dopo» hides it (sync stays paused, header shows «Sincronizzazione in pausa», click reopens),
   discard asks once more in the dialog, one line per item with the count, deleted items named by their last version.

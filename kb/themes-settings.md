@@ -1,7 +1,7 @@
 # Themes and Settings
 
-Code: `src-tauri/src/settings.rs` (model, validation, which theme applies), `main.rs` (`/api/settings`, `/api/assets`,
-`place_output`, `Cmd::SetTheme`), `src/Screen.svelte` (rendering), `src/Settings.svelte` (the screen).
+Code: `src-tauri/src/settings.rs` (model, validation, which theme applies), `api.rs` (`/api/settings`, `/api/assets`,
+`window.rs` (`place_output`), `live.rs` (`Cmd::SetTheme`), `src/Screen.svelte` (rendering), `src/Settings.svelte` (the screen).
 
 ## Logos
 

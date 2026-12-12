@@ -2,6 +2,7 @@
 //!
 //! Themes are global (they style whole content, never one slide or one song). A songbook, the Bible or PDFs can have their own
 //! default theme; everything else uses the global default. Saved as one JSON value in the library's `meta` table.
+use crate::live::Kind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -173,7 +174,55 @@ fn hex_color(s: &str) -> bool {
 }
 
 fn asset_ref(s: &str) -> bool {
-    s.is_empty() || (s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()))
+    s.is_empty() || crate::util::is_hash(s)
+}
+
+/// Theme and logo ids end up in CSS and URLs.
+fn valid_id(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// The synced part of the settings: which theme each kind of content uses, songbook colours and the logo list.
+/// The output monitor and the other per-PC fields stay out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Defaults {
+    pub default_theme: String,
+    pub bible_theme: String,
+    /// Missing in changes logged by older versions.
+    #[serde(default)]
+    pub pdf_theme: String,
+    pub book_themes: BTreeMap<String, String>,
+    /// Missing in changes logged by older versions.
+    #[serde(default)]
+    pub book_colors: BTreeMap<String, String>,
+    /// The logo list travels with the defaults (which one is active stays per PC). `None` in changes logged by older versions.
+    #[serde(default)]
+    pub logos: Option<Vec<Logo>>,
+}
+
+impl Defaults {
+    pub fn of(s: &Settings) -> Self {
+        Defaults { default_theme: s.default_theme.clone(), bible_theme: s.bible_theme.clone(), pdf_theme: s.pdf_theme.clone(), book_themes: s.book_themes.clone(), book_colors: s.book_colors.clone(), logos: Some(s.logos.clone()) }
+    }
+
+    /// Put these defaults into `s`. Changes logged before the logo list have none: `s` keeps its own.
+    pub fn apply_to(self, s: &mut Settings) {
+        (s.default_theme, s.bible_theme, s.pdf_theme, s.book_themes, s.book_colors) = (self.default_theme, self.bible_theme, self.pdf_theme, self.book_themes, self.book_colors);
+        if let Some(logos) = self.logos {
+            s.logos = logos;
+        }
+    }
+}
+
+/// Apply what the screen changed in a name → value map (`base` → `mine`) on top of `now`.
+fn rebase_map(now: &mut BTreeMap<String, String>, base: &BTreeMap<String, String>, mine: &BTreeMap<String, String>) {
+    for k in base.keys().chain(mine.keys()) {
+        match (base.get(k), mine.get(k)) {
+            (b, m) if b == m => {}
+            (_, Some(m)) => _ = now.insert(k.clone(), m.clone()),
+            (_, None) => _ = now.remove(k),
+        }
+    }
 }
 
 impl Settings {
@@ -184,7 +233,7 @@ impl Settings {
         }
         let mut seen = std::collections::HashSet::new();
         for t in &mut self.themes {
-            if t.id.is_empty() || !t.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || !seen.insert(t.id.clone()) {
+            if !valid_id(&t.id) || !seen.insert(t.id.clone()) {
                 return Err(format!("id del tema non valido: {:?}", t.id));
             }
             if ![&t.color, &t.bg_color, &t.tint, &t.outline_color, &t.shadow_color, &t.band_color].iter().all(|c| hex_color(c)) || !asset_ref(&t.bg_image) || !asset_ref(&t.logo) {
@@ -228,7 +277,7 @@ impl Settings {
         }
         let mut ids = std::collections::HashSet::new();
         for l in &mut self.logos {
-            if l.id.is_empty() || !l.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || !ids.insert(l.id.clone()) || l.image.is_empty() || !asset_ref(&l.image) {
+            if !valid_id(&l.id) || !ids.insert(l.id.clone()) || l.image.is_empty() || !asset_ref(&l.image) {
                 return Err(format!("logo non valido: {:?}", l.name));
             }
             l.name = l.name.trim().to_string();
@@ -254,7 +303,7 @@ impl Settings {
         }
         let ids: Vec<String> = self.themes.iter().map(|t| t.id.clone()).collect();
         self.book_themes.retain(|_, id| ids.contains(id));
-        self.book_colors.retain(|_, c| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit()));
+        self.book_colors.retain(|_, c| hex_color(c));
         Ok(self)
     }
 
@@ -298,20 +347,8 @@ impl Settings {
         if base.preview != mine.preview {
             s.preview = mine.preview;
         }
-        for k in base.book_themes.keys().chain(mine.book_themes.keys()) {
-            match (base.book_themes.get(k), mine.book_themes.get(k)) {
-                (b, m) if b == m => {}
-                (_, Some(m)) => _ = s.book_themes.insert(k.clone(), m.clone()),
-                (_, None) => _ = s.book_themes.remove(k),
-            }
-        }
-        for k in base.book_colors.keys().chain(mine.book_colors.keys()) {
-            match (base.book_colors.get(k), mine.book_colors.get(k)) {
-                (b, m) if b == m => {}
-                (_, Some(m)) => _ = s.book_colors.insert(k.clone(), m.clone()),
-                (_, None) => _ = s.book_colors.remove(k),
-            }
-        }
+        rebase_map(&mut s.book_themes, &base.book_themes, &mine.book_themes);
+        rebase_map(&mut s.book_colors, &base.book_colors, &mine.book_colors);
         s
     }
 
@@ -343,11 +380,11 @@ impl Settings {
     }
 
     /// The theme for content: an explicit live choice, else the songbook's, Bible's or PDF default, else the global default.
-    pub fn theme_for(&self, kind: &str, book: &str, chosen: Option<&str>) -> Theme {
+    pub fn theme_for(&self, kind: Kind, book: &str, chosen: Option<&str>) -> Theme {
         let own = match kind {
-            "song" => self.book_themes.get(book).map(String::as_str),
-            "bible" => Some(self.bible_theme.as_str()),
-            "pdf" | "video" => Some(self.pdf_theme.as_str()), // «File» in Settings; the field keeps its synced name
+            Kind::Song => self.book_themes.get(book).map(String::as_str),
+            Kind::Bible => Some(self.bible_theme.as_str()),
+            Kind::Pdf | Kind::Video => Some(self.pdf_theme.as_str()), // «File» in Settings; the field keeps its synced name
             _ => None,
         };
         [chosen, own, Some(self.default_theme.as_str())]
@@ -369,12 +406,23 @@ mod tests {
     }
 
     #[test]
+    fn defaults_round_trip() {
+        let mut s = Settings { default_theme: "b".into(), pdf_theme: "c".into(), logos: vec![Logo { id: "l".into(), image: "a".repeat(64), ..Logo::default() }], ..Settings::default() };
+        s.book_colors.insert("L".into(), "#336699".into());
+        let mut t = Settings::default();
+        Defaults::of(&s).apply_to(&mut t);
+        assert_eq!(Defaults::of(&t), Defaults::of(&s));
+        Defaults { logos: None, ..Defaults::of(&Settings::default()) }.apply_to(&mut t);
+        assert_eq!(t.logos.len(), 1); // an older change has no logo list: this PC's stays
+    }
+
+    #[test]
     fn pdf_theme_falls_back_to_default() {
         let mut s = Settings { themes: vec![theme("a"), theme("b")], default_theme: "a".into(), ..Settings::default() };
-        assert_eq!(s.theme_for("pdf", "", None).id, "a");
+        assert_eq!(s.theme_for(Kind::Pdf, "", None).id, "a");
         s.pdf_theme = "b".into();
-        assert_eq!(s.theme_for("pdf", "", None).id, "b");
-        assert_eq!(s.theme_for("video", "", None).id, "b");
+        assert_eq!(s.theme_for(Kind::Pdf, "", None).id, "b");
+        assert_eq!(s.theme_for(Kind::Video, "", None).id, "b");
     }
 
     #[test]
@@ -409,12 +457,12 @@ mod tests {
     fn defaults_resolve_per_songbook_bible_and_global() {
         let mut s = Settings { themes: vec![theme("a"), theme("b"), theme("c")], default_theme: "a".into(), bible_theme: "c".into(), ..Settings::default() };
         s.book_themes.insert("Libro B".into(), "b".into());
-        assert_eq!(s.theme_for("song", "Libro A", None).id, "a"); // no songbook default → global
-        assert_eq!(s.theme_for("song", "Libro B", None).id, "b");
-        assert_eq!(s.theme_for("bible", "", None).id, "c");
-        assert_eq!(s.theme_for("song", "Libro B", Some("c")).id, "c"); // live choice wins
-        assert_eq!(s.theme_for("song", "Libro B", Some("gone")).id, "b"); // deleted live choice falls back
-        assert_eq!(s.theme_for("", "", None).id, "a");
+        assert_eq!(s.theme_for(Kind::Song, "Libro A", None).id, "a"); // no songbook default → global
+        assert_eq!(s.theme_for(Kind::Song, "Libro B", None).id, "b");
+        assert_eq!(s.theme_for(Kind::Bible, "", None).id, "c");
+        assert_eq!(s.theme_for(Kind::Song, "Libro B", Some("c")).id, "c"); // live choice wins
+        assert_eq!(s.theme_for(Kind::Song, "Libro B", Some("gone")).id, "b"); // deleted live choice falls back
+        assert_eq!(s.theme_for(Kind::None, "", None).id, "a");
     }
 
     #[test]
@@ -470,10 +518,26 @@ mod tests {
         let bad = |t: Theme| Settings { themes: vec![t], ..Settings::default() }.validated().is_err();
         assert!(bad(Theme { color: "red; background: url(x)".into(), ..theme("a") }));
         assert!(bad(Theme { bg_image: "../../etc/passwd".into(), ..theme("a") }));
+        assert!(bad(Theme { bg_image: "A".repeat(64), ..theme("a") })); // asset names are lowercase sha256
+        assert!(!bad(Theme { bg_image: "a".repeat(64), ..theme("a") }));
         assert!(bad(theme("a b")));
         assert!(bad(Theme { outline_color: "#000; x".into(), ..theme("a") }));
         assert!(bad(Theme { band_color: "black".into(), ..theme("a") }));
         assert!(Settings { themes: vec![], ..Settings::default() }.validated().is_err());
         assert!(Settings { themes: vec![theme("a"), theme("a")], ..Settings::default() }.validated().is_err());
+    }
+
+    #[test]
+    fn defaults_apply_to_keeps_the_logos_when_a_change_has_none() {
+        let logo = |id: &str| Logo { id: id.into(), name: id.into(), image: "a".repeat(64), ..Logo::default() };
+        let mut s = Settings { logos: vec![logo("mine")], ..Settings::default() };
+        let mut d = Defaults::of(&Settings { default_theme: "x".into(), book_colors: [("L".into(), "#112233".into())].into(), ..Settings::default() });
+        d.logos = None; // logged by a version before the logo list
+        d.apply_to(&mut s);
+        assert_eq!((s.default_theme.as_str(), s.book_colors["L"].as_str(), s.logos[0].id.as_str()), ("x", "#112233", "mine"));
+        let mut d = Defaults::of(&s);
+        d.logos = Some(vec![logo("theirs")]);
+        d.apply_to(&mut s);
+        assert_eq!(s.logos, vec![logo("theirs")]);
     }
 }

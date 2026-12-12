@@ -33,7 +33,7 @@ Last edit wins = `max(hlc)` per song. Merging is idempotent (`INSERT OR IGNORE` 
   (prefixes, then typos; no in-word matching). A scan of the in-memory verses, ~100 ms in release on a whole Bible, ~1 s in debug builds.
 - `bible::distance` / `tolerance` / `typo` are the shared edit-distance helpers.
 
-## Song editor API (see `main.rs`)
+## Song editor API (see `api.rs`)
 - `GET /api/songs/{id}` → `{song, history:[{hlc, mine, song}]}`; `song` is `null` for a deleted song (history still there).
 - `POST /api/songs` saves a whole song (`id: ""` = new, gets a random 32-hex id). `Song::validated` trims, drops empty
   sections, fills missing labels (`S1`…) and rejects a missing title/songbook or no text (Italian error, shown in the editor).

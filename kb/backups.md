@@ -1,6 +1,6 @@
 # Backups (local, per PC)
 
-Code: `src-tauri/src/backup.rs`, `Db::backup_to` / `stamp` / `backup_keep` (`db.rs`), `sync_loop` and `/api/backups*` (`main.rs`),
+Code: `src-tauri/src/backup.rs`, `Db::backup_to` / `stamp` / `backup_keep` (`db.rs`), `sync_loop` (`main.rs`) and `/api/backups*` (`api.rs`),
 Settings → Backup (`Settings.svelte`). Requirements: CLAUDE.md → Backups.
 
 - **File:** `<app data>/backups/library-YYYY-MM-DD_HHMMSS[-manual|-restore].sqlite`, made with `VACUUM INTO` (consistent while the app
