@@ -17,5 +17,6 @@ Then added the remaining headless checks (73 in all, stable over six runs). Lear
 Then PDF/video core checks (84 in all) and Playwright UI tests (24, `npm run test:ui`). Learned:
 - The core only sniffs a document's first bytes (`%PDF-`, a WebM header), so stand-in files test the PDF/video live logic.
 - In a debug build the core doesn't serve the pages; UI tests run Vite with `CD_CORE` pointing at the test core.
+- Found and fixed a stale-transition bug in `Screen.svelte` (see kb/debugging.md, "A fade that ignores…"); the test fails without the fix.
 
 Still open: rendering with real PDFs/videos, the real projector window, native dialogs, WebKitGTK/WebView2 themselves, a hallway test.

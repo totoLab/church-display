@@ -31,6 +31,8 @@ async function layersAfterNext(page, where = '.fit') {
   return page.locator(where).count();
 }
 
+// The switch to "none" lands mid-fade, and the slide comes back while still fading out: Svelte revives that element,
+// and its next fade-out must use the new theme (it reused the old one before Screen.svelte's riseOut became a function).
 test('fade: the projector animates; none: it cuts', async ({ page }) => {
   await theme({ transition: 'fade', transition_ms: 1000 });
   await send({ cmd: 'show_song', id: await songId('Primo canto') });
@@ -38,7 +40,7 @@ test('fade: the projector animates; none: it cuts', async ({ page }) => {
   await expect(page.locator('.fit')).toHaveCount(1);
   expect(await layersAfterNext(page)).toBe(2);
   await theme({ transition: 'none' });
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(500);
   expect(await layersAfterNext(page)).toBe(1);
 });
 

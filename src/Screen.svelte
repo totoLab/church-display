@@ -93,7 +93,9 @@
   };
   // "rise": the new text comes up from slightly below while the old one fades out moving up.
   const riseIn = (node) => (t.transition === 'rise' ? { duration: ms, easing: cubicOut, css: (k, u) => `opacity: ${k}; transform: translateY(${u * 4}cqh)` } : fadeT(node));
-  const riseOut = (node) => (t.transition === 'rise' ? { duration: ms, css: (k, u) => `opacity: ${k}; transform: translateY(${-u * 2}cqh)` } : fadeT(node));
+  // Returned as a function, so Svelte works the options out on every outro: it caches a plain object per element, and a
+  // slide brought back mid-fade (Svelte revives it) would otherwise fade out later with the theme it had then.
+  const riseOut = (node) => () => (t.transition === 'rise' ? { duration: ms, css: (k, u) => `opacity: ${k}; transform: translateY(${-u * 2}cqh)` } : fadeT(node));
 
   // The reference sits in a fixed strip at the top or bottom edge, so it never moves with the text.
   // The text box keeps that strip clear. Older themes lack the ref_* fields, hence the fallbacks.

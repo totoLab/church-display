@@ -90,6 +90,12 @@ Always check the song count after a parser change (expected 1,306).
   stylesheet, so a `:global` rule in one view applies to every view. Found in a headless screenshot.
   Fix: the projector view sets those body styles in an `$effect` while mounted and clears them on unmount.
   Rule: no `:global(body)` rules in view components.
+- **A fade that ignores the theme's new transition (once)**: changing a theme's transition while a slide was fading out,
+  then going back to that slide before the fade ended, made its next fade-out use the old transition. Svelte caches an
+  `out:` transition's options per element and never clears them; going back revives the element mid-outro (it isn't
+  recreated), so its next outro reused the cached options (`node_modules/svelte/.../transitions.js`, `current_options ??=`).
+  Fix: `riseOut` returns a function, which Svelte evaluates on every run. Found by `tests/ui/output.spec.js`.
+  Rule: an `out:` transition whose options depend on state returns a function.
 - **Settings tabs slow to switch (old tab lingering under the new one)**: `Screen.svelte`'s transitions are `|global`
   (the projector needs them to crossfade across `{#key}` blocks), and global outros also play when a parent block is
   removed. The Settings preview had `animate` always on, so leaving the themes tab waited for its 0.4 s fade (measured
