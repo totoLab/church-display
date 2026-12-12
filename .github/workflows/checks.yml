@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 30 # a hung check fails in half an hour, not GitHub's 6 h
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: lts/*, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
         with: { components: clippy }
@@ -37,5 +37,5 @@ jobs:
       - run: xvfb-run -a npx playwright test # CI=true adds the WebKit project (Playwright's WebKit won't run on Arch)
         env: { DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent' }
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with: { name: playwright-traces, path: test-results/, retention-days: 7 }
