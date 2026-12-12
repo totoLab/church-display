@@ -98,7 +98,9 @@ impl Docs {
     /// Open (or create) the store in `dir`. An unreadable index starts empty; the files stay where they are.
     pub fn open(dir: PathBuf) -> io::Result<Self> {
         fs::create_dir_all(&dir)?;
-        let list = fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        // Entry by entry: one this version can't read (a kind from a newer version) mustn't take the whole list with it.
+        let entries: Vec<serde_json::Value> = fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let list = entries.into_iter().filter_map(|e| serde_json::from_value(e).ok()).collect();
         Ok(Docs { dir, list, pending: HashMap::new() })
     }
 
@@ -423,6 +425,13 @@ mod tests {
         // An index written before videos has no kind: those are PDFs.
         let old: Doc = serde_json::from_str(r#"{"hash":"h","name":"n","pages":1,"crops":[],"fit":"fit","trim":false,"used":0}"#).unwrap();
         assert_eq!(old.kind, Kind::Pdf);
+
+        // A document of a kind this version doesn't know is skipped; the others stay listed.
+        let index = docs.dir.clone();
+        let doc = |hash: &str, kind: &str| format!(r#"{{"hash":"{hash}","name":"n","pages":1,"crops":[],"fit":"fit","trim":false,"used":0,"kind":"{kind}"}}"#);
+        fs::write(index.join("index.json"), format!("[{},{}]", doc("a", "audio"), doc("b", "video"))).unwrap();
+        let reopened = Docs::open(index).unwrap();
+        assert_eq!(reopened.list.iter().map(|d| (d.hash.as_str(), d.kind)).collect::<Vec<_>>(), [("b", Kind::Video)]);
         let _ = fs::remove_dir_all(dir);
     }
 

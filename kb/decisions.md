@@ -188,3 +188,5 @@ Newest first. One line of decision, one line of why.
 - 2026-12-10: PC-only POSTs (sync, backups, updates) also refuse a request whose `Origin` is neither the app's own nor this server's host. Why: a web page open on the church PC reaches 127.0.0.1 too, and a form POST needs no CORS preflight, so the loopback check alone let any site trigger them.
 - 2026-12-10: `Core.app` is optional (`app()` unwraps it) so the live logic can be tested without a window; the real handle is always set at startup.
 - 2026-12-10: Runtime status values (what is on air, sync state, busy) are enums with the old JSON names; saved or synced values (theme fields, PDF fit) stay strings so another version's value never fails to parse.
+- 2026-12-12: The documents index (`docs/index.json`) is parsed entry by entry. Why: `kind` became an enum, and one entry of a kind this version doesn't know made the whole list fail to parse, so it was dropped and overwritten on the next save.
+- 2026-12-12: CI (build, clippy `-D warnings`, cargo test, i18n) runs on every PR whatever its base, so each PR of a stack is checked on its own, not only the top.
