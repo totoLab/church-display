@@ -8,4 +8,10 @@ Learned:
 - A failed daily backup is still written to the sync log, as a round with `error: "Backup non riuscito: …"` and nothing pushed or applied. "No sync ran" means exactly that, not an empty log.
 - Easy way to make a backup fail: put a plain file where `<app data dir>/backups` should be.
 
-Still open (testable headless, not yet covered): two-way sync with edits, deletes and conflicts; themes/colours/defaults sync; song search over HTTP; import adds only missing songs; restore content + backup-first; rotation with a changed N; startup on the theme background; the rest of the phone commands; PDF/video not-found and Close.
+Then added the remaining headless checks (73 in all, stable over six runs). Learned:
+- Phones must be tested from the LAN address, not 127.0.0.1: the PC-only guard lets any loopback request through, so a loopback "phone" proves nothing about it. The script uses the first non-internal IPv4 and prints SKIP when there is none.
+- Documents can't be linked over HTTP (native dialog or drop only); write `<app data dir>/docs/index.json` between two starts, with `path` pointing at a real file.
+- Backup names have one-second resolution: wait >1 s between two backups in a script or they collide.
+- Mutation-checked: removing the backup before a restore, and turning off the PC-only guard, each fail exactly one check.
+
+Still open: only the UI-only requirements listed in the audit page.

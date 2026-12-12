@@ -48,14 +48,19 @@ const api = async (base, p, body, raw) => {
   let json; try { json = JSON.parse(text); } catch { json = text; }
   return { status: r.status, json };
 };
-const live = (base) => new Promise((res) => {
-  const w = new WebSocket(base.replace('http', 'ws') + '/ws?role=view');
+const live = (base, role = 'view') => new Promise((res) => {
+  const w = new WebSocket(base.replace('http', 'ws') + `/ws?role=${role}`);
   w.state = null;
   w.seen = 0;
   w.onmessage = (e) => { w.state = JSON.parse(e.data); w.seen++; };
   w.onopen = async () => { await wait(200); res(w); };
 });
 // Send a command and wait for the state it causes.
+const enc = encodeURIComponent;
+const detail = async (base, id) => (await api(base, `/api/songs/${id}`)).json;
+const titles = async (base, q) => (await api(base, `/api/songs?q=${enc(q)}`)).json.map((x) => x.title);
+const inBookOf = async (base, book) => (await api(base, `/api/songs?book=${enc(book)}`)).json;
+const firstText = (song) => song?.sections?.[0]?.text;
 const send = async (w, cmd) => { const n = w.seen; w.send(JSON.stringify(cmd)); await until(() => w.seen > n, 2000); return w.state; };
 
 // ---- synthetic data (never samples/) ----
@@ -161,6 +166,65 @@ try {
   await wait(200);
   check('updates: automatic check can be switched off', wa.state.update?.auto === false);
 
+  // Song search over HTTP (in its own songbook, so the sync counts below stay put).
+  await api(A, '/api/songs', { id: '', title: 'Perché città', book: 'Altra raccolta', number: 20, sections: [{ label: 'S1', text: 'canto accentato' }] });
+  check('songs: search by title', (await titles(A, 'zeta'))[0] === 'Zeta dodici');
+  check('songs: search by lyrics', (await titles(A, 'canto accentato'))[0] === 'Perché città');
+  check('songs: search by song number', (await titles(A, '7'))[0] === 'Alfa sette', JSON.stringify(await titles(A, '7')));
+  check('songs: search ignores case and accents', (await titles(A, 'PERCHE CITTA'))[0] === 'Perché città');
+  check('songs: search finds text inside words', (await titles(A, 'odic')).includes('Zeta dodici'));
+  check('songs: search forgives a typo', (await titles(A, 'dodcii')).includes('Zeta dodici'), JSON.stringify(await titles(A, 'dodcii')));
+
+  // VideoPsalm import: only songs the library lacks are added; an edited song is never overwritten.
+  const vp = '{Text:"Raccolta import",Guid:"bk-imp",Songs:[{Guid:"imp-1",ID:1,Text:"Importato uno",Verses:[{ID:1,Text:"riga uno"}]},{Guid:"imp-2",ID:2,Text:"Importato due",Verses:[{ID:1,Text:"riga due"}]}]}';
+  const im1 = await api(A, '/api/import/songs', { files: [{ text: vp }], apply: true });
+  check('import: VideoPsalm songs are added', im1.json.added === 2, JSON.stringify(im1.json));
+  const imp = (await inBookOf(A, 'Raccolta import')).find((x) => x.title === 'Importato uno');
+  await api(A, '/api/songs', { ...(await detail(A, imp.id)).song, sections: [{ label: 'S1', text: 'riga modificata' }] });
+  const im2 = await api(A, '/api/import/songs', { files: [{ text: vp }], apply: true });
+  check('import: again adds nothing and keeps the edit', im2.json.added === 0 && im2.json.files[0].present === 2 && firstText((await detail(A, imp.id)).song) === 'riga modificata', JSON.stringify(im2.json));
+
+  // History: an edit keeps the old version; a deleted song comes back from it.
+  const kept = (await api(A, '/api/songs', { id: '', title: 'Da ripristinare', book: 'Altra raccolta', number: 1, sections: [{ label: 'S1', text: 'testo originale' }] })).json;
+  const gone = (await api(A, '/api/songs', { id: '', title: 'Da cancellare', book: 'Altra raccolta', number: 2, sections: [{ label: 'S1', text: 'presto via' }] })).json;
+  await api(A, '/api/songs', { ...kept, sections: [{ label: 'S1', text: 'testo cambiato' }] });
+  let d = await detail(A, kept.id);
+  check('songs: an edit keeps the old version in history', d.history.length === 2 && d.history.some((h) => firstText(h.song) === 'testo originale'), JSON.stringify(d.history.map((h) => firstText(h.song))));
+  await api(A, `/api/songs/${gone.id}/delete`, {});
+  const back = (await detail(A, gone.id)).history.find((h) => h.song);
+  await api(A, `/api/songs/${gone.id}/restore`, { hlc: back.hlc });
+  check('songs: a deleted song comes back from history', firstText((await detail(A, gone.id)).song) === 'presto via');
+
+  // Restore a backup: songs come back as new edits that stay in history, and a backup is taken first.
+  await api(A, '/api/songs', { ...kept, sections: [{ label: 'S1', text: 'testo originale' }] });
+  const names = async () => (await api(A, '/api/backups')).json.list.map((b) => b.name);
+  const beforeBk = await names();
+  await wait(1100); // backup names have one-second resolution
+  await api(A, '/api/backups', {});
+  const snap = (await names()).find((n) => !beforeBk.includes(n));
+  await api(A, '/api/songs', { ...kept, sections: [{ label: 'S1', text: 'rovinato' }] });
+  await api(A, `/api/songs/${gone.id}/delete`, {});
+  const histBefore = (await detail(A, kept.id)).history.length;
+  await wait(1100);
+  const rs = await api(A, `/api/backups/${enc(snap)}/restore`, {});
+  d = await detail(A, kept.id);
+  check('backups: restore brings back edited and deleted songs', rs.status === 200 && firstText(d.song) === 'testo originale' && firstText((await detail(A, gone.id)).song) === 'presto via', `${rs.status} ${JSON.stringify(rs.json).slice(0, 120)}`);
+  check('backups: restored songs are new edits in history', d.history.length === histBefore + 1 && d.history.some((h) => firstText(h.song) === 'rovinato'), `${histBefore} → ${d.history.length}`);
+  check('backups: a backup is taken before restoring', (await api(A, '/api/backups')).json.list.some((b) => b.kind === 'restore'));
+
+  // Rotation: only the newest N are kept, manual backups included.
+  await api(A, '/api/backups/keep', { n: 2 });
+  for (let i = 0; i < 2; i++) { await wait(1100); await api(A, '/api/backups', {}); }
+  const rot = (await api(A, '/api/backups')).json;
+  check('backups: only the newest N are kept', rot.keep === 2 && rot.list.length === 2, `${rot.keep} ${rot.list.length}`);
+  await api(A, '/api/backups/keep', { n: 10 });
+
+  // Themes, songbook colours and the defaults (synced, checked on B below).
+  const s0 = (await api(A, '/api/settings')).json.settings;
+  const s1 = { ...s0, themes: [...s0.themes, { ...s0.themes[0], id: 'tema-prova', name: 'Tema prova' }], book_colors: { 'Raccolta prova': '#123456' }, book_themes: { 'Raccolta prova': 'tema-prova' }, bible_theme: 'tema-prova', pdf_theme: 'tema-prova' };
+  const sv = await api(A, '/api/settings', { settings: s1, base: s0 });
+  check('themes: a theme, songbook colour and defaults are saved', sv.status === 200 && sv.json.book_colors?.['Raccolta prova'] === '#123456' && (await api(A, '/api/songbooks')).json.find((b) => b.name === 'Raccolta prova')?.color === '#123456', `${sv.status}`);
+
   // Restart both with the shared sync folder (the folder picker is a native dialog, so it is set in the db).
   wa.close();
   await stop('a');
@@ -176,13 +240,18 @@ try {
 
   // Sync A → B.
   const wb = await live(B);
-  await until(async () => {
+  // Sync rounds on both PCs until `ok()` holds.
+  const syncUntil = (ok) => until(async () => {
     await api(A, '/api/sync/now', {});
     await api(B, '/api/sync/now', {});
     await wait(500);
-    const b = (await api(B, '/api/bibles')).json;
-    return (await api(B, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json.length === 3 && b.length === 2 && b.some((x) => x.active && x.translation === 'Prova Due') && (await api(B, '/api/settings')).json.settings.logos.length === 1;
+    return ok();
   }, 20000);
+  await syncUntil(async () => {
+    const b = (await api(B, '/api/bibles')).json;
+    const st = (await api(B, '/api/settings')).json.settings;
+    return (await inBookOf(B, 'Raccolta prova')).length === 3 && b.length === 2 && b.some((x) => x.active && x.translation === 'Prova Due') && st.logos.length === 1 && st.themes.some((t) => t.id === 'tema-prova');
+  });
   const bSongs = (await api(B, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json;
   check('sync: songs reach the other PC', bSongs.length === 3, JSON.stringify(bSongs.length));
   const bBibles = (await api(B, '/api/bibles')).json;
@@ -191,27 +260,83 @@ try {
   check('sync: the logo list reaches the other PC', bSet.logos.length === 1 && bSet.logos[0].id === 'logo-prova');
   check('sync: the active logo and startup screen stay per PC', bSet.active_logo === '' && bSet.startup_screen === 'blank', JSON.stringify({ a: bSet.active_logo, s: bSet.startup_screen }));
   check('sync: the update switch stays per PC', wb.state.update?.auto === true);
+  check('sync: themes, songbook colours and defaults reach the other PC', bSet.themes.some((t) => t.id === 'tema-prova') && bSet.book_colors['Raccolta prova'] === '#123456' && bSet.book_themes['Raccolta prova'] === 'tema-prova' && bSet.bible_theme === 'tema-prova' && bSet.pdf_theme === 'tema-prova', JSON.stringify({ c: bSet.book_colors, t: bSet.book_themes, b: bSet.bible_theme }));
+
+  // Two ways: an edit from B, the same song edited on both (the later edit wins, the other stays in history), a delete from A.
+  const idOf = async (base, title) => (await inBookOf(base, 'Raccolta prova')).find((x) => x.title === title)?.id;
+  const [zeta, alfa, beta] = [await idOf(B, 'Zeta dodici'), await idOf(B, 'Alfa sette'), await idOf(B, 'Beta due')];
+  await api(B, '/api/songs', { ...(await detail(B, zeta)).song, sections: [{ label: 'S1', text: 'scritto su B' }, { label: 'S2', text: 'seconda strofa' }] });
+  const alfaSong = (await detail(A, alfa)).song;
+  await api(A, '/api/songs', { ...alfaSong, sections: [{ label: 'S1', text: 'prima A' }] });
+  await wait(50);
+  await api(B, '/api/songs', { ...alfaSong, sections: [{ label: 'S1', text: 'poi B' }] });
+  await api(A, `/api/songs/${beta}/delete`, {});
+  await syncUntil(async () => firstText((await detail(A, zeta)).song) === 'scritto su B' && firstText((await detail(A, alfa)).song) === 'poi B' && firstText((await detail(B, alfa)).song) === 'poi B' && !(await detail(B, beta)).song);
+  check('sync: an edit on B reaches A', firstText((await detail(A, zeta)).song) === 'scritto su B');
+  const [alfaA, alfaB] = [await detail(A, alfa), await detail(B, alfa)];
+  check('sync: same song edited on both PCs, the last edit wins on both', firstText(alfaA.song) === 'poi B' && firstText(alfaB.song) === 'poi B', `${firstText(alfaA.song)} / ${firstText(alfaB.song)}`);
+  check('sync: the losing edit stays in history', alfaA.history.some((h) => firstText(h.song) === 'prima A') && alfaB.history.some((h) => firstText(h.song) === 'prima A'));
+  check('sync: a delete reaches the other PC', !(await detail(B, beta)).song);
 
   // Phones: a phone counts, and can do what the operator does.
-  const phone = await new Promise((res) => { const w = new WebSocket(A.replace('http', 'ws') + '/ws?role=remote'); w.onopen = () => res(w); });
+  // Phones come from the LAN, not loopback: use this PC's LAN address when it has one.
+  const lan = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address;
+  const P = lan ? `http://${lan}:7791` : A;
+  const phone = await live(P, 'remote');
   await until(() => wa.state.phones === 1);
   check('remote: phone connects with no PIN', wa.state.phones === 1, `${wa.state.phones}`);
-  phone.send(JSON.stringify({ cmd: 'show_verse', book: 19, chapter: 1, verse: 1 }));
-  await until(() => wa.state.kind === 'bible' && wa.state.slides?.[wa.state.index]?.label === '1:1');
-  check('remote: phone puts Salmi 1:1 on air', wa.state.kind === 'bible' && !wa.state.logo && wa.state.slides?.[wa.state.index]?.reference?.startsWith('Salmi 1:1'), wa.state.slides?.[wa.state.index]?.reference);
+  const label = () => wa.state.slides?.[wa.state.index]?.label;
+  let ps = await send(phone, { cmd: 'show_verse', book: 19, chapter: 1, verse: 1 });
+  check('remote: phone puts Salmi 1:1 on air', ps.kind === 'bible' && !ps.logo && ps.slides?.[ps.index]?.reference?.startsWith('Salmi 1:1'), ps.slides?.[ps.index]?.reference);
+  await send(phone, { cmd: 'next' });
+  check('remote: phone next verse', label() === '1:2', label());
+  await send(phone, { cmd: 'prev' });
+  check('remote: phone previous verse', label() === '1:1', label());
+  ps = await send(phone, { cmd: 'show_song', id: zeta });
+  await send(phone, { cmd: 'next' });
+  check('remote: phone shows a song and moves to the next slide', wa.state.kind === 'song' && wa.state.song_id === zeta && wa.state.index === 1, JSON.stringify({ k: wa.state.kind, i: wa.state.index }));
+  check('remote: phone blank', (await send(phone, { cmd: 'blank' })).blank === true);
+  await send(phone, { cmd: 'blank' });
+  check('remote: phone logo', (await send(phone, { cmd: 'logo' })).logo === true);
+  await send(phone, { cmd: 'logo' });
+  const pb = await api(P, '/api/bibles/use', { translation: 'Prova Uno' });
+  check('remote: phone switches the active Bible', pb.status === 200 && (await api(A, '/api/bibles')).json.find((b) => b.active)?.translation === 'Prova Uno', `${pb.status}`);
+  await api(A, '/api/bibles/use', { translation: 'Prova Due' });
+  const pl = await api(P, '/api/logo', { active: '' });
+  check('remote: phone picks the active logo', pl.status === 200 && pl.json.active_logo === '', `${pl.status}`);
+  await api(A, '/api/logo', { active: 'logo-prova' });
+  if (lan) check('remote: a phone cannot reach the PC-only routes (backups)', (await api(P, '/api/backups', {})).status === 403);
+  else console.log('SKIP  remote: PC-only routes from a phone (no LAN address)');
   phone.close();
   wa.close(); wb.close();
 
   // A failed backup stops sync. A third PC joins the folder, but its backups folder can't be written (a file in its
   // place): the daily backup fails, so its first round must not run.
-  await start('c', 7793);
+  const C1 = await start('c', 7793);
+  const cs = (await api(C1, '/api/settings')).json.settings;
+  await api(C1, '/api/settings', { settings: { ...cs, startup_screen: 'theme' }, base: cs });
   await stop('c');
   const cDir = path.dirname(dbFile('c'));
+  // A document is linked through the native dialog or a drop, so its list entry is written here, pointing at a file in place.
+  const pdf = path.join(root, 'documenti', 'foglio.pdf');
+  fs.mkdirSync(path.dirname(pdf));
+  fs.writeFileSync(pdf, '%PDF-1.4\n%%EOF\n');
+  const docHash = 'a'.repeat(64);
+  fs.mkdirSync(path.join(cDir, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(cDir, 'docs', 'index.json'), JSON.stringify([{ hash: docHash, path: pdf, name: 'foglio', kind: 'pdf', duration: 0, pages: 1, crops: [], fit: 'fit', trim: false, used: 1 }]));
   execFileSync('sqlite3', [dbFile('c'), `INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_folder', '${folder}')`]);
   fs.rmSync(path.join(cDir, 'backups'), { recursive: true, force: true });
   fs.writeFileSync(path.join(cDir, 'backups'), 'not a folder');
   const C = await start('c', 7793);
   const wc = await live(C);
+  check('startup: projector starts on the theme background when chosen', wc.state && !wc.state.blank && !wc.state.logo, JSON.stringify({ blank: wc.state?.blank, logo: wc.state?.logo }));
+  const docs = async () => (await api(C, '/api/docs')).json;
+  check('documents: a PDF is used where it is on the PC', (await docs()).length === 1 && !(await docs())[0].missing && !JSON.stringify(await docs()).includes('documenti'), JSON.stringify(await docs()));
+  fs.renameSync(pdf, pdf + '.spostato');
+  check('documents: a moved or deleted file shows as not found', (await docs())[0]?.missing === true);
+  fs.renameSync(pdf + '.spostato', pdf);
+  const closed = await api(C, `/api/docs/${docHash}/delete`, {});
+  check('documents: Close takes it off the list and never touches the file', closed.status === 200 && (await docs()).length === 0 && fs.existsSync(pdf));
   await until(() => wc.state?.sync?.backup_error);
   await api(C, '/api/sync/now', {});
   await wait(1500);
