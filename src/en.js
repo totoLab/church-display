@@ -147,6 +147,7 @@ export const EN = {
   'Scegli un canto, un versetto o un documento: andrà in onda qui.': 'Pick a song, a verse or a document: it goes on air here.',
   'Ridimensiona la colonna destra': 'Resize the right column',
   'IN ONDA': 'ON AIR',
+  'NASCOSTA': 'HIDDEN',
   'Tema': 'Theme',
   'Schermo vuoto': 'Blank screen',
   'Codice QR del telecomando': 'Remote QR code',

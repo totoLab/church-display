@@ -54,7 +54,7 @@
         <img class="thumb" src={thumbUrl(doc, i + 1)} alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
         <span class="tags">
           <span class="tag">{s.label}</span>
-          {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{/if}
+          {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{:else if i === live.index && held}<span class="air">{t('NASCOSTA')}</span>{/if}
         </span>
       </button>
     {/each}
@@ -65,7 +65,7 @@
     <button bind:this={els[i]} class="card" class:cur={i === live.index && !item} class:held class:sel={item && i === item.index} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
       <span class="tags">
         <span class="tag">{s.label}</span>
-        {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{/if}
+        {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{:else if i === live.index && held}<span class="air">{t('NASCOSTA')}</span>{/if}
       </span>
       <span class="text">{s.text}</span>
     </button>

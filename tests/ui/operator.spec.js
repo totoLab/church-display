@@ -44,6 +44,7 @@ test('under Schermo vuoto the slide that will come back stays framed as Next mov
   await expect(cur).toHaveClass(/\bheld\b/);
   await expect(cur).toContainText('seconda strofa uno');
   await expect(cur).not.toContainText('IN ONDA');
+  await expect(cur).toContainText('NASCOSTA');
   await page.keyboard.press('b');
   await expect(cur).not.toHaveClass(/\bheld\b/);
 });
