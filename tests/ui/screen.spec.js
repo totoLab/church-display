@@ -1,0 +1,133 @@
+// The projector page draws what the theme says: text effects, image background, reference size, the logo screen,
+// the "rise" transition. These look at the page as drawn (computed styles, boxes, loaded images), not at the state.
+import { test, expect } from '@playwright/test';
+import { api, send, setSettings, songId, state } from './core.js';
+import { uploadPng } from './fixtures.js';
+
+let saved; // the default theme and logos as they were, put back at the end
+const theme = (change) => setSettings((s) => ({ themes: s.themes.map((t) => (t.id === s.default_theme ? { ...t, ...change } : t)) }));
+test.beforeAll(async () => {
+  const { settings: s } = await api('/api/settings');
+  saved = { theme: s.themes.find((t) => t.id === s.default_theme), logos: s.logos, active: s.active_logo };
+});
+test.afterAll(async () => {
+  await setSettings((s) => ({ themes: s.themes.map((t) => (t.id === s.default_theme ? saved.theme : t)), logos: saved.logos }));
+  await api('/api/logo', { active: saved.active });
+  const st = await state();
+  if (st.logo) await send({ cmd: 'logo' });
+  if (st.blank) await send({ cmd: 'blank' });
+});
+
+async function onAir(page) {
+  await send({ cmd: 'show_song', id: await songId('Primo canto') });
+  await page.goto('/#/output');
+  await expect(page.locator('.fit')).toHaveCount(1);
+}
+
+test('text effects: weight, italic, caps, outline, shadow, band, alignment, position, spacing', async ({ page }) => {
+  await theme({ transition: 'none', weight: 'light', italic: true, uppercase: true, outline: 5, outline_color: '#ff0000', shadow: true, shadow_color: '#00ff00', shadow_opacity: 100, band: true, band_color: '#0000ff', band_opacity: 50, align: 'left', valign: 'top', line_height: 150, letter_spacing: 10 });
+  await onAir(page);
+  const fit = page.locator('.fit'), text = fit.locator('.text');
+  await expect(fit).toHaveCSS('font-style', 'italic');
+  await expect(text).toHaveCSS('font-weight', '300');
+  await expect(text).toHaveCSS('text-transform', 'uppercase');
+  await expect(text).toHaveCSS('text-align', 'left');
+  await expect(text).toHaveCSS('background-color', 'rgba(0, 0, 255, 0.5)');
+  const px = await text.evaluate((el) => { const s = getComputedStyle(el); return { fs: parseFloat(s.fontSize), lh: parseFloat(s.lineHeight), ls: parseFloat(s.letterSpacing) }; });
+  expect(px.lh / px.fs).toBeCloseTo(1.95, 1); // 1.3 × 150%
+  expect(px.ls / px.fs).toBeCloseTo(0.1, 2);
+  // Outline: a back copy carries the stroke and the shadow, the letters on top have neither.
+  const [back, front] = [text.locator('.layer').first(), text.locator('.layer').last()];
+  await expect(text.locator('.layer')).toHaveCount(2);
+  await expect(back).toHaveCSS('-webkit-text-stroke-color', 'rgb(255, 0, 0)');
+  expect(await back.evaluate((el) => getComputedStyle(el).textShadow)).toContain('rgb(0, 255, 0)');
+  await expect(front).toHaveCSS('text-shadow', 'none');
+  // Top left of the screen, really.
+  const box = await text.boundingBox(), { width: W, height: H } = page.viewportSize();
+  expect(box.x).toBeLessThan(W / 4);
+  expect(box.y).toBeLessThan(H / 4);
+
+  await theme({ weight: 'bold', italic: false, uppercase: false, outline: 0, shadow: false, band: false, align: 'right', valign: 'bottom', line_height: 100, letter_spacing: 0 });
+  await expect(text.locator('.layer')).toHaveCount(1);
+  await expect(text).toHaveCSS('font-weight', '650');
+  await expect(text).toHaveCSS('text-transform', 'none');
+  await expect(text).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(text.locator('.layer')).toHaveCSS('text-shadow', 'none');
+  const low = await text.boundingBox();
+  expect(low.x + low.width).toBeGreaterThan(W * 0.75);
+  expect(low.y + low.height).toBeGreaterThan(H * 0.6);
+});
+
+test('an image background is drawn, filling the screen', async ({ page }) => {
+  const hash = await uploadPng(32, 18, [200, 30, 30]);
+  await theme({ transition: 'none', bg_image: hash });
+  await onAir(page);
+  const img = page.locator('img.bg');
+  await expect(img).toHaveCount(1);
+  await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth)).toBe(32);
+  await expect(img).toHaveCSS('object-fit', 'cover');
+  const b = await img.boundingBox(), { width: W, height: H } = page.viewportSize();
+  expect(b.width).toBeGreaterThanOrEqual(W - 1);
+  expect(b.height).toBeGreaterThanOrEqual(H - 1);
+  await theme({ bg_image: '' });
+  await expect(img).toHaveCount(0);
+});
+
+test('reference size follows the theme', async ({ page }) => {
+  await theme({ transition: 'none', ref_show: true, ref_size: 100 });
+  await onAir(page);
+  const size = () => page.locator('.ref').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const normal = await size();
+  await theme({ ref_size: 200 });
+  await expect.poll(size).toBeCloseTo(normal * 2, 0);
+  await theme({ ref_show: false });
+  await expect(page.locator('.ref')).toHaveCount(0);
+  await theme({ ref_show: true, ref_size: 100 });
+});
+
+test('rise: the new slide comes up from below while it fades in', async ({ page }) => {
+  await theme({ transition: 'rise', transition_ms: 1500 });
+  await onAir(page);
+  await page.waitForTimeout(1700);
+  await send({ cmd: 'next' });
+  await page.waitForTimeout(150);
+  await expect(page.locator('.fit')).toHaveCount(2);
+  const moving = await page.locator('.fit').evaluateAll((els) => els.map((el) => getComputedStyle(el).transform));
+  expect(moving.some((t) => /matrix\(1, 0, 0, 1, 0, [1-9]/.test(t))).toBe(true); // translateY(+…): below its place
+  await theme({ transition: 'fade', transition_ms: 400 });
+});
+
+test('logo screen: inside a margin or full screen, never cropped; black or theme background; «Nessun logo»', async ({ page }) => {
+  const img = await uploadPng(200, 100, [20, 60, 220]);
+  await theme({ transition: 'none', bg_color: '#123456', bg_image: '' });
+  await setSettings(() => ({ logos: [
+    { id: 'ui-margin', name: 'Margine', image: img, full: false, plain: true },
+    { id: 'ui-full', name: 'Pieno', image: img, full: true, plain: false },
+  ] }));
+  await onAir(page);
+  if (!(await state()).logo) await send({ cmd: 'logo' });
+  const { width: W, height: H } = page.viewportSize();
+  const logo = page.locator('img.logo');
+  const ground = () => page.locator('.screen > .layer-full').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+
+  await api('/api/logo', { active: 'ui-margin' });
+  await expect.poll(() => logo.evaluate((el) => el.complete && el.naturalWidth)).toBe(200);
+  await expect(logo).toHaveCSS('object-fit', 'contain'); // whole image, never cropped
+  let b = await logo.boundingBox();
+  expect(b.x).toBeGreaterThan(W * 0.1);
+  expect(b.width).toBeLessThan(W * 0.75);
+  expect(await ground()).toBe('rgb(0, 0, 0)'); // plain black
+
+  await api('/api/logo', { active: 'ui-full' });
+  await expect(logo).toHaveClass(/full/);
+  await expect(logo).toHaveCSS('object-fit', 'contain');
+  b = await logo.boundingBox();
+  expect([b.x, b.y, b.width, b.height]).toEqual([0, 0, W, H]);
+  await expect.poll(ground).toBe('rgb(18, 52, 86)'); // the default theme's background
+
+  await api('/api/logo', { active: '' }); // «Nessun logo»: only the black
+  await expect(logo).toHaveCount(0);
+  await expect.poll(ground).toBe('rgb(0, 0, 0)');
+  await expect(page.locator('.fit')).toHaveCount(0);
+  await send({ cmd: 'logo' });
+});

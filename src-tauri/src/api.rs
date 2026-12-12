@@ -405,6 +405,13 @@ pub(crate) async fn doc_delete(State(core): State<Shared>, Path(hash): Path<Stri
     ok()
 }
 
+/// Test tool, compiled out of release builds: link files by path, as a drop or the file picker would (the UI checks
+/// can't drive a native dialog). Body: `["/abs/path.pdf", …]`; answers like `/api/docs/pick`.
+#[cfg(debug_assertions)]
+pub(crate) async fn debug_link(State(core): State<Shared>, Json(paths): Json<Vec<std::path::PathBuf>>) -> Json<serde_json::Value> {
+    Json(link_docs(&core, paths))
+}
+
 /// Dev tool, compiled out of release builds (it would expose window info to the whole LAN).
 /// Debug snapshot: monitors and windows as the compositor actually placed them.
 /// `curl localhost:7777/api/debug` lets us verify window placement without seeing the screen.
@@ -785,7 +792,7 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/sync/log", get(sync_log))
         .route("/api/sync/stop", post(sync_stop));
     #[cfg(debug_assertions)]
-    let router = router.route("/api/debug", get(debug));
+    let router = router.route("/api/debug", get(debug)).route("/api/debug/link", post(debug_link));
     router.fallback(asset).layer(middleware::from_fn(app_cors)).layer(middleware::from_fn(pc_only)).with_state(core)
 }
 
