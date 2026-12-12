@@ -38,3 +38,4 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [sessions/2026-12-12.md](sessions/2026-12-12.md) | Scripting the automatable checks; «discard» lost the logo in use |
 | [sessions/2026-12-12-log-file-rebase.md](sessions/2026-12-12-log-file-rebase.md) | Log file branch rebuilt tests-first on main; logging rule; /api/logo guard bug |
 | [sessions/2026-12-12-window-errors.md](sessions/2026-12-12-window-errors.md) | Operator and projector errors forwarded to the log |
+| [sessions/2026-12-12-missing-checks.md](sessions/2026-12-12-missing-checks.md) | The last scriptable checks: busy lock, Settings pages, phone Bible switch |

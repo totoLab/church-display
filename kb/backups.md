@@ -18,5 +18,9 @@ Settings → Backup (`Settings.svelte`). Requirements: CLAUDE.md → Backups.
   `save_settings` with the backup's themes and defaults, and Bible add/switch/delete, all logged as new changes. Per-PC settings
   (monitor, startup screen, preview, autosave) and state (machine id, sync folder, sync progress, sync log) are untouched. The handler
   refuses while a sync folder is set, takes a "restore" backup first (failure = no restore), then reloads settings and Bible. No sync is kicked: turning sync back on pushes the restore. Why: user's call, so a restore can't spread to the other PCs by surprise.
-- **Test:** `backup::tests::rotate_daily_and_restore`. Checked headless 2026-12-05: backup, manual backup, keep, restore, unknown name.
+- **Names have one-second resolution:** two backups in the same second would get the same name. A test that takes two in a row
+  (a manual one, then the "restore" one made before restoring) waits for the clock's next second (`nextSecond` in
+  `tests/ui/settings.spec.js`).
+- **Test:** `backup::tests::rotate_daily_and_restore`; `api::tests::backup_and_restore_refused_during_a_round` (the real handlers
+  answer 409 during a round and change nothing, not even the round's `busy`); the Backups tab restore in `tests/ui/settings.spec.js`. Checked headless 2026-12-05: backup, manual backup, keep, restore, unknown name.
 - Not covered: restoring a Bible whose file isn't in the backup's database (all Bibles are stored in the DB, so it always is).
