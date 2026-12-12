@@ -100,6 +100,11 @@ PC only, never from a phone). Frontend `console.*` is not forwarded yet.
   "did not start" report (the log goes to stdout now, not stderr).
 - Path guards: match `/api/log` exactly or `/api/log/…`, never `starts_with("/api/log")`: that also caught `/api/logo`
   and blocked phones from picking the active logo (found by the phone check in `check-requirements.mjs`).
+- «Si può fare solo dal PC» on the PC itself in `tauri dev`: Vite's shorthand proxy (`'/api': core`) sets
+  `changeOrigin: true`, rewriting `Host` to the core's address, so the PC-only guard's Origin-vs-Host check refused
+  every PC-only POST from the dev window (backups, sync, log folder). The packaged app was fine (`tauri://` origin).
+  Fix: `changeOrigin: false` in `vite.config.js`. A UI test that intercepts the route can't see this: the Backup test
+  in `settings.spec.js` makes a real PC-only POST through the proxy.
 
 `npm run tauri dev` prints `loaded N songs`, `loaded Bible …`, and `skipping <file>: <error>` for songbooks that fail to parse.
 Always check the song count after a parser change (expected 1,306).

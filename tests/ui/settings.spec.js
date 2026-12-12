@@ -52,6 +52,16 @@ test('Registro: «Copia il registro» copies this PC\'s log, «Apri la cartella�
   await expect.poll(() => opened).toBe(1);
 });
 
+test('Backup: «Fai un backup ora» from this PC goes through (PC-only routes accept the PC\'s own pages)', async ({ page }) => {
+  // A real POST to a PC-only route through Vite's proxy, nothing intercepted: the dev window works this way.
+  const count = async () => (await api('/api/backups')).list.length;
+  const n = await count();
+  await open(page, 'Backup');
+  await page.getByRole('button', { name: 'Fai un backup ora' }).click();
+  await expect.poll(count).toBe(n + 1);
+  await expect(page.getByText('Si può fare solo dal PC')).toHaveCount(0);
+});
+
 test('Tema per contenuto: a songbook gets its own theme and colour', async ({ page }) => {
   await open(page, 'Tema per contenuto');
   const row = page.locator('.bookrow').filter({ has: page.locator('xpath=preceding-sibling::span[1][normalize-space()="Raccolta UI"]') });

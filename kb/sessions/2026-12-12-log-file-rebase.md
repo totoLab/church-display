@@ -10,3 +10,6 @@
 - `Core.app` is `Option<AppHandle>` (tests build a Core without Tauri): the log dir is read through `as_ref()`.
 - CLAUDE.md: requirement for the local log file and a logging rule for Claude. Manual checks: the release build's log
   file and «Apri la cartella» on Windows and Linux.
+- Trying the branch in `tauri dev`, «Apri la cartella» said «Si può fare solo dal PC» on the PC: Vite's proxy rewrote
+  `Host`, failing the PC-only guard for every PC-only POST in dev (see debugging.md). Test first (a real backup POST
+  through the proxy), then `changeOrigin: false`.
