@@ -10,6 +10,8 @@
   let els = $state([]);
   let shownItem = $derived(item ?? live);
   let onAir = $derived(!item && !live.blank && !live.logo);
+  // Under Schermo vuoto / Logo the slide that comes back still gets a (dashed) frame, so Next is never blind.
+  let held = $derived(!item && (live.blank || live.logo));
   // The document whose pages (or video poster) are listed ('' for songs and verses).
   let doc = $derived(item ? (item.hash ?? '') : ((live.pdf ?? live.video)?.hash ?? ''));
   let video = $derived(shownItem.kind === 'video');
@@ -48,7 +50,7 @@
 {#if doc}
   <div class="grid">
     {#each shownItem.slides as s, i (doc + i)}
-      <button bind:this={els[i]} class="page" class:cur={i === live.index && onAir} class:sel={item && i === item.index} aria-label={video ? s.label : t('Pagina {n}', { n: s.label })} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
+      <button bind:this={els[i]} class="page" class:cur={i === live.index && !item} class:held class:sel={item && i === item.index} aria-label={video ? s.label : t('Pagina {n}', { n: s.label })} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
         <img class="thumb" src={thumbUrl(doc, i + 1)} alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
         <span class="tags">
           <span class="tag">{s.label}</span>
@@ -60,7 +62,7 @@
 {:else}
 <div class="list" class:big>
   {#each shownItem.slides as s, i (shownItem.title + i)}
-    <button bind:this={els[i]} class="card" class:cur={i === live.index && onAir} class:sel={item && i === item.index} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
+    <button bind:this={els[i]} class="card" class:cur={i === live.index && !item} class:held class:sel={item && i === item.index} onclick={() => (onpick ? onpick(i) : send({ cmd: 'goto', index: i }))}>
       <span class="tags">
         <span class="tag">{s.label}</span>
         {#if i === live.index && onAir}<span class="air">{t('IN ONDA')}</span>{/if}
@@ -78,6 +80,7 @@
   .tags { display: flex; gap: 8px; align-items: center; }
   .tag { font-size: 0.8rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--chip); }
   .cur .tag { background: var(--live); color: #fff; }
+  .card.cur.held, .page.cur.held { border-style: dashed; background: none; }
   /* Preview: the slide picked (e.g. the verse typed) is marked, in the accent colour, never the on-air red. */
   .card.sel { border: 3px solid var(--accent); padding: 12px; }
   .page.sel { border: 3px solid var(--accent); padding: 6px; }

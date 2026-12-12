@@ -35,6 +35,19 @@ test('B and L toggle blank and logo; digits pick a verse', async ({ page }) => {
   await expect.poll(async () => (await state()).logo).toBe(false);
 });
 
+test('under Schermo vuoto the slide that will come back stays framed as Next moves it', async ({ page }) => {
+  await page.locator('.left button.song', { hasText: 'Primo canto' }).click();
+  await page.keyboard.press('b');
+  await expect.poll(async () => (await state()).blank).toBe(true);
+  await page.keyboard.press('ArrowRight');
+  const cur = page.locator('.mid button.card.cur');
+  await expect(cur).toHaveClass(/\bheld\b/);
+  await expect(cur).toContainText('seconda strofa uno');
+  await expect(cur).not.toContainText('IN ONDA');
+  await page.keyboard.press('b');
+  await expect(cur).not.toHaveClass(/\bheld\b/);
+});
+
 test('no bare-letter shortcut fires while typing in the search box', async ({ page }) => {
   await page.keyboard.press('Control+k');
   const box = page.locator('#song-q');

@@ -16,6 +16,7 @@ Font: Inter ships with the app (`@fontsource-variable/inter`, weight axis only, 
 Visual review (2026-11-28):
 - Text inputs have a grey edge like selects; only the focused field turns blue (before, every input was always blue, so none looked active).
 - Schermo vuoto and Logo share one style: outline when off, red when on (`.dark` and the `--strong-*` tokens are gone).
+- Under Schermo vuoto or Logo the slide list (PC and phone) still frames the slide that will come back, dashed red with no «IN ONDA», so Next/Prev while blank are never blind (2026-12-12; before, the frame vanished).
 - `.scrolls.flush` for a list in a 16px-padded column: the scrollbar sits in that padding, so the list's right edge lines
   up with the search box or title above it (song list, slide list, song editor).
 - Column splitters use `--border` at rest (they were the heaviest lines on screen), darker on hover, blue while focused/dragged.
