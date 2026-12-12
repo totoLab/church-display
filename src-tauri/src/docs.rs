@@ -126,7 +126,7 @@ impl Docs {
             d.missing = self.file(&d.hash).is_none();
             d.path.clear(); // the list goes to the whole LAN: no folder names
         }
-        l.sort_by(|a, b| b.used.cmp(&a.used));
+        l.sort_by_key(|d| std::cmp::Reverse(d.used));
         l
     }
 
