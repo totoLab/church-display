@@ -46,6 +46,15 @@ node tools/ui-shot.mjs "http://localhost:1421/#/operator" 1440 900 /tmp/x.png "c
 `js:<expression>` runs it and prints the result (e.g. a synthetic file drop, a `<video>`'s state).
 Kill both afterwards: the test core is the one started with the full binary path; `tauri dev`'s is `target/debug/churchdisplay`.
 
+## 2b-bis. Browser tests: `npm run test:ui` (Playwright)
+
+`playwright.config.js` builds the core, starts a throwaway one (port 7801, a temp data dir) and a Vite on 1431 pointed at
+it, seeds a synthetic library (`tests/ui/seed.js`), then runs `tests/ui/*.spec.js` one at a time (one live state).
+Tests read the live state straight from the core (`tests/ui/core.js`: `state()`, `send()`), not from the page.
+Wait for the page to show what the core has before pressing a live key: the page's state arrives a moment later.
+Failures leave a trace in `test-results/` (`npx playwright show-trace …`). WebKit only runs with `CI=1` (in CI): Playwright's
+WebKit build needs Ubuntu libraries Arch doesn't have.
+
 ## 2c. Screenshots in WebKitGTK: `tools/wk-shot.py`
 
 `ui-shot.mjs` renders in Chromium (= Windows' WebView2). The Linux app runs on WebKitGTK, which renders some CSS differently

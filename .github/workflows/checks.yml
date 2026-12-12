@@ -29,3 +29,8 @@ jobs:
       - run: node tools/i18n-check.mjs
       - run: node tools/ui-lint.mjs
       - run: xvfb-run -a node tools/check-requirements.mjs # headless core, but GTK still wants a display
+      - run: npx playwright install --with-deps chromium webkit
+      - run: xvfb-run -a npx playwright test # CI=true adds the WebKit project (Playwright's WebKit won't run on Arch)
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-traces, path: test-results/, retention-days: 7 }

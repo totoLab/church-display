@@ -321,9 +321,15 @@ try {
   const pdf = path.join(root, 'documenti', 'foglio.pdf');
   fs.mkdirSync(path.dirname(pdf));
   fs.writeFileSync(pdf, '%PDF-1.4\n%%EOF\n');
-  const docHash = 'a'.repeat(64);
+  // The core only sniffs a file's first bytes: a WebM header is enough to stand for a video.
+  const video = path.join(root, 'documenti', 'clip.webm');
+  fs.writeFileSync(video, Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  const docHash = 'a'.repeat(64), vidHash = 'b'.repeat(64);
   fs.mkdirSync(path.join(cDir, 'docs'), { recursive: true });
-  fs.writeFileSync(path.join(cDir, 'docs', 'index.json'), JSON.stringify([{ hash: docHash, path: pdf, name: 'foglio', kind: 'pdf', duration: 0, pages: 1, crops: [], fit: 'fit', trim: false, used: 1 }]));
+  fs.writeFileSync(path.join(cDir, 'docs', 'index.json'), JSON.stringify([
+    { hash: docHash, path: pdf, name: 'foglio', kind: 'pdf', duration: 0, pages: 3, crops: [], fit: 'fit', trim: false, used: 2 },
+    { hash: vidHash, path: video, name: 'clip', kind: 'video', duration: 30, pages: 1, crops: [], fit: 'fit', trim: false, used: 1 },
+  ]));
   execFileSync('sqlite3', [dbFile('c'), `INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_folder', '${folder}')`]);
   fs.rmSync(path.join(cDir, 'backups'), { recursive: true, force: true });
   fs.writeFileSync(path.join(cDir, 'backups'), 'not a folder');
@@ -331,12 +337,40 @@ try {
   const wc = await live(C);
   check('startup: projector starts on the theme background when chosen', wc.state && !wc.state.blank && !wc.state.logo, JSON.stringify({ blank: wc.state?.blank, logo: wc.state?.logo }));
   const docs = async () => (await api(C, '/api/docs')).json;
-  check('documents: a PDF is used where it is on the PC', (await docs()).length === 1 && !(await docs())[0].missing && !JSON.stringify(await docs()).includes('documenti'), JSON.stringify(await docs()));
+
+  // PDF on air: pages, fit modes, zoom, trim; the layout is remembered per document.
+  let cv = await send(wc, { cmd: 'show_doc', hash: docHash });
+  check('pdf: on air from its first page', cv.kind === 'pdf' && cv.slides.length === 3 && cv.index === 0 && cv.pdf?.fit === 'fit', JSON.stringify({ k: cv.kind, n: cv.slides?.length }));
+  cv = await send(wc, { cmd: 'next' });
+  check('pdf: next page', cv.index === 1);
+  cv = await send(wc, { cmd: 'pdf_view', fit: 'width' });
+  check('pdf: fit width', cv.pdf.fit === 'width');
+  cv = await send(wc, { cmd: 'pdf_view', zoom: 2, cx: 0.5, cy: 0.3 });
+  check('pdf: zoom in and pan', cv.pdf.zoom === 2 && Math.abs(cv.pdf.cy - 0.3) < 0.01, JSON.stringify(cv.pdf));
+  cv = await send(wc, { cmd: 'pdf_view', trim: true });
+  check('pdf: trim white margins', cv.pdf.trim === true);
+  const pdfEntry = (await docs()).find((x) => x.hash === docHash);
+  check('pdf: fit and trim are remembered for that document', pdfEntry.fit === 'width' && pdfEntry.trim === true, JSON.stringify(pdfEntry));
+
+  // Video: plays when put on air; Blank and Logo pause it; play shows it again.
+  cv = await send(wc, { cmd: 'show_doc', hash: vidHash });
+  check('video: starts playing when put on air', cv.kind === 'video' && cv.video?.playing === true, JSON.stringify(cv.video));
+  cv = await send(wc, { cmd: 'blank' });
+  check('video: Blank pauses it', cv.blank && cv.video.playing === false);
+  cv = await send(wc, { cmd: 'video', play: true });
+  check('video: play shows it again', !cv.blank && cv.video.playing === true);
+  cv = await send(wc, { cmd: 'video', pos: 12 });
+  check('video: seek', Math.abs(cv.video.pos - 12) < 1, `${cv.video.pos}`);
+  cv = await send(wc, { cmd: 'logo' });
+  check('video: Logo pauses it', cv.logo && cv.video.playing === false);
+  await send(wc, { cmd: 'logo' });
+
+  check('documents: a PDF is used where it is on the PC', (await docs()).length === 2 && !(await docs())[0].missing && !(await docs()).some((x) => x.missing) && !JSON.stringify(await docs()).includes('documenti'), JSON.stringify(await docs()));
   fs.renameSync(pdf, pdf + '.spostato');
-  check('documents: a moved or deleted file shows as not found', (await docs())[0]?.missing === true);
+  check('documents: a moved or deleted file shows as not found', (await docs()).find((x) => x.hash === docHash)?.missing === true);
   fs.renameSync(pdf + '.spostato', pdf);
   const closed = await api(C, `/api/docs/${docHash}/delete`, {});
-  check('documents: Close takes it off the list and never touches the file', closed.status === 200 && (await docs()).length === 0 && fs.existsSync(pdf));
+  check('documents: Close takes it off the list and never touches the file', closed.status === 200 && !(await docs()).some((x) => x.hash === docHash) && fs.existsSync(pdf));
   await until(() => wc.state?.sync?.backup_error);
   await api(C, '/api/sync/now', {});
   await wait(1500);
