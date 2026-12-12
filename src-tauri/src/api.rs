@@ -877,6 +877,32 @@ mod tests {
         assert!(core.job.try_lock().is_ok(), "released afterwards");
     }
 
+    /// The routes, not just the helper: a manual backup or a restore asked while a round holds the job lock gets 409,
+    /// and leaves nothing half-done (no new backup file, the library untouched, the round's busy state left alone).
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)] // on purpose: the guard stands for the round; the handlers never yield while it's held
+    async fn backup_and_restore_refused_during_a_round() {
+        use axum::extract::{Path, State};
+        let core = std::sync::Arc::new(crate::live::tests::core());
+        let _ = std::fs::remove_dir_all(&core.backups);
+        let name = crate::backup::make(&core.db, &core.backups, "manual").unwrap();
+        let mut song = core.db.lock().unwrap().song("a").unwrap().unwrap();
+        song.title = "Modificato".into();
+        core.db.lock().unwrap().save_song(&song).unwrap();
+
+        let round = core.job.lock().unwrap();
+        core.set_sync(|s| s.busy = crate::Busy::Sync); // what the round shows: a refused request must not change it
+        let conflict = |r: Result<_, super::ApiError>| matches!(r, Err(super::ApiError(axum::http::StatusCode::CONFLICT, _)));
+        assert!(conflict(super::backup_now(State(core.clone())).await.map(|_| ())), "backup refused");
+        assert!(conflict(super::backup_restore(State(core.clone()), Path(name.clone())).await.map(|_| ())), "restore refused");
+        assert!(core.live.lock().unwrap().sync.busy == crate::Busy::Sync, "the round still shows as running");
+        drop(round);
+
+        assert_eq!(crate::backup::list(&core.backups).len(), 1, "no backup taken");
+        assert_eq!(core.db.lock().unwrap().song("a").unwrap().unwrap().title, "Modificato", "nothing restored");
+        let _ = std::fs::remove_dir_all(&core.backups);
+    }
+
     #[test]
     fn phones_cannot_install_updates() {
         assert!(super::local_only("/api/update/install") && super::local_only("/api/update/auto"));

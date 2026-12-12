@@ -77,6 +77,20 @@ test.describe('phone held upright', () => {
     await setSettings(() => ({ logos: before.logos }));
     await api('/api/logo', { active: before.active_logo });
   });
+
+  test('the Bible tab switches the active Bible', async ({ page }) => {
+    const books = [{ nr: 43, name: 'Giovanni', chapters: [{ chapter: 1, verses: [{ verse: 1, text: 'telefono uno' }] }] }];
+    const active = async () => (await api('/api/bibles')).find((b) => b.active).translation;
+    const was = await active();
+    await api('/api/bibles', JSON.stringify({ translation: 'Telefono UI', books }));
+    await page.goto('/#/remote');
+    await page.getByRole('button', { name: 'Bibbia' }).tap();
+    await page.locator('#bible-which').selectOption('Telefono UI');
+    await expect.poll(active).toBe('Telefono UI');
+    await page.locator('#bible-which').selectOption(was);
+    await expect.poll(active).toBe(was);
+    await api('/api/bibles/delete', { translation: 'Telefono UI' });
+  });
 });
 
 test('the projector has no progress line', async ({ page }) => {
