@@ -127,3 +127,6 @@ Don't size an `<img>` with `max-width/max-height: 100%` inside a box whose heigh
 (iOS) can resolve the loop to a zero-high box, WebKitGTK to an overflowing image. Put the ratio on the `<img>`
 (`width: 100%; aspect-ratio: 4 / 3; object-fit: contain`). Check phone layouts with `wk-shot.py` at phone width, not
 only Chromium.
+
+## A core that never starts in CI (GitHub runner)
+Symptom: `check-requirements` waits forever, the core prints nothing after a GTK `dbind-WARNING`. Cause (gdb on the runner): Tauri builds the config window before `setup`, and tao's `portal::theme()` blocks on a D-Bus call to the desktop portal that nobody on the runner's session bus answers. Fix: `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent` for steps that start a core, so the connection fails at once and tao falls back. Finding where a process is stuck in CI: `sudo gdb -batch -ex "thread apply all bt" -p <pid>`.
