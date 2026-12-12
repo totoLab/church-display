@@ -95,7 +95,15 @@ so that loops (it once toggled Blank hundreds of times).
 The core logs through `tauri-plugin-log` (`log::info!/error!`, never `eprintln!`): stdout in dev, and
 `churchdisplay.log` in the app log dir (capped at 1 MB, one file) so an installed Windows build, which has no console,
 still leaves a trace. Panics are logged too. Settings → Generale → Registro copies the last ~200 KB (`GET /api/log`) or opens the folder (`POST /api/log/open`; both
-PC only, never from a phone). Frontend `console.*` is not forwarded yet (planned as its own PR).
+PC only, never from a phone).
+- The PC's windows forward their own errors (`src/log.js`, installed in `main.js` for the operator and the projector,
+  never a phone): uncaught errors, failed promises, `console.error`/`warn`, and «connection to the core back after N s»
+  after a WebSocket drop. `POST /api/log/client` → target `churchdisplay::window`, line `operator: …` / `output: …`.
+  Same first line sent once per page load, at most 100; the core cuts a message at 2,000 characters.
+  Chromium's `error.stack` already starts with «Name: message», WebKit's doesn't: `src/log.js` adds it only when missing.
+  `%c` styling (Svelte's dev warnings) is stripped with the CSS arguments.
+- Found by it on the first full UI run: a Svelte dev warning, `state_proxy_equality_mismatch` (a `$state` proxy compared
+  with `===`/`includes`), in the operator and the projector. Dev builds only; not tracked down yet.
 - Every API error the screen shows is also logged by the `log_errors` middleware (`api.rs`):
   `POST /api/bibles → 422: <message>`, `warn` for 4xx, `error` for 5xx. `ApiError` carries its message on the
   response (`Failed` extension) for it. Path only, never the query (search text). A plain 404 (thumbnail not made

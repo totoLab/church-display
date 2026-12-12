@@ -26,6 +26,8 @@ Rule: whenever we find something a script can't verify, add it here.
 - [ ] Left on overnight (Saturday to Sunday): the day's backup is taken on the first round of the new day.
 - [ ] The installed (release) build writes `churchdisplay.log` in its log folder; Settings → Registro «Apri la cartella»
       opens it in Explorer and «Copia il registro» puts the log on the clipboard (paste it into a message).
+- [ ] A window error reaches the log in the installed build (WebView2): e.g. a PDF that can't be drawn shows up as an
+      `output:` or `operator:` line in «Copia il registro».
 
 ## Linux (WebKitGTK)
 - [ ] PDF draws in the packaged app (AppImage or `tools/wk-shot.py`).
