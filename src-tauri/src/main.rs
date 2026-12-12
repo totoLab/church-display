@@ -220,7 +220,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
             }),
             Err(e) => {
                 let msg = format!("{BACKUP_FAILED}{e}");
-                eprintln!("{msg}");
+                log::error!("{msg}");
                 core.log_error_once(&msg);
                 core.set_sync(|s| {
                     s.backup_error = msg.clone();
@@ -267,7 +267,7 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
                     core.set_sync(|s| (s.state, s.message, s.last) = (SyncStatus::Ok, problems, now));
                 }
                 Err(e) => {
-                    eprintln!("sync: {e}");
+                    log::error!("sync: {e}");
                     // A folder that stays offline fails every round: log it once, not every 2 minutes.
                     core.log_error_once(&e.to_string());
                     core.set_sync(|s| (s.state, s.message) = (SyncStatus::Error, e.to_string()));
@@ -291,7 +291,7 @@ fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn st
     let path = dir.join("library.sqlite");
     let db = Db::open(&path)?;
     let bible = db.bible()?.map(BibleIndex::new);
-    eprintln!("library {path:?}: {} songs, machine {}", db.song_count()?, db.machine());
+    log::info!("library {path:?}: {} songs, machine {}", db.song_count()?, db.machine());
     Ok((db, bible))
 }
 
@@ -310,11 +310,24 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // A file in the app's log folder: a release build on Windows has no console. One file, capped (see kb/debugging.md).
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir { file_name: Some("churchdisplay".into()) }),
+                ])
+                .max_file_size(1_000_000)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
+                .build(),
+        )
         .setup(|app| {
+            std::panic::set_hook(Box::new(|i| log::error!("panic: {i}")));
             let (tx, _) = broadcast::channel(16);
             let t = std::time::Instant::now();
             let (db, bible) = open_library(app)?;
-            eprintln!("library ready in {:?}", t.elapsed());
+            log::info!("library ready in {:?}", t.elapsed());
             let settings = db.settings()?;
             let output_monitor = settings.output_monitor.clone();
             let assets = app.path().app_data_dir()?.join("assets");
@@ -339,7 +352,7 @@ fn main() {
             for t in unlogged {
                 let b = core.db.lock().unwrap().bible_named(&t)?;
                 if let Some(Err(e)) = b.map(|b| sync::publish_bible(&core.db, &core.assets, &b)) {
-                    eprintln!("could not prepare the Bible {t} for sync: {e}");
+                    log::error!("could not prepare the Bible {t} for sync: {e}");
                 }
             }
             if active {

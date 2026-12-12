@@ -238,7 +238,7 @@ impl Core {
     pub(crate) fn log_round(&self, r: Round) {
         let saved = serde_json::to_string(&r).map_err(|e| e.to_string()).and_then(|j| self.db.lock().unwrap().add_sync_round(&j, LOG_ROUNDS).map_err(|e| e.to_string()));
         if let Err(e) = saved {
-            eprintln!("could not save the sync log: {e}");
+            log::error!("could not save the sync log: {e}");
         }
     }
 
@@ -336,7 +336,7 @@ impl Core {
                         Ok(Some(d)) => d,
                         Ok(None) => return,
                         Err(e) => {
-                            eprintln!("documents: {e}");
+                            log::error!("documents: {e}");
                             return;
                         }
                     };
@@ -358,7 +358,7 @@ impl Core {
                     let Some(v) = l.pdf.as_mut() else { return };
                     if v.change(fit, zoom, cx, cy, trim) {
                         if let Err(e) = self.docs.lock().unwrap().set_layout(&v.hash, &v.fit, v.trim) {
-                            eprintln!("documents: {e}");
+                            log::error!("documents: {e}");
                         }
                     }
                 }
@@ -402,7 +402,7 @@ impl Core {
         let _ = self.kick.send(false);
         if moved {
             if let Err(e) = place_output(self.app(), &s.output_monitor) {
-                eprintln!("could not move the output window: {e}");
+                log::error!("could not move the output window: {e}");
             }
         }
         s

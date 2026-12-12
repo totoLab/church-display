@@ -50,7 +50,7 @@ pub(crate) async fn client(mut socket: WebSocket, core: Shared) {
             msg = socket.recv() => match msg {
                 Some(Ok(Message::Text(t))) => match serde_json::from_str(&t) {
                     Ok(cmd) => core.apply(cmd),
-                    Err(e) => eprintln!("bad command {t}: {e}"),
+                    Err(e) => log::error!("bad command {t}: {e}"),
                 },
                 Some(Ok(_)) => {}
                 _ => return,
@@ -694,7 +694,7 @@ pub(crate) async fn update_auto(State(core): State<Shared>, Json(b): Json<AutoBo
 
 pub(crate) async fn update_check(State(core): State<Shared>) -> Res {
     let found = update::check(&core).await.map_err(|e| {
-        eprintln!("update check: {e}");
+        log::warn!("update check: {e}");
         ApiError::new(StatusCode::BAD_GATEWAY, "Controllo non riuscito: verifica la connessione")
     })?;
     Ok(Json(serde_json::json!({ "found": found })))

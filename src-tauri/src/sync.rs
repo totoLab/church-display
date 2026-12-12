@@ -359,7 +359,7 @@ pub fn run(db: &Mutex<Db>, folder: &Path, assets: &Path, progress: &dyn Fn(u8)) 
 
     let bible = sync_bibles(db, assets, &mut problems)?;
     if let Err(e) = compact(db, &changes, &machine) {
-        eprintln!("sync: compaction failed: {e}"); // only housekeeping: the round itself worked
+        log::error!("sync: compaction failed: {e}"); // only housekeeping: the round itself worked
     }
     Ok(Outcome { touched, bible, pushed, problems, away: None })
 }

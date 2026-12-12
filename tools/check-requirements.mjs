@@ -26,9 +26,9 @@ const check = (name, ok, detail = '') => {
 const cores = {};
 async function start(name, port, env = {}) {
   const data = path.join(root, name);
-  const p = spawn(BIN, [], { env: { ...process.env, XDG_DATA_HOME: data, CHURCHDISPLAY_PORT: String(port), CHURCHDISPLAY_HEADLESS: '1', ...env }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const p = spawn(BIN, [], { env: { ...process.env, XDG_DATA_HOME: data, CHURCHDISPLAY_PORT: String(port), CHURCHDISPLAY_HEADLESS: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
-  p.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
+  for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { log = (log + d).slice(-4000); });
   const base = `http://127.0.0.1:${port}`;
   // A core that never answers stops the run with what it printed, instead of hanging a later step.
   const up = await until(async () => { try { return (await fetch(`${base}/api/songbooks`)).ok; } catch { return false; } }, 30000);
@@ -45,6 +45,11 @@ async function stop(name) {
   c.p.kill();
   await new Promise((r) => c.p.once('exit', r));
 }
+// This PC's log file (app log dir), '' while there is none.
+const logOf = (name) => {
+  const f = execFileSync('find', [cores[name].data, '-name', 'churchdisplay.log'], { encoding: 'utf8' }).trim().split('\n')[0];
+  return f ? fs.readFileSync(f, 'utf8') : '';
+};
 const dbFile = (name) => execFileSync('find', [cores[name].data, '-name', 'library.sqlite', '-not', '-path', '*/backups/*'], { encoding: 'utf8' }).trim().split('\n')[0];
 const api = async (base, p, body, raw) => {
   const r = await fetch(base + p, body === undefined ? {} : { method: 'POST', headers: raw ? {} : { 'content-type': 'application/json' }, body: raw ? body : JSON.stringify(body) });
@@ -89,6 +94,7 @@ try {
   // Startup screen default: blank.
   let wa = await live(A);
   check('startup: projector starts blank by default', wa.state?.blank === true && !wa.state?.logo, JSON.stringify({ blank: wa.state?.blank, logo: wa.state?.logo }));
+  check('log: each PC writes a log file (a Windows release build has no console)', await until(() => /library .* songs, machine/.test(logOf('a'))), logOf('a').slice(0, 200));
   const st = (await api(A, '/api/settings')).json.settings;
   check('settings defaults: startup blank, preview off, no logo', st.startup_screen === 'blank' && st.preview === false && st.active_logo === '');
 
@@ -424,6 +430,7 @@ try {
   await api(C, '/api/sync/now', {});
   await wait(1500);
   check('backups: a failed backup is shown', wc.state.sync?.state === 'error' && wc.state.sync.backup_error.startsWith('Backup non riuscito'), JSON.stringify(wc.state.sync));
+  check('log: a failed backup leaves its reason in the log file', logOf('c').includes('Backup non riuscito'), logOf('c').slice(-300));
   const cLog = (await api(C, '/api/sync/log')).json;
   const cSongs = (await api(C, `/api/songs?book=${encodeURIComponent('Raccolta prova')}`)).json;
   // The log notes the failed backup as a round with its error; nothing may be pushed or brought in.

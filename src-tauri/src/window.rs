@@ -15,7 +15,7 @@ pub(crate) fn drag_drop(w: &tauri::Window, e: &tauri::DragDropEvent) {
     };
     if let Some(view) = w.app_handle().get_webview_window(w.label()) {
         if let Err(e) = view.eval(format!("dispatchEvent(new CustomEvent('{name}', {{ detail: {detail} }}))")) {
-            eprintln!("drag and drop: {e}");
+            log::error!("drag and drop: {e}");
         }
     }
 }
@@ -75,7 +75,7 @@ pub(crate) fn watch_monitors(c: Shared) {
                 seen = now;
                 let wanted = c.settings.lock().unwrap().output_monitor.clone();
                 if let Err(e) = place_output(c.app(), &wanted) {
-                    eprintln!("could not move the output window after a monitor change: {e}");
+                    log::error!("could not move the output window after a monitor change: {e}");
                 }
             }
         }
