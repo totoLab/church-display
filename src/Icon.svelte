@@ -2,7 +2,7 @@
   // Lucide icons (bundled, nothing downloaded at runtime). Decorative: the button's text is the label,
   // so the svg is aria-hidden. An icon-only button must carry its own aria-label.
   import {
-    Plus, Ellipsis, FolderPlus, Music, Book, Pencil, Keyboard, MonitorOff, Image, Monitor, X, Settings, Type, History,
+    Plus, Ellipsis, FolderPlus, FolderOpen, Music, Book, Pencil, Keyboard, MonitorOff, Image, Monitor, X, Settings, Type, History,
     RotateCcw, ArrowLeft, ArrowUp, ArrowDown, Copy, Trash2, Scissors, Clipboard, RefreshCw, Check, Play, Palette,
     Download, Folder, Eye, List, CloudSync, CloudCheck, CloudOff, Columns3,
     Archive, Ban, Target, File, ZoomIn, ZoomOut, Maximize, Crop, Pause, Film,
@@ -11,7 +11,7 @@
   let { name } = $props();
 
   const I = {
-    target: Target, archive: Archive, ban: Ban, plus: Plus, more: Ellipsis, 'folder-plus': FolderPlus, music: Music, book: Book, pencil: Pencil, keyboard: Keyboard,
+    target: Target, archive: Archive, ban: Ban, plus: Plus, more: Ellipsis, 'folder-plus': FolderPlus, 'folder-open': FolderOpen, music: Music, book: Book, pencil: Pencil, keyboard: Keyboard,
     'screen-off': MonitorOff, image: Image, monitor: Monitor, x: X, gear: Settings, text: Type, history: History,
     undo: RotateCcw, 'arrow-left': ArrowLeft, 'arrow-up': ArrowUp, 'arrow-down': ArrowDown, copy: Copy, trash: Trash2,
     scissors: Scissors, clipboard: Clipboard, refresh: RefreshCw, check: Check, play: Play, palette: Palette,

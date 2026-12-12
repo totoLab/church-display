@@ -572,6 +572,27 @@ pub(crate) fn backups_json(core: &Core) -> Res {
     Ok(Json(serde_json::json!({ "keep": keep, "dir": core.backups.to_string_lossy(), "list": backup::list(&core.backups) })))
 }
 
+/// The end of this PC's log file (last ~200 KB), for the Settings button that copies it.
+pub(crate) async fn log_get(State(core): State<Shared>) -> Res {
+    let dir = core.app.as_ref().and_then(|a| a.path().app_log_dir().ok()).unwrap_or_default();
+    let bytes = std::fs::read(dir.join("churchdisplay.log")).unwrap_or_default();
+    let text = String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(200_000)..]).into_owned();
+    Ok(Json(serde_json::json!({ "dir": dir.to_string_lossy(), "text": text })))
+}
+
+/// Open the log folder in the system file manager.
+pub(crate) async fn log_open(State(core): State<Shared>) -> Res {
+    let dir = core.app.as_ref().and_then(|a| a.path().app_log_dir().ok()).unwrap_or_default();
+    let _ = std::fs::create_dir_all(&dir);
+    let opener = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    // explorer exits 1 even when it worked: don't wait for the status
+    std::process::Command::new(opener).arg(&dir).spawn().map_err(|e| {
+        log::error!("{opener} {dir:?}: {e}");
+        ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("{opener}: {e}"))
+    })?;
+    ok()
+}
+
 pub(crate) async fn backups_get(State(core): State<Shared>) -> Res {
     backups_json(&core)
 }
@@ -705,7 +726,7 @@ pub(crate) async fn update_install(State(core): State<Shared>) -> Res {
     ok()
 }
 
-/// POSTs that phones may not make: sync, backups and updates.
+/// POSTs that phones may not make: sync, backups and updates. (`/api/log`, GET included, is PC-only too: see `pc_only`.)
 pub(crate) fn local_only(path: &str) -> bool {
     ["/api/sync/", "/api/backups", "/api/update/"].iter().any(|p| path.starts_with(p))
 }
@@ -723,7 +744,7 @@ pub(crate) fn origin_ok(origin: Option<&[u8]>, host: Option<&[u8]>) -> bool {
 /// phone on the Wi-Fi (no PIN). In `vite` dev every request comes through the proxy, so this doesn't apply there.
 pub(crate) async fn pc_only(axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, req: Request, next: Next) -> Response {
     let p = req.uri().path();
-    if req.method() == Method::POST && local_only(p) {
+    if req.method() == Method::POST && local_only(p) || p == "/api/log" || p.starts_with("/api/log/") {
         let h = req.headers();
         let origin = h.get(header::ORIGIN).map(|v| v.as_bytes());
         if !peer.ip().is_loopback() || !origin_ok(origin, h.get(header::HOST).map(|v| v.as_bytes())) {
@@ -780,6 +801,8 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/docs/{hash}/file", get(doc_file))
         .route("/api/docs/{hash}/delete", post(doc_delete))
         .route("/api/docs/{hash}/thumb/{page}", get(doc_thumb).post(doc_put_thumb).layer(DefaultBodyLimit::max(MAX_ASSET)))
+        .route("/api/log", get(log_get))
+        .route("/api/log/open", post(log_open))
         .route("/api/backups", get(backups_get).post(backup_now))
         .route("/api/backups/keep", post(backups_keep))
         .route("/api/backups/{name}/restore", post(backup_restore))

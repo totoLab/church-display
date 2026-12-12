@@ -95,6 +95,8 @@ try {
   let wa = await live(A);
   check('startup: projector starts blank by default', wa.state?.blank === true && !wa.state?.logo, JSON.stringify({ blank: wa.state?.blank, logo: wa.state?.logo }));
   check('log: each PC writes a log file (a Windows release build has no console)', await until(() => /library .* songs, machine/.test(logOf('a'))), logOf('a').slice(0, 200));
+  const got = await api(A, '/api/log');
+  check('log: Settings reads this PC\'s log', got.status === 200 && /library .* songs/.test(got.json?.text ?? ''), `${got.status}`);
   const st = (await api(A, '/api/settings')).json.settings;
   check('settings defaults: startup blank, preview off, no logo', st.startup_screen === 'blank' && st.preview === false && st.active_logo === '');
 
@@ -361,6 +363,10 @@ try {
   check('remote: phone picks the active logo', pl.status === 200 && pl.json.active_logo === '', `${pl.status}`);
   await api(A, '/api/logo', { active: 'logo-prova' });
   if (lan) check('remote: a phone cannot reach the PC-only routes (backups)', (await api(P, '/api/backups', {})).status === 403);
+  if (lan) {
+    const r = [await api(P, '/api/log'), await api(P, '/api/log/open', {})].map((x) => x.status);
+    check('remote: a phone can neither read the log nor open its folder', r.every((x) => x === 403), JSON.stringify(r));
+  }
   else console.log('SKIP  remote: PC-only routes from a phone (no LAN address)');
   phone.close();
   wa.close(); wb.close();

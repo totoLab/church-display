@@ -39,6 +39,19 @@ test('«Controlla ora» asks the core and says what it found', async ({ page }) 
   expect(asked).toBe(1);
 });
 
+test('Registro: «Copia il registro» copies this PC\'s log, «Apri la cartella» asks the core', async ({ page }) => {
+  // The clipboard is recorded on the page (WebKit can't grant clipboard access); the folder is never really opened.
+  await page.addInitScript(() => (navigator.clipboard.writeText = async (t) => void (window.copied = t)));
+  let opened = 0;
+  await page.route('**/api/log/open', (r) => (opened++, r.fulfill({ json: {} })));
+  await open(page, 'Generale');
+  await page.getByRole('button', { name: 'Copia il registro' }).click();
+  await expect(page.getByText('Registro copiato: incollalo in un messaggio.')).toBeVisible();
+  expect(await page.evaluate(() => window.copied)).toMatch(/library .* songs/);
+  await page.getByRole('button', { name: 'Apri la cartella' }).click();
+  await expect.poll(() => opened).toBe(1);
+});
+
 test('Tema per contenuto: a songbook gets its own theme and colour', async ({ page }) => {
   await open(page, 'Tema per contenuto');
   const row = page.locator('.bookrow').filter({ has: page.locator('xpath=preceding-sibling::span[1][normalize-space()="Raccolta UI"]') });
