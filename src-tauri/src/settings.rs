@@ -517,10 +517,26 @@ mod tests {
         let bad = |t: Theme| Settings { themes: vec![t], ..Settings::default() }.validated().is_err();
         assert!(bad(Theme { color: "red; background: url(x)".into(), ..theme("a") }));
         assert!(bad(Theme { bg_image: "../../etc/passwd".into(), ..theme("a") }));
+        assert!(bad(Theme { bg_image: "A".repeat(64), ..theme("a") })); // asset names are lowercase sha256
+        assert!(!bad(Theme { bg_image: "a".repeat(64), ..theme("a") }));
         assert!(bad(theme("a b")));
         assert!(bad(Theme { outline_color: "#000; x".into(), ..theme("a") }));
         assert!(bad(Theme { band_color: "black".into(), ..theme("a") }));
         assert!(Settings { themes: vec![], ..Settings::default() }.validated().is_err());
         assert!(Settings { themes: vec![theme("a"), theme("a")], ..Settings::default() }.validated().is_err());
+    }
+
+    #[test]
+    fn defaults_apply_to_keeps_the_logos_when_a_change_has_none() {
+        let logo = |id: &str| Logo { id: id.into(), name: id.into(), image: "a".repeat(64), ..Logo::default() };
+        let mut s = Settings { logos: vec![logo("mine")], ..Settings::default() };
+        let mut d = Defaults::of(&Settings { default_theme: "x".into(), book_colors: [("L".into(), "#112233".into())].into(), ..Settings::default() });
+        d.logos = None; // logged by a version before the logo list
+        d.apply_to(&mut s);
+        assert_eq!((s.default_theme.as_str(), s.book_colors["L"].as_str(), s.logos[0].id.as_str()), ("x", "#112233", "mine"));
+        let mut d = Defaults::of(&s);
+        d.logos = Some(vec![logo("theirs")]);
+        d.apply_to(&mut s);
+        assert_eq!(s.logos, vec![logo("theirs")]);
     }
 }

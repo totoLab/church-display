@@ -27,3 +27,30 @@ pub fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     f.sync_all()?;
     fs::rename(&tmp, dir.join(name))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashes_are_lowercase_sha256_only() {
+        let h = sha256(b"x");
+        assert!(is_hash(&h));
+        assert!(!is_hash(&h.to_uppercase()));
+        assert!(!is_hash(&h[1..]) && !is_hash(&format!("{h}0")));
+        assert!(!is_hash(&format!("../{}", &h[3..])));
+        assert!(!is_hash(&format!(".{}.tmp", &h[5..]))); // write_atomic's temp names never pass for an asset
+    }
+
+    #[test]
+    fn write_atomic_replaces_and_leaves_no_temp_file() {
+        let dir = std::env::temp_dir().join(format!("cd-util-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        write_atomic(&dir, "f", b"one").unwrap();
+        write_atomic(&dir, "f", b"two").unwrap();
+        assert_eq!(fs::read(dir.join("f")).unwrap(), b"two");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
