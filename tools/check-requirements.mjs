@@ -33,6 +33,8 @@ async function start(name, port) {
   // A core that never answers stops the run with what it printed, instead of hanging a later step.
   const up = await until(async () => { try { return (await fetch(`${base}/api/songbooks`)).ok; } catch { return false; } }, 30000);
   if (!up) {
+    // TEMP diagnosis: where is it stuck?
+    try { console.error(execFileSync('bash', ['-c', `sudo gdb -batch -ex "thread apply all bt 25" -p ${p.pid} 2>&1 | grep -vE "^\\[New LWP|^warning" | head -300 || for t in /proc/${p.pid}/task/*; do echo "$(cat $t/comm) $(cat $t/wchan)"; done`], { encoding: 'utf8' })); } catch (e) { console.error(String(e)); }
     p.kill();
     console.error(`core ${name} did not start on :${port}${p.exitCode !== null ? ` (exited ${p.exitCode})` : ''}\n${log}`);
     process.exit(1);
