@@ -553,7 +553,7 @@ export const SERVER = {
   'manca il titolo': 'the title is missing',
   'manca la raccolta': 'the songbook is missing',
   'scrivi almeno una strofa': 'write at least one verse',
-  'file non riconosciuto: serve una Bibbia in formato JSON (elenco di versetti o getBible)': 'file not recognised: a Bible in JSON format is needed (a verse list or getBible)',
+  'file non riconosciuto: serve una Bibbia JSON, Zefania (.xml) o OpenLP (.sqlite)': 'file not recognised: a JSON, Zefania (.xml) or OpenLP (.sqlite) Bible is needed',
   'nessun versetto nel file': 'no verses in the file',
   'manca il libro': 'the book is missing',
   'cartella non raggiungibile': 'folder not reachable',

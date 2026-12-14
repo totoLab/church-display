@@ -201,9 +201,9 @@ pub(crate) async fn bibles(State(core): State<Shared>) -> Res<Vec<serde_json::Va
 /// Biggest Bible or songbook file the import screen sends (a whole Bible is ~5 MB of JSON).
 pub(crate) const MAX_IMPORT: usize = 64 * 1024 * 1024;
 
-/// Body: a Bible file as-is (plain JSON verse list or getBible). Added next to the others; a Bible with the same name
+/// Body: a Bible file as-is (JSON, Zefania XML or an OpenLP `.sqlite`). Added next to the others; a Bible with the same name
 /// is updated.
-pub(crate) async fn add_bible(State(core): State<Shared>, body: String) -> Res {
+pub(crate) async fn add_bible(State(core): State<Shared>, body: Bytes) -> Res {
     let b = import::any_bible(&body).map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
     let hash = sync::bible_asset(&core.assets, &b)?;
     core.db.lock().unwrap().add_bible(&b, &hash)?;

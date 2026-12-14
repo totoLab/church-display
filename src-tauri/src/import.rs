@@ -607,28 +607,36 @@ struct GbVerse {
     text: String,
 }
 
-/// A Bible file in any format we read: our plain JSON verse list, or a getBible v2 translation (`{translation, books:
-/// [{nr, name, chapters: [{chapter, verses: [{verse, text}]}]}]}`). Errors are Italian, shown as-is in Settings.
-pub fn any_bible(src: &str) -> Result<Bible, String> {
-    let src = src.trim_start_matches('\u{feff}');
-    let b = match serde_json::from_str::<GbBible>(src) {
-        Ok(g) => Bible {
-            translation: g.translation,
-            verses: g
-                .books
-                .into_iter()
-                .flat_map(|b| {
-                    let (nr, name) = (b.nr, b.name);
-                    b.chapters.into_iter().flat_map(move |c| {
-                        let name = name.clone();
-                        c.verses.into_iter().map(move |v| Verse(nr, name.clone(), c.chapter, v.verse, v.text.trim().to_string()))
-                    })
-                })
-                .collect(),
-        },
-        Err(_) => json_bible(src).map_err(|_| "file non riconosciuto: serve una Bibbia in formato JSON (elenco di versetti o getBible)".to_string())?,
+/// A Bible file in any format we read: our plain JSON verse list, a getBible v2 translation (`{translation, books:
+/// [{nr, name, chapters: [{chapter, verses: [{verse, text}]}]}]}`), Zefania XML or an OpenLP Bible (`.sqlite`), told
+/// apart by content. Only the 66 books are kept. Errors are Italian, shown as-is in Settings.
+pub fn any_bible(data: &[u8]) -> Result<Bible, String> {
+    const UNKNOWN: &str = "file non riconosciuto: serve una Bibbia JSON, Zefania (.xml) o OpenLP (.sqlite)";
+    let b = if data.starts_with(b"SQLite format 3\0") {
+        openlp_bible(data).map_err(|e| {
+            log::warn!("import: OpenLP Bible: {e}");
+            UNKNOWN
+        })?
+    } else {
+        let src = std::str::from_utf8(data).map_err(|_| UNKNOWN)?.trim_start_matches('\u{feff}').trim();
+        if src.starts_with('<') {
+            zefania(src).ok_or(UNKNOWN)?
+        } else {
+            match serde_json::from_str::<GbBible>(src) {
+                Ok(g) => getbible(g),
+                Err(_) => json_bible(src).map_err(|_| UNKNOWN)?,
+            }
+        }
     };
-    let b = Bible { translation: b.translation.trim().to_string(), verses: b.verses.into_iter().filter(|v| !v.4.is_empty()).collect() };
+    let mut skipped: Vec<(u8, &str)> = b.verses.iter().filter(|v| !(1..=66).contains(&v.0)).map(|v| (v.0, v.1.as_str())).collect();
+    skipped.dedup();
+    for (no, name) in skipped {
+        log::warn!("import: Bible «{}»: book {no} ({name}) skipped, only the 66 books are supported", b.translation);
+    }
+    let b = Bible {
+        translation: b.translation.trim().to_string(),
+        verses: b.verses.into_iter().filter(|v| (1..=66).contains(&v.0) && !v.4.is_empty()).collect(),
+    };
     if b.translation.is_empty() {
         return Err("la Bibbia non ha un nome".into());
     }
@@ -636,6 +644,75 @@ pub fn any_bible(src: &str) -> Result<Bible, String> {
         return Err("nessun versetto nel file".into());
     }
     Ok(b)
+}
+
+fn getbible(g: GbBible) -> Bible {
+    Bible {
+        translation: g.translation,
+        verses: g
+            .books
+            .into_iter()
+            .flat_map(|b| {
+                let (nr, name) = (b.nr, b.name);
+                b.chapters.into_iter().flat_map(move |c| {
+                    let name = name.clone();
+                    c.verses.into_iter().map(move |v| Verse(nr, name.clone(), c.chapter, v.verse, v.text.trim().to_string()))
+                })
+            })
+            .collect(),
+    }
+}
+
+/// Zefania XML: `XMLBIBLE/BIBLEBOOK[@bnumber]/CHAPTER[@cnumber]/VERS[@vnumber]`.
+fn zefania(src: &str) -> Option<Bible> {
+    let doc = roxmltree::Document::parse(src).map_err(|e| log::warn!("import: Zefania Bible: {e}")).ok()?;
+    let root = doc.root_element();
+    if root.tag_name().name() != "XMLBIBLE" {
+        return None;
+    }
+    fn words(n: roxmltree::Node, out: &mut String) {
+        for c in n.children() {
+            match c.tag_name().name() {
+                _ if c.is_text() => out.push_str(c.text().unwrap_or_default()),
+                "NOTE" | "XREF" => {}
+                "BR" => out.push(' '),
+                _ => words(c, out),
+            }
+        }
+    }
+    let number = |n: roxmltree::Node, a| n.attribute(a).and_then(|v| v.trim().parse::<u16>().ok());
+    let mut verses = vec![];
+    for book in root.children().filter(|n| n.tag_name().name() == "BIBLEBOOK") {
+        let Some(no) = number(book, "bnumber").and_then(|n| u8::try_from(n).ok()) else { continue };
+        // ponytail: a file without book names gets the English ones; add `bsname` or a localised list if one turns up.
+        let name = book.attribute("bname").unwrap_or_else(|| crate::bible::EN_NAMES.get(usize::from(no).wrapping_sub(1)).copied().unwrap_or_default());
+        for chapter in book.children().filter(|n| n.tag_name().name() == "CHAPTER") {
+            let Some(c) = number(chapter, "cnumber") else { continue };
+            for v in chapter.children().filter(|n| n.tag_name().name() == "VERS") {
+                let Some(n) = number(v, "vnumber") else { continue };
+                let mut text = String::new();
+                words(v, &mut text);
+                verses.push(Verse(no, name.to_string(), c, n, tidy(&text.replace('\n', " "))));
+            }
+        }
+    }
+    let translation = root.attribute("biblename").map(str::to_string).or_else(|| child(root, "INFORMATION").map(|i| child_text(i, "title")))?;
+    Some(Bible { translation, verses })
+}
+
+/// An OpenLP Bible: its `book_reference_id` is the canonical book number (67 on are deuterocanonical).
+fn openlp_bible(data: &[u8]) -> Result<Bible, Box<dyn std::error::Error>> {
+    with_sqlite(data, |db| {
+        let translation = db.query_row("SELECT value FROM metadata WHERE key = 'name'", [], |r| r.get(0))?;
+        let mut q = db.prepare("SELECT b.book_reference_id, b.name, v.chapter, v.verse, v.text FROM verse v JOIN book b ON b.id = v.book_id")?;
+        let verses = q
+            .query_map([], |r| {
+                let text: String = r.get(4)?;
+                Ok(Verse(r.get::<_, u32>(0)?.try_into().unwrap_or(0), r.get(1)?, r.get(2)?, r.get(3)?, tidy(&strip_between(&text.replace("{br}", " "), '{', '}'))))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Bible { translation, verses })
+    })
 }
 
 #[cfg(test)]
@@ -679,12 +756,12 @@ mod tests {
     fn reads_either_bible_format() {
         let gb = r#"{"translation":" Prova ","lang":"it","books":[{"nr":43,"name":"Giovanni","chapters":[{"chapter":3,"name":"Giovanni 3",
             "verses":[{"chapter":3,"verse":16,"name":"Giovanni 3:16","text":"testo uno "},{"chapter":3,"verse":17,"text":" "}]}]}]}"#;
-        let b = any_bible(gb).unwrap();
+        let b = any_bible(gb.as_bytes()).unwrap();
         assert_eq!(b.translation, "Prova");
         assert_eq!(b.verses.len(), 1); // the empty verse is dropped
         assert_eq!((b.verses[0].0, b.verses[0].1.as_str(), b.verses[0].2, b.verses[0].3, b.verses[0].4.as_str()), (43, "Giovanni", 3, 16, "testo uno"));
-        assert_eq!(any_bible("\u{feff}{\"translation\":\"T\",\"verses\":[[1,\"Genesi\",1,1,\"a\"]]}").unwrap().verses.len(), 1);
-        assert!(any_bible("{}").is_err() && any_bible(r#"{"translation":"T","verses":[]}"#).is_err());
+        assert_eq!(any_bible("\u{feff}{\"translation\":\"T\",\"verses\":[[1,\"Genesi\",1,1,\"a\"]]}".as_bytes()).unwrap().verses.len(), 1);
+        assert!(any_bible(b"{}").is_err() && any_bible(br#"{"translation":"T","verses":[]}"#).is_err());
     }
 
     fn parsed(data: &str) -> Vec<Song> {
@@ -772,6 +849,47 @@ quattro]]></verse><verse type="c" label="1"><![CDATA[coro]]></verse></lyrics></s
         for data in [&b"\x89PNG\r\n\x1a\n\0\0"[..], b"una riga sola", b"<html><body>x</body></html>", b"{\"a\":1}", b""] {
             assert_eq!(song_file("x", data).unwrap_err(), "formato non riconosciuto", "{data:?}");
         }
+    }
+
+    /// The verses as (book, book name, chapter, verse, text).
+    fn verses(b: &Bible) -> Vec<(u8, &str, u16, u16, &str)> {
+        b.verses.iter().map(|v| (v.0, v.1.as_str(), v.2, v.3, v.4.as_str())).collect()
+    }
+
+    #[test]
+    fn reads_zefania_without_deuterocanonical_books() {
+        let src = r#"<?xml version="1.0" encoding="utf-8"?>
+<XMLBIBLE biblename="Prova Zefania"><INFORMATION><title>x</title></INFORMATION>
+  <BIBLEBOOK bnumber="43" bname="Giovanni"><CHAPTER cnumber="3">
+    <VERS vnumber="16">uno <STYLE css="x">due</STYLE><NOTE type="x">nota</NOTE><BR art="x-nl"/>tre</VERS></CHAPTER></BIBLEBOOK>
+  <BIBLEBOOK bnumber="1"><CHAPTER cnumber="1"><VERS vnumber="1">in principio</VERS></CHAPTER></BIBLEBOOK>
+  <BIBLEBOOK bnumber="67" bname="Tobia"><CHAPTER cnumber="1"><VERS vnumber="1">no</VERS></CHAPTER></BIBLEBOOK>
+</XMLBIBLE>"#;
+        let b = any_bible(src.as_bytes()).unwrap();
+        assert_eq!(b.translation, "Prova Zefania");
+        assert_eq!(verses(&b), [(43, "Giovanni", 3, 16, "uno due tre"), (1, "Genesis", 1, 1, "in principio")]);
+        assert!(any_bible(b"<html/>").is_err());
+    }
+
+    #[test]
+    fn reads_openlp_bible() {
+        let path = std::env::temp_dir().join(format!("cd-test-openlp-bible-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let c = rusqlite::Connection::open(&path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE metadata(key TEXT, value TEXT);
+            CREATE TABLE book(id INTEGER PRIMARY KEY, book_reference_id INTEGER, testament_reference_id INTEGER, name TEXT);
+            CREATE TABLE verse(id INTEGER PRIMARY KEY, book_id INTEGER, chapter INTEGER, verse INTEGER, text TEXT);
+            INSERT INTO metadata VALUES('name', 'Prova OpenLP');
+            INSERT INTO book VALUES(1, 43, 2, 'Giovanni'); INSERT INTO book VALUES(2, 67, 3, 'Tobia');
+            INSERT INTO verse VALUES(1, 1, 3, 16, '{wj}testo{/wj} uno'); INSERT INTO verse VALUES(2, 2, 1, 1, 'no');",
+        )
+        .unwrap();
+        drop(c);
+        let b = any_bible(&std::fs::read(&path).unwrap()).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(b.translation, "Prova OpenLP");
+        assert_eq!(verses(&b), [(43, "Giovanni", 3, 16, "testo uno")]);
     }
 
     /// Runs against the user's real files in `samples/` (gitignored). `cargo test -- --ignored`

@@ -131,6 +131,16 @@ try {
   check('log: a refused request is logged with its route and reason', await until(() => /POST \/api\/bibles\/delete → 409/.test(logOf('a'))), logOf('a').slice(-300));
   const bad = await api(A, '/api/bibles', 'non è una Bibbia', true);
   check('log: a failed import is logged with its route and error', bad.status >= 400 && await until(() => logOf('a').includes(`POST /api/bibles → ${bad.status}: ${bad.json.error}`)), `${bad.status} ${logOf('a').slice(-300)}`);
+  const zef = '<XMLBIBLE biblename="Prova Zefania">' + [43, 67].map((n) => `<BIBLEBOOK bnumber="${n}" bname="Libro ${n}"><CHAPTER cnumber="1"><VERS vnumber="1">riga</VERS></CHAPTER></BIBLEBOOK>`).join('') + '</XMLBIBLE>';
+  const z = await api(A, '/api/bibles', zef, true);
+  check('bible: a Zefania file is added, without books past 66', z.json.translation === 'Prova Zefania' && z.json.verses === 1, JSON.stringify(z.json));
+  check('log: a skipped deuterocanonical book is named', await until(() => logOf('a').includes('book 67 (Libro 67) skipped')));
+  await api(A, '/api/bibles/delete', { translation: 'Prova Zefania' });
+  const olb = await api(A, '/api/bibles', sqliteFile('bibbia.sqlite', `CREATE TABLE metadata(key TEXT, value TEXT); CREATE TABLE book(id INTEGER PRIMARY KEY, book_reference_id INTEGER, name TEXT);
+    CREATE TABLE verse(book_id INTEGER, chapter INTEGER, verse INTEGER, text TEXT); INSERT INTO metadata VALUES('name', 'Prova OpenLP');
+    INSERT INTO book VALUES(1, 43, 'Libro 43'), (2, 67, 'Libro 67'); INSERT INTO verse VALUES(1, 1, 1, 'riga'), (2, 1, 1, 'riga');`), true);
+  check('bible: an OpenLP database is added, without books past 66', olb.json.translation === 'Prova OpenLP' && olb.json.verses === 1, JSON.stringify(olb.json));
+  await api(A, '/api/bibles/delete', { translation: 'Prova OpenLP' });
   await api(A, '/api/bibles/use', { translation: 'Prova Due' });
   list = (await api(A, '/api/bibles')).json;
   check('bible: switching the active translation', list.find((b) => b.active)?.translation === 'Prova Due');

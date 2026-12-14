@@ -72,17 +72,17 @@
   });
   const say = (msg, err = false) => ((bibleMsg = msg), (bibleErr = err));
 
-  async function addBible(text, label) {
+  async function addBible(file, label) {
     say(t('Salvataggio di {name}…', { name: label }));
-    const r = await post('/api/bibles', text);
+    const r = await post('/api/bibles', file);
     if (r.error) return say(`${label}: ${r.error}`, true);
     say(t('«{name}» salvata ({n} versetti)', { name: r.translation, n: r.verses.toLocaleString(locale) }));
   }
   async function pickBible(e) {
     const input = e.currentTarget, f = input.files[0];
-    const text = await f?.text(); // read before clearing: WebKit can lose the file's data once the input is reset
+    const data = f && new Blob([await f.arrayBuffer()]); // read before clearing: WebKit can lose the file's data once the input is reset; bytes, as an OpenLP Bible is binary
     input.value = '';
-    if (f) addBible(text, f.name);
+    if (f) addBible(data, f.name);
   }
   async function useBible(translation) {
     const r = await post('/api/bibles/use', { translation });
@@ -130,8 +130,8 @@
     downloading = b.key;
     say(t('Scaricamento di «{name}»…', { name: b.name }));
     try {
-      const text = await fetch(`${GETBIBLE}/${b.key}.json`).then((r) => (r.ok ? r.text() : Promise.reject()));
-      await addBible(text, `«${b.name}»`);
+      const file = await fetch(`${GETBIBLE}/${b.key}.json`).then((r) => (r.ok ? r.blob() : Promise.reject()));
+      await addBible(file, `«${b.name}»`);
     } catch {
       say(t('Scaricamento di «{name}» non riuscito: controlla la connessione e riprova.', { name: b.name }), true);
     }
@@ -198,7 +198,7 @@
     {/each}
   </div>
   <div class="actions">
-    <label class="button"><Icon name="folder" />{t('Aggiungi da file…')}<input type="file" accept=".json" onchange={pickBible} /></label>
+    <label class="button"><Icon name="folder" />{t('Aggiungi da file…')}<input type="file" accept=".json,.xml,.sqlite" onchange={pickBible} /></label>
   </div>
   {#if bibleMsg}<p class="msg" class:error={bibleErr}>{bibleMsg}</p>{/if}
 
