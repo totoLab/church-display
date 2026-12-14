@@ -2,7 +2,7 @@
 // getBible list from a recorded copy: no network in the checks).
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
-import { api, send, setSettings, songId, state } from './core.js';
+import { CORE, api, send, setSettings, songId, state } from './core.js';
 import { png } from './fixtures.js';
 
 const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
@@ -393,4 +393,18 @@ test('Settings opens on the last tab used on this PC, Generale the first time', 
   await page.reload();
   await page.keyboard.press('Alt+,');
   await expect(page.locator('nav button.cur')).toContainText('Loghi');
+});
+
+// A 6000 px photo would cost memory on every screen and travel through the sync folder for nothing.
+test('Loghi: a picture larger than 4K is scaled down on upload', async ({ page }) => {
+  await open(page, 'Loghi');
+  const before = (await api('/api/settings')).settings.logos;
+  await page.locator('.lcard.add input[type=file]').setInputFiles({ name: 'enorme.png', mimeType: 'image/png', buffer: png(4000, 1000, [10, 20, 30]) });
+  const added = async () => (await api('/api/settings')).settings.logos.find((l) => l.name === 'enorme');
+  await expect.poll(added).toBeTruthy();
+  const { image } = await added();
+  const stored = Buffer.from(await (await fetch(`${CORE}/api/assets/${image}`)).arrayBuffer());
+  const width = stored.readUInt32BE(16); // PNG header
+  expect(width).toBe(3840);
+  await setSettings(() => ({ logos: before }));
 });

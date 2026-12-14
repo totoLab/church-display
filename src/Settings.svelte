@@ -9,6 +9,7 @@
   import Screen, { DEFAULT } from './Screen.svelte';
   import Import from './Import.svelte';
   import History from './History.svelte';
+  import { fitImage } from './image.js';
   import { untrack } from 'svelte';
 
   // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows, unless this
@@ -250,7 +251,7 @@
     e.currentTarget.value = '';
     if (!file) return;
     uploadError = '';
-    const r = await post('/api/assets', file);
+    const r = await post('/api/assets', await fitImage(file));
     if (r.error) return (uploadError = r.error);
     theme[field] = r.hash;
     save();
@@ -261,7 +262,7 @@
     e.currentTarget.value = '';
     if (!file) return;
     uploadError = '';
-    const r = await post('/api/assets', file);
+    const r = await post('/api/assets', await fitImage(file));
     if (r.error) return (uploadError = r.error);
     const l = { id: `l${Date.now()}`, name: file.name.replace(/\.[^.]+$/, ''), image: r.hash, full: false, plain: true };
     s.logos.push(l);
