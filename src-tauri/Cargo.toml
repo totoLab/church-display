@@ -22,3 +22,8 @@ log = "0.4"
 tower-http = { version = "0.6", features = ["fs"] }
 roxmltree = "0.21.3"
 base64 = "0.22"
+
+# Perf runner (tools/perf): release speed, but debug_assertions on so CHURCHDISPLAY_HEADLESS works.
+[profile.perf]
+inherits = "release"
+debug-assertions = true

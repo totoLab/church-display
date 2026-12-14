@@ -289,3 +289,6 @@ function pdfKey(e, k) {
   if (k === 'm') return pdfTrim(), true;
   return false;
 }
+
+// Perf runner (tools/perf): a build made with VITE_PERF=1 hands the live state to its test page. Compiled out otherwise.
+if (import.meta.env.VITE_PERF) window.cdPerf = { live, send, api, post };
