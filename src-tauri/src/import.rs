@@ -180,6 +180,41 @@ pub fn videopsalm_songs(src: &str) -> Result<Vec<Song>, serde_json::Error> {
         .collect())
 }
 
+/// Slides from plain text, as pasted in the editor or read from a `.txt`: a blank line starts a new slide, and a first
+/// line that is only a heading ("Rit.", "Chorus", "Strofa 2", "2."…) names it.
+pub fn split_text(text: &str) -> Vec<Section> {
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let mut verse = 0;
+    lines
+        .split(|l| l.is_empty())
+        .filter(|b| !b.is_empty())
+        .map(|block| {
+            let head = block[0].trim_end_matches(['.', ':', ')']).trim_end().to_lowercase();
+            let (word, n) = head.split_once(' ').unwrap_or((head.as_str(), ""));
+            let numbered = n.chars().all(|c| c.is_ascii_digit());
+            let named = match word {
+                "rit" | "ritornello" | "coro" | "chorus" | "refrain" if numbered => Some("Rit."),
+                "bridge" | "ponte" if numbered => Some("Bridge"),
+                "pre-chorus" | "prechorus" if numbered => Some("Pre-Chorus"),
+                "intro" if numbered => Some("Intro"),
+                "finale" | "ending" | "outro" if numbered => Some("Finale"),
+                _ => None,
+            };
+            let bare = head.strip_prefix("strofa").or_else(|| head.strip_prefix("verse")).map_or(head.as_str(), str::trim_start);
+            let is_verse = !bare.is_empty() && bare.chars().all(|c| c.is_ascii_digit());
+            let body = if block.len() > 1 && (named.is_some() || is_verse) { &block[1..] } else { block };
+            let label = match named.filter(|_| block.len() > 1) {
+                Some(l) => l.to_string(),
+                None => {
+                    verse += 1;
+                    format!("S{verse}")
+                }
+            };
+            Section { label, text: body.join("\n") }
+        })
+        .collect()
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Bible {
     pub translation: String,

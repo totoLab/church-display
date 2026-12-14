@@ -216,28 +216,23 @@
   // ---- paste the whole song: a blank line starts a new slide ----
   let pasting = $state(false);
   let pasted = $state('');
-  // A block whose first line is just a heading ("Rit.", "Coro", "2.", "Strofa 2"...) uses it as the label.
-  const CHORUS = /^(rit(ornello)?|coro|chorus|refrain)\s*[.:]?$/i;
-  const VERSE = /^((strofa|verse)\s*)?\d+\s*[.:)]?$/i;
-  function split(text) {
-    let n = 0;
-    return text.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map((b) => b.split('\n').map((l) => l.trim())).map((lines) => {
-      while (lines.length && !lines[0]) lines.shift();
-      const head = lines[0] ?? '';
-      if (lines.length > 1 && CHORUS.test(head)) return { label: 'Rit.', text: lines.slice(1).join('\n').trim() };
-      if (lines.length > 1 && VERSE.test(head)) lines.shift();
-      return { label: 'S' + ++n, text: lines.join('\n').trim() };
-    }).filter((x) => x.text);
-  }
-  let parts = $derived(split(pasted));
+  // The core splits it, by the same rules as a .txt import (headings like "Rit.", "Strofa 2", "Bridge").
+  let parts = $state.raw([]);
+  let splitSeq = 0;
+  $effect(() => {
+    const text = pasted;
+    const seq = ++splitSeq;
+    if (!text.trim()) return void (parts = []);
+    post('/api/split', new Blob([text])).then((r) => seq === splitSeq && !r.error && (parts = r));
+  });
   let empty = $derived(song?.sections.every((x) => !x.text.trim()));
   function usePasted(append) {
     if (!parts.length) return;
     if (append) {
       // Keep numbering on from the verses already there.
       let n = song.sections.filter((x) => /^S\d+$/.test(x.label)).length;
-      song.sections.push(...parts.map((x) => ({ ...x, label: x.label === 'Rit.' ? x.label : 'S' + ++n })));
-    } else song.sections = parts;
+      song.sections.push(...parts.map((x) => ({ ...x, label: /^S\d+$/.test(x.label) ? 'S' + ++n : x.label })));
+    } else song.sections = parts.map((x) => ({ ...x }));
     pasting = false;
     pasted = '';
   }

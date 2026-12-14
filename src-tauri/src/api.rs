@@ -289,6 +289,12 @@ pub(crate) async fn import_songs(State(core): State<Shared>, Json(q): Json<Impor
     Ok(Json(serde_json::json!({ "files": out, "added": added })))
 }
 
+/// Body: a whole song as text. Its slides, split by the same rules as a `.txt` import (the editor's «Incolla tutto il
+/// testo»).
+pub(crate) async fn split_text(body: String) -> Json<Vec<import::Section>> {
+    Json(import::split_text(&body))
+}
+
 #[derive(Deserialize)]
 pub(crate) struct LookupQuery {
     q: String,
@@ -817,6 +823,7 @@ pub(crate) async fn app_cors(req: Request, next: Next) -> Response {
 pub(crate) fn router(core: Shared) -> Router {
     let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs).post(save_song))
         .route("/api/songs/deleted", get(deleted_songs))
+        .route("/api/split", post(split_text))
         .route("/api/songs/{id}", get(song_detail))
         .route("/api/songs/{id}/delete", post(delete_song))
         .route("/api/songs/{id}/restore", post(restore_song))
