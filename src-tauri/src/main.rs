@@ -91,8 +91,12 @@ struct SyncState {
     /// Why the last backup failed ("" = fine). Sync does not run until a backup succeeds.
     backup_error: String,
     /// With state "away": this PC's unsent edits, waiting for the operator to send or discard them.
+    /// Only the first `AWAY_SHOWN` go to clients (the dialog lists that many); `away_count` is the real number.
     away: Vec<AwayItem>,
+    away_count: usize,
 }
+
+const AWAY_SHOWN: usize = 30;
 
 #[derive(Clone, Serialize)]
 struct AwayItem {
@@ -180,7 +184,7 @@ fn answer_away(core: &Core, keep: bool) -> Result<(), String> {
         *core.bible.write().unwrap() = None;
         core.synced(sync::Outcome { touched: db::Touched { songs: true, settings: true, bible: true, ..Default::default() }, ..Default::default() });
     }
-    core.set_sync(|s| (s.state, s.away) = (SyncStatus::Ok, vec![]));
+    core.set_sync(|s| (s.state, s.away, s.away_count) = (SyncStatus::Ok, vec![], 0));
     let _ = core.kick.send(true);
     Ok(())
 }
@@ -251,14 +255,16 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
             let now = util::now_ms();
             match result {
                 Ok(sync::Outcome { away: Some(unsent), .. }) => {
-                    let items = {
+                    let (items, count) = {
                         let db = core.db.lock().unwrap();
                         // One line per item, as it is now (a song created then deleted is one "deleted" line).
                         let mut seen = std::collections::HashSet::new();
                         let latest: Vec<_> = unsent.iter().rev().filter(|e| seen.insert((&e.kind, &e.id))).collect();
-                        latest.into_iter().rev().map(|e| AwayItem { kind: e.kind.clone(), label: db.away_label(e).unwrap_or_default(), deleted: e.data.is_none() }).collect()
+                        let count = latest.len();
+                        let items: Vec<_> = latest.into_iter().rev().take(AWAY_SHOWN).map(|e| AwayItem { kind: e.kind.clone(), label: db.away_label(e).unwrap_or_default(), deleted: e.data.is_none() }).collect();
+                        (items, count)
                     };
-                    core.set_sync(|s| (s.state, s.away) = (SyncStatus::Away, items));
+                    core.set_sync(|s| (s.state, s.away, s.away_count) = (SyncStatus::Away, items, count));
                 }
                 Ok(mut o) => {
                     let mut applied = std::mem::take(&mut o.touched.applied);

@@ -32,7 +32,7 @@ export const thumbUrl = (hash, page) => `${base}/api/docs/${hash}/thumb/${page}`
 
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, ip: '', remote_off: false, connected: false,
-  theme: null, logos: [], active_logo: '', logo_bg: null, song_id: '', library: 0, docs: 0, pdf: null, video: null, videoAt: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null, busy: '', backup_error: '', away: [] },
+  theme: null, logos: [], active_logo: '', logo_bg: null, song_id: '', library: 0, docs: 0, pdf: null, video: null, videoAt: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null, busy: '', backup_error: '', away: [], away_count: 0 },
   update: { auto: true, version: '', notes: '', progress: null },
 });
 

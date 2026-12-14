@@ -497,15 +497,15 @@
     <div class="sheet away" role="alertdialog" aria-modal="true" aria-label={t('Questo PC è rimasto offline a lungo')}>
       <div class="sheet-head"><h2>{t('Questo PC è rimasto offline a lungo')}</h2></div>
       <p>{t('Ha modifiche mai inviate. Se le invii, un’altra modifica più recente fatta su un altro PC può essere sostituita dalla tua.')}</p>
-      <h3>{plural(live.sync.away.length, '{n} modifica non inviata', '{n} modifiche non inviate')}</h3>
+      <h3>{plural(live.sync.away_count, '{n} modifica non inviata', '{n} modifiche non inviate')}</h3>
       <ul>
         {#each live.sync.away.slice(0, 30) as a, i (i)}<li>{a.kind === 'defaults' ? t(a.label) : a.label}{a.deleted ? ` (${t('eliminato')})` : ''}</li>{/each}
-        {#if live.sync.away.length > 30}<li>{t('… e altre {n}', { n: live.sync.away.length - 30 })}</li>{/if}
+        {#if live.sync.away_count > 30}<li>{t('… e altre {n}', { n: live.sync.away_count - 30 })}</li>{/if}
       </ul>
       {#if awayError}<p class="error" role="alert">{awayError}</p>{/if}
       <div class="acts">
         <button class="primary" disabled={awayBusy} onclick={() => answerAway(true)}><Icon name="cloud-sync" />{t('Invia le mie modifiche')}</button>
-        <button class:danger={awayConfirm} disabled={awayBusy} onclick={() => answerAway(false)}><Icon name="x" />{awayBusy ? t('Un momento…') : awayConfirm ? t('Sì, scarta {n} modifiche', { n: live.sync.away.length }) : t('Scarta e risincronizza')}</button>
+        <button class:danger={awayConfirm} disabled={awayBusy} onclick={() => answerAway(false)}><Icon name="x" />{awayBusy ? t('Un momento…') : awayConfirm ? t('Sì, scarta {n} modifiche', { n: live.sync.away_count }) : t('Scarta e risincronizza')}</button>
         <button disabled={awayBusy} onclick={() => ((awayPrompt.later = true), (awayConfirm = false))}><Icon name="history" />{t('Decidi dopo')}</button>
       </div>
       <p class="hint">{t('Scarta: le modifiche non inviate vanno perse (prima si fa un backup, da Impostazioni → Backup); canti, temi e Bibbie vengono ricaricati dalla cartella. Schermo e documenti restano. Decidi dopo: la sincronizzazione resta in pausa; riapri questa domanda cliccando «Sincronizzazione in pausa» in alto.')}</p>

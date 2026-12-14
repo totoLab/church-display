@@ -145,7 +145,7 @@ test('back after a long time offline: the question lists the held edits; «Decid
     const server = ws.connectToServer();
     server.onMessage((m) => {
       const st = JSON.parse(m);
-      ws.send(JSON.stringify({ ...st, sync: { ...st.sync, folder: '/cartella', state: 'away', away: [{ kind: 'song', label: 'Canto tenuto', deleted: false }, { kind: 'song', label: 'Canto tolto', deleted: true }] } }));
+      ws.send(JSON.stringify({ ...st, sync: { ...st.sync, folder: '/cartella', state: 'away', away_count: 2, away: [{ kind: 'song', label: 'Canto tenuto', deleted: false }, { kind: 'song', label: 'Canto tolto', deleted: true }] } }));
     });
   });
   const answers = [];
