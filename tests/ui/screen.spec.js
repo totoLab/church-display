@@ -64,13 +64,32 @@ test('an image background is drawn, filling the screen', async ({ page }) => {
   await onAir(page);
   const img = page.locator('img.bg');
   await expect(img).toHaveCount(1);
-  await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth)).toBe(32);
+  // Drawn once at the screen's size: WebKitGTK rescales a picture of another size on every frame of a fade.
+  await expect.poll(() => img.evaluate((el) => el.complete && [el.naturalWidth, el.naturalHeight])).toEqual([page.viewportSize().width, page.viewportSize().height]);
   await expect(img).toHaveCSS('object-fit', 'cover');
   const b = await img.boundingBox(), { width: W, height: H } = page.viewportSize();
   expect(b.width).toBeGreaterThanOrEqual(W - 1);
   expect(b.height).toBeGreaterThanOrEqual(H - 1);
   await theme({ bg_image: '' });
   await expect(img).toHaveCount(0);
+});
+
+// A live CSS blur is redrawn on every frame of a fade, and stutters on a CPU-composited projector (kb/performance-audit.md).
+test('a blurred, darkened background is drawn once into a picture, not filtered live', async ({ page }) => {
+  const hash = await uploadPng(320, 180, [200, 30, 30]);
+  await theme({ transition: 'none', bg_image: hash, blur: 40, brightness: 50 });
+  await onAir(page);
+  const img = page.locator('img.bg');
+  await expect.poll(() => img.getAttribute('src')).toMatch(/^blob:/);
+  await expect(img).toHaveCSS('filter', 'none');
+  // Nothing left to scale while fading: the zoom that hides the blur's soft edges is in the picture too.
+  await expect(img).toHaveCSS('transform', 'none');
+  expect(await img.evaluate((el) => el.naturalWidth)).toBe(page.viewportSize().width);
+  // The darkening is in the picture: the middle is about half the red.
+  const red = await img.evaluate(async (el) => { await el.decode(); const c = document.createElement('canvas'); c.width = el.naturalWidth; c.height = el.naturalHeight; const x = c.getContext('2d'); x.drawImage(el, 0, 0); return x.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[0]; });
+  expect(red).toBeGreaterThan(80);
+  expect(red).toBeLessThan(120);
+  await theme({ bg_image: '', blur: 0, brightness: 100 });
 });
 
 test('reference size follows the theme', async ({ page }) => {
