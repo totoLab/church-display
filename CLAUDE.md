@@ -72,7 +72,8 @@ Whenever code does something that can fail and the user would want to know why a
 ### Import
 - VideoPsalm: songs + Bibles. The user's Bible sample (`samples/bible.json`) is a plain JSON verse list, not VideoPsalm format; support that format too.
 - Import screen lives in Settings (Importa tab). Songs: only songs the library lacks are added. Bibles: from a file or downloaded from getBible (public domain); the download list is filterable by language, Italian by default.
-- OpenLP: songs + Bibles (post-MVP).
+- Other software (post-MVP): songs from OpenLyrics, OpenLP, OpenSong, ChordPro and plain text (CCLI SongSelect), recognised by content; anything else (EasyWorship, ProPresenter…) goes through OpenLP, no native importer. Bibles from OpenLP and Zefania XML. Re-importing the same file adds nothing.
+- Bibles: only the 66 books; deuterocanonical books are skipped on import.
 
 ### Outputs
 - Main projector. Monitor is auto-detected for now; choosing it in Settings comes with M1.

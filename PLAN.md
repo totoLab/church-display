@@ -276,8 +276,91 @@ End to end by hand: a debug-only env var `CD_UPDATE_URL` points the updater at a
 - **Plain JSON Bible** (the user's `bible.json`): `{translation, verses: [[book_no, book_name, chapter, verse, text], …]}`,
   66 books, 31,105 verses.
 - **VideoPsalm Bibles**: format still unverified (no sample yet).
-- **OpenLP:** `songs.sqlite` and bible `.sqlite` read directly (rusqlite).
+- **Other software (M2):** see "Song import from other software" below.
 - Copyright: ship only public-domain Bibles (e.g. KJV, Diodati, Riveduta 1924). Users import their own licensed ones.
+
+## Song import from other software (M2) ✔ built 2026-12-13
+See kb/import.md. Differs from the plan below: no drag-and-drop onto the Import screen (the window's drop handler links
+files as PDF/video), no OSIS, and `/api/bibles` takes the file's raw bytes (no base64).
+
+Goal: a church moving from other software brings its songs in with no retyping. We write a parser only for the open
+formats, and treat OpenLP as the converter for everything else: OpenLP already imports about 20 formats (EasyWorship,
+ProPresenter 4–7, SongBeamer, MediaShout, ZionWorx, SongShow Plus, PowerPraise, CCLI…) and exports OpenLyrics.
+
+**Formats, in order of work**
+1. **OpenLyrics XML** (`.xml`, one song per file; the open standard). OpenLP, Quelea and FreeWorship export it.
+   `<properties>`: `titles/title` (first), `songbooks/songbook@name,@entry` → songbook + number (first one), `verseOrder`.
+   `<lyrics><verse name="v1|c|b|p|e…">` with `<lines>`, `<br/>` line breaks, `<chord>` (empty or wrapping, `name` in
+   0.9 / `root` in 1.0) and `<tag>` stripped keeping their text, `<comment>` dropped, `<instrument>` parts skipped,
+   `<lines break="optional">` = a new slide with the same label, `<lines repeat="n">` written out n times. Multilingual songs (`lang` on verse or lines): keep the first language only (single-language rule).
+2. **OpenLP song database** (`songs.sqlite`, binary). `songs(title, lyrics, verse_order)`, `lyrics` is OpenLyrics-like XML
+   (`<song version="1.0"><lyrics><verse type="v" label="1" lang?><![CDATA[…]]>`); `verse_order` is space-separated
+   (`v1 c1 v2`); `songs_songbooks(song_id, songbook_id, entry)` + `song_books(id, name)`; `entry` is text (`550A`):
+   number = its leading digits. Strip OpenLP's formatting tags `{st}…{/st}`, `{br}`, and inline chords `[G]` (OpenLP
+   stores chords in the lyrics, ChordPro-style); `[---]` (optional split) starts a new slide with the same label. Covers a whole OpenLP
+   library in one file, so it is the path "anything else → OpenLP → us" usually takes.
+3. **OpenSong** (one XML file per song, **no extension**, usually a `Songs/` folder). `<title>`, `<hymn_number>`,
+   `<presentation>` (order, e.g. `V1 C V2 C`; a name without a number means 1; names not in the lyrics are dropped),
+   `<lyrics>`: `[V1]`/`[C]` headers, `.` lines are chords (drop), `;` comments (drop), `---`/`-!!` page breaks (drop),
+   a line starting with a digit belongs to that verse number (`1 text`, `2 text` under one header), `_` removed,
+   `|` = line break, `||` = new slide. Same rules as OpenLP's OpenSong importer.
+4. **ChordPro** (`.cho .chordpro .chopro .crd .pro`*): `{title:}`/`{t:}`, `{start_of_chorus}`/`{soc}`…`{eoc}` = chorus,
+   `{start_of_verse}`, `{comment:}` dropped, `[G]` chords dropped, blank line = new slide.
+   *`.pro` clashes with ProPresenter 7: sniff the content, never the extension.
+5. **Plain text / CCLI SongSelect `.txt`**: title on the first line, blocks separated by blank lines, heading lines
+   (`Verse 1`, `Chorus`, `Bridge`, `Strofa`, `Rit.`, `Coro`) become labels, the trailing CCLI/copyright block is dropped.
+   Same heading rules as «Incolla tutto il testo» in the song editor (move them into Rust so both share them).
+
+Not planned, decided 2026-12-13 (send these through OpenLP): EasyWorship (6/7 SQLite + RTF; 2009 Paradox),
+ProPresenter (4–6 XML + RTF, 7 protobuf), SongBeamer, MediaShout, Holyrics.
+
+**Design**
+- One endpoint, `/api/import/songs`, as today. Each file is sent as `{name, data}` with `data` base64 (SQLite is binary;
+  text formats go the same way, one code path). The format is **sniffed from the content**: `SQLite format 3\0` header,
+  XML root `<song xmlns=…openlyrics…>` vs OpenSong `<song><lyrics>`, `{title`/`{t:` for ChordPro, VideoPsalm relaxed
+  JSON, else plain text. Unknown → the file's row says «formato non riconosciuto». The OpenLP DB is written to a temp file
+  and opened read-only with rusqlite (already a dependency).
+- Parsers live in `import.rs` and all return `Vec<Song>`, like `videopsalm_songs`. New dependency: `roxmltree` (small,
+  read-only XML, no deps of its own). No RTF code needed while ProPresenter/EasyWorship stay out.
+- **Song id**: VideoPsalm has GUIDs; the others don't (OpenLP ids are per database). Id = SHA-256 (sha2, already here) of
+  format + songbook + title + lyrics, so importing the same file again shows «già presenti» instead of doubling the songs.
+- **Duplicates**: today a song is a "possible duplicate" only if its songbook+number is taken. Most of these formats
+  have no number, so also flag a song whose normalised title (case/accents, like search) is already in that songbook.
+- **Order**: our sections are in display order (chorus repeated inline, like VideoPsalm), so expand `verseOrder` /
+  `<presentation>` on import; missing or broken order → file order.
+- **Labels**: verse → `S1, S2…`, chorus → `Rit.` (what the editor knows), anything else keeps the source's own name
+  (`Bridge`, `Pre-Chorus`, `Finale`). Labels are content, not UI text, so they are not translated.
+- **Songbook**: from the file when it has one (OpenLyrics songbook, OpenLP song book, OpenSong subfolder is lost by the
+  file picker so it isn't used); otherwise the name typed in the preview row (default: «Importati»). Authors, copyright,
+  CCLI numbers, themes, keys, chords: dropped (no field for them; no CCLI reporting).
+- **Import screen**: the preview lists rows **per songbook**, not per file (an OpenSong folder is hundreds of files, an
+  OpenLP DB is many songbooks in one file). Each row: name (renamable), new / already here / possible duplicates, a
+  switch. The file picker accepts many files; drag-and-drop of files too. The hint names the formats and says «da altri
+  programmi: importa in OpenLP, esporta in OpenLyrics».
+- **Logging**: a file that fails to parse logs `warn` with the file name and the error (no lyrics); a song skipped
+  inside a file (no title, no text) logs `info` with its index.
+
+**Bibles**: OpenLP bible `.sqlite` (`metadata` key `name`; `book(id, book_reference_id, name)`;
+`verse(book_id, chapter, verse, text)`), then **Zefania XML** (most free downloads), then OSIS. All end in
+`import::Bible`, through `/api/bibles` (that endpoint then also takes base64 bytes).
+
+**Deuterocanonical books are not supported** (decided 2026-12-13): books past 66 (OpenLP `book_reference_id` 67+,
+Zefania `bnumber` 67+, OSIS `Tob`, `Jdt`…) are skipped on import with a `warn` naming the book; the rest of the Bible
+imports normally.
+
+**No real files to test against** (2026-12-13): the formats above were checked against the OpenLyrics spec and OpenLP's
+own importers/schema (gitlab.com/openlp/openlp), not real exports. The synthetic fixtures follow those sources; the
+first real file from a church is a manual check.
+
+**Checks first** (synthetic fixtures only, never real lyrics): a Rust unit test per parser with a tiny inline fixture
+(the OpenLP DB built in the test with rusqlite), covering chords stripped, order expanded, labels, songbook + number,
+second language dropped, `[---]`/`||` splits. In `tools/check-requirements.mjs`: an OpenLyrics file imports, importing
+it again adds nothing; an unknown file reports «formato non riconosciuto». In `tests/ui/`: picking several OpenSong
+files shows one songbook row with the right counts. Manual (kb/manual-checks.md): a real OpenLP library exported from
+the church PC, and a ProPresenter/EasyWorship library taken through OpenLP.
+
+**Steps**: (1) sniffing + base64 payload + id/duplicate rules, VideoPsalm moved onto it; (2) OpenLyrics; (3) OpenLP DB;
+(4) per-songbook preview rows; (5) OpenSong, ChordPro, plain text; (6) OpenLP + Zefania Bibles. Each step ships alone.
 
 ## Milestones
 **M0. Spike (de-risk)** ✔ done
@@ -304,7 +387,7 @@ End to end by hand: a debug-only env var `CD_UPDATE_URL` points the updater at a
 **M2**
 - Auto-update from GitHub Releases (see "Auto-update (M2)"). Built; first signed release still to be tried.
 - Confidence monitor (current + next slide, clock).
-- OpenLP import.
+- Song import from other software: OpenLyrics, OpenLP, OpenSong, ChordPro, plain text; OpenLP + Zefania Bibles (see "Song import from other software").
 - PDF display ✔ built (see "PDF display" above and kb/pdf.md); checked in Chromium, still to check on WebKitGTK (Linux) and on the church PC.
 
 **Later**
