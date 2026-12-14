@@ -43,6 +43,10 @@ async function getPage(hash, n) {
   return { page, pw: vp.width, ph: vp.height };
 }
 
+// A canvas off the page keeps its pixels until garbage collection; with GPU compositing on an integrated GPU (system
+// RAM) that ran a laptop out of memory. Emptying it gives them back at once.
+const free = (c) => c && (c.width = c.height = 0);
+
 /**
  * Draw the visible part of a page into a new canvas. Resolves to { canvas, L, rect } (null if the page is off screen),
  * or rejects with RenderingCancelledException when `signal` aborts.
@@ -61,6 +65,9 @@ async function render(hash, n, view, crop, W, H, dpr, signal) {
     signal?.addEventListener('abort', stop);
     try {
       await task.promise;
+    } catch (e) {
+      free(canvas);
+      throw e;
     } finally {
       signal?.removeEventListener('abort', stop);
     }
@@ -78,7 +85,11 @@ export async function prerender(hash, n, view, crop, W, H) {
   try {
     const r = await render(hash, n, view, crop, W, H, dpr);
     ready.set(k, r);
-    while (ready.size > 2) ready.delete(ready.keys().next().value);
+    while (ready.size > 2) {
+      const [old, drawn] = ready.entries().next().value;
+      ready.delete(old);
+      free(drawn?.canvas); // never shown: only `set` takes a drawing out of `ready`
+    }
   } catch {}
 }
 
@@ -139,6 +150,7 @@ export class PageView {
     try {
       const r = await render(w.hash, w.n, w.view, w.crop, w.W, w.H, w.dpr, ctl.signal);
       if (this.want === w) this.show(r, w);
+      else free(r.canvas);
     } catch (e) {
       if (!(e instanceof RenderingCancelledException)) console.warn('pdf:', e?.message ?? e);
     }
@@ -149,7 +161,10 @@ export class PageView {
     this.abort?.abort();
     const c = r.canvas;
     Object.assign(c.style, { position: 'absolute', left: `${r.rect.x}px`, top: `${r.rect.y}px`, width: `${r.rect.w}px`, height: `${r.rect.h}px`, transformOrigin: '0 0', transform: '' });
-    if (this.shown?.canvas !== c) this.el.replaceChildren(c);
+    if (this.shown?.canvas !== c) {
+      this.el.replaceChildren(c);
+      free(this.shown?.canvas);
+    }
     this.shown = r;
     if (this.report) pdfFrame.current = { L: r.L, W: w.W, H: w.H };
   }
@@ -158,6 +173,8 @@ export class PageView {
     clearTimeout(this.timer);
     this.abort?.abort();
     this.want = null;
+    free(this.shown?.canvas);
+    this.shown = null;
   }
 }
 
@@ -182,6 +199,7 @@ export async function analyze(bytes, onpage) {
       await page.render({ canvas, viewport, annotationMode: 1 }).promise;
       crops.push(inkBox(canvas));
       const jpeg = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.82));
+      free(canvas);
       await onpage(n, jpeg, doc.numPages);
       page.cleanup();
     }
