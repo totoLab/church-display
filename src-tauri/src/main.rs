@@ -121,9 +121,16 @@ struct Core {
     /// Held for a whole backup, restore or sync round: they never run together.
     job: Mutex<()>,
     backups: std::path::PathBuf,
+    /// Read-only connection for what an operator waits on (open a song, search), so a sync merge holding `db` doesn't
+    /// stall it. `None` (tests): reads go through `db`. Same lock order as `db`.
+    read: Option<Mutex<Db>>,
 }
 
 impl Core {
+    fn reader(&self) -> std::sync::MutexGuard<'_, Db> {
+        self.read.as_ref().unwrap_or(&self.db).lock().unwrap()
+    }
+
     fn app(&self) -> &tauri::AppHandle {
         self.app.as_ref().expect("no app handle (tests only)")
     }
@@ -288,14 +295,15 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
 /// The active Bible, shared with the chapter on air (which keeps its own after a switch).
 type ActiveBible = Option<std::sync::Arc<BibleIndex>>;
 
-fn open_library(app: &tauri::App) -> Result<(Db, ActiveBible), Box<dyn std::error::Error>> {
+fn open_library(app: &tauri::App) -> Result<(Db, Db, ActiveBible), Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("library.sqlite");
     let db = Db::open(&path)?;
     let bible = db.bible()?.map(|b| std::sync::Arc::new(BibleIndex::new(b)));
     log::info!("library {path:?}: {} songs, machine {}", db.song_count()?, db.machine());
-    Ok((db, bible))
+    let read = Db::reader(&path)?;
+    Ok((db, read, bible))
 }
 
 fn main() {
@@ -329,7 +337,7 @@ fn main() {
             std::panic::set_hook(Box::new(|i| log::error!("panic: {i}")));
             let (tx, _) = broadcast::channel(16);
             let t = std::time::Instant::now();
-            let (db, bible) = open_library(app)?;
+            let (db, read, bible) = open_library(app)?;
             log::info!("library ready in {:?}", t.elapsed());
             let settings = db.settings()?;
             let output_monitor = settings.output_monitor.clone();
@@ -341,6 +349,7 @@ fn main() {
             let core = Arc::new(Core {
                 db: Mutex::new(db), bible: RwLock::new(bible), kick, live: Default::default(), settings: Mutex::new(settings), docs: Mutex::new(docs), assets,
                 tx, app: Some(app.handle().clone()), job: Mutex::new(()), backups: app.path().app_data_dir()?.join("backups"),
+                read: Some(Mutex::new(read)),
             });
             {
                 let mut l = core.live.lock().unwrap();

@@ -187,6 +187,14 @@ impl Db {
         Self::init(Connection::open(path)?)
     }
 
+    /// A second, read-only connection to the same file. With WAL it reads the last committed state while the main
+    /// connection is inside a write (a sync merge), so songs open and search without waiting for it. Never writes.
+    pub fn reader(path: &Path) -> Result<Self> {
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        Ok(Db { conn, machine: String::new(), clock: (0, 0) })
+    }
+
     #[cfg(test)]
     pub fn memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
