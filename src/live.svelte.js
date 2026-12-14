@@ -124,6 +124,7 @@ export function showPreview(p, i = p.index) {
 const role = location.hash === '#/remote' ? 'remote' : 'view';
 
 let ws, lostAt = 0;
+const seen = {};
 function connect() {
   ws = new WebSocket(`ws://${CORE}/ws?role=${role}`);
   ws.onopen = () => {
@@ -132,8 +133,15 @@ function connect() {
     if (lostAt) console.warn(`connection to the core back after ${Math.round((performance.now() - lostAt) / 1000)} s`);
     lostAt = 0;
   };
+  // Assign only the fields whose JSON changed: a new object per message would re-run everything that reads `slides` or
+  // `pdf` (and restart the projector's PDF prerender timer) on every sync-progress broadcast.
   ws.onmessage = (e) => {
-    Object.assign(live, JSON.parse(e.data), { videoAt: performance.now() });
+    const m = JSON.parse(e.data);
+    for (const k in m) {
+      const s = JSON.stringify(m[k]);
+      if (seen[k] !== s) ((seen[k] = s), (live[k] = m[k]));
+    }
+    live.videoAt = performance.now();
     showSync(live.sync.progress);
   };
   ws.onclose = () => {

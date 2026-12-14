@@ -51,6 +51,27 @@ test('PDF: the projector draws the page; fit, width, zoom and trim change what i
   await send({ cmd: 'pdf_view', zoom: 1, cx: 0.5, cy: 0.5 });
 });
 
+// A sync sends its progress many times a second, each time with the whole live state: that must not look like a change.
+test('PDF: the next page is still drawn ahead while the same state keeps arriving', async ({ page }) => {
+  await page.addInitScript(() => {
+    const make = document.createElement.bind(document);
+    window.canvases = 0;
+    document.createElement = (tag, o) => (tag === 'canvas' && window.canvases++, make(tag, o));
+  });
+  await page.routeWebSocket((url) => url.pathname === '/ws', (ws) => {
+    let last, timer;
+    ws.connectToServer().onMessage((m) => {
+      ws.send((last = m));
+      timer ??= setInterval(() => ws.send(last), 100);
+    });
+    ws.onClose(() => clearInterval(timer));
+  });
+  await send({ cmd: 'show_doc', hash: pdf, page: 0 });
+  await page.goto('/#/output');
+  await expect.poll(() => ink(page)).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => window.canvases), { timeout: 4000 }).toBeGreaterThan(1);
+});
+
 test('video: the projector plays, pauses and seeks as the state says', async ({ page }) => {
   await send({ cmd: 'show_doc', hash: vid });
   await page.goto('/#/output');
