@@ -86,6 +86,25 @@ test('Loghi: adding a logo lists it, with name, full screen and background; the 
   expect((await api('/api/settings')).settings.active_logo).toBe(''); // the list never picks the logo in use
 });
 
+test('Loghi: «Cambia immagine» replaces the picture of the same logo, keeping its name', async ({ page }) => {
+  await open(page, 'Loghi');
+  await page.locator('.lcard.add input[type=file]').setInputFiles({ name: 'vecchio.png', mimeType: 'image/png', buffer: png(40, 40, [0, 0, 250]) });
+  const logos = async () => (await api('/api/settings')).settings.logos;
+  await expect.poll(async () => (await logos()).some((l) => l.name === 'vecchio')).toBe(true);
+  const old = (await logos()).find((l) => l.name === 'vecchio');
+  const n = (await logos()).length;
+  const name = page.locator('.ledit .lname input');
+  await name.fill('Mio stemma');
+  await name.press('Tab');
+  await expect.poll(async () => (await logos()).find((l) => l.id === old.id)?.name).toBe('Mio stemma');
+  await page.locator('.ledit input[type=file]').setInputFiles({ name: 'nuovo.png', mimeType: 'image/png', buffer: png(40, 40, [0, 250, 0]) });
+  await expect.poll(async () => (await logos()).find((l) => l.id === old.id)?.image).not.toBe(old.image);
+  expect((await logos()).length).toBe(n);
+  expect((await logos()).find((l) => l.id === old.id).name).toBe('Mio stemma'); // the name stays
+  await expect(name).toHaveValue('Mio stemma');
+  await expect(page.locator('.lcard.cur b')).toHaveText('Mio stemma');
+});
+
 test('Importa: VideoPsalm songs the library lacks are added', async ({ page }) => {
   const vp = '{Text:"Raccolta import UI",Guid:"bk-ui",Songs:[{Guid:"ui-imp-1",ID:1,Text:"Importato UI uno",Verses:[{ID:1,Text:"riga uno"}]},{Guid:"ui-imp-2",ID:2,Text:"Importato UI due",Verses:[{ID:1,Text:"riga due"}]}]}';
   await page.route('https://api.getbible.net/**', (r) => r.fulfill({ json: {} }));

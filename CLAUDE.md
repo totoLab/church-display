@@ -60,7 +60,7 @@ Whenever code does something that can fail and the user would want to know why a
 - Backgrounds: solid colour and image.
 - Text effects per theme: weight, italic, ALL CAPS, outline (colour, width), shadow (colour, strength, blur, distance), alignment, vertical position, line and letter spacing, coloured band behind the text.
 - Blank screen and logo screen. At startup the projector shows a blank screen by default; Settings → Schermo picks blank, logo or theme background (per PC).
-- Logos are a library list (synced), not part of themes: each has a name, an image, a full-screen switch (whole image, never cropped; default: inside a margin) and a background (plain black by default, or the default theme's).
+- Logos are a library list (synced), not part of themes: each has a name, an image (replaceable with «Cambia immagine», same logo), a full-screen switch (whole image, never cropped; default: inside a margin) and a background (plain black by default, or the default theme's).
 - One logo is active, or «Nessun logo» (Logo then shows only the black/background). The list is managed only in Settings → Loghi, which never changes the active logo; the operator picks the active one from a ▾ in the bottom-right corner of the Logo button (which shows its thumbnail); the choice is per PC (like the monitor), not synced.
 - Slide transitions per theme: fade, fade-from-below or none, with adjustable duration (default fade, 0.4 s). Only the projector animates; previews cut.
 - On-screen reference fixed at the screen edge (never moves with the text): Bible verse with its translation, or song number, title and songbook. Per theme: show/hide, top/bottom, alignment, size.
