@@ -256,6 +256,16 @@
     curLogo = l.id;
     save();
   }
+  async function changeLogoImage(e) {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file || !activeLogo) return;
+    uploadError = '';
+    const r = await post('/api/assets', file);
+    if (r.error) return (uploadError = r.error);
+    activeLogo.image = r.hash;
+    save();
+  }
   // Settings only edits the list; which logo is active is picked live, from the Logo button (operator window or phone).
   let curLogo = $state('');
   let activeLogo = $derived(s?.logos.find((l) => l.id === curLogo) ?? s?.logos[0]);
@@ -675,6 +685,7 @@
           <label class="lname"><span class="cap">{t('Nome')}</span><input type="text" bind:value={activeLogo.name} onchange={save} /></label>
           <label class="chk"><input type="checkbox" bind:checked={activeLogo.full} onchange={save} />{t('A schermo intero')}</label>
           <label class="chk"><input type="checkbox" checked={!activeLogo.plain} onchange={(e) => ((activeLogo.plain = !e.currentTarget.checked), save())} />{t('Sfondo del tema predefinito (invece del nero)')}</label>
+          <label class="file"><Icon name="image" />{t('Cambia immagine')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={changeLogoImage} /></label>
           <span class="grow"></span>
           <button class="danger" onclick={() => removeLogo(activeLogo.id)}><Icon name="trash" />{t('Elimina')}</button>
         </div>
