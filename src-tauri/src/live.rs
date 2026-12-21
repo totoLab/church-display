@@ -203,11 +203,12 @@ impl Core {
 
     /// The active Bible changed here (switched, or updated by an import): reload it, and the chapter on air follows it
     /// to the same verse in the new translation.
-    pub(crate) fn bible_changed(&self) {
+    /// `keep_air`: the verse on air keeps the slides it has (the operator previews the new translation first).
+    pub(crate) fn bible_changed(&self, keep_air: bool) {
         let b = self.db.lock().unwrap().bible().ok().flatten();
         let mut l = self.live.lock().unwrap();
         *self.bible.write().unwrap() = b.map(BibleIndex::new);
-        if let (true, Some((book, chapter))) = (l.kind == Kind::Bible, l.chapter) {
+        if let (true, false, Some((book, chapter))) = (l.kind == Kind::Bible, keep_air, l.chapter) {
             let i = l.index;
             self.load_chapter(&mut l, book, chapter, Some(i));
         }
