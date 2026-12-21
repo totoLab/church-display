@@ -31,7 +31,8 @@ library synced over the internet. Tauri (Rust core + web UI). Windows at church,
   The phone remote is the same app served over HTTP — no second UI stack.
 - **Output windows:** one Tauri webview per output, fullscreen on a chosen monitor.
   Text auto-fits with CSS; the look comes from the active global theme (see Data model).
-- **Remote:** operator window shows a QR code with `http://<lan-ip>:<port>/remote`.
+- **Remote:** operator window shows a QR code with `http://<lan-ip>:<port>/remote`. A per-PC switch turns it off: the
+  server still listens on 0.0.0.0 (the PC's own windows use 127.0.0.1) but refuses every non-loopback request.
   No PIN, per your choice. Anyone on the church wifi can open it; a PIN toggle can come later.
 
 ## Data model
