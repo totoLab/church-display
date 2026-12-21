@@ -175,6 +175,17 @@ test('a chapter in preview follows a Bible switch made elsewhere, so what goes o
   });
 });
 
+test('typed words are searched again in the Bible made active elsewhere, so Enter shows a verse that has them', async ({ page }) => {
+  await withSecondBible(async () => {
+    await page.goto('/#/operator');
+    await page.locator('button[title="Ctrl 2"]').click();
+    await page.locator('#bible-ref').fill('altra');
+    await expect(page.locator('.say .err')).toBeVisible(); // not in this translation
+    await api('/api/bibles/use', { translation: 'Seconda UI' }); // the phone switches
+    await expect(page.locator('.hits button').first()).toContainText('altra');
+  });
+});
+
 test('going back from a chapter in preview puts the pickers back on the verse on air', async ({ page }) => {
   await page.goto('/#/operator');
   await page.locator('button[title="Ctrl 2"]').click();

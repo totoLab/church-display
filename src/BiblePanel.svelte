@@ -63,6 +63,7 @@
   let asked = '';
   $effect(() => {
     const q = ref.trim();
+    live.library; // another Bible made active elsewhere: ask again, in that one
     if (!q) {
       found = null;
       hits = [];
