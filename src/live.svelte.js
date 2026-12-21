@@ -13,12 +13,12 @@ export const api = (path, params) => {
   return fetch(`${base}${path}${qs}`).then((r) => r.json()).then(tr);
 };
 
-/** POST JSON (or a Blob, sent as-is) to a core endpoint. Non-2xx responses resolve to `{ error }`. */
+/** POST JSON (or a Blob or string, sent as-is) to a core endpoint. Non-2xx responses resolve to `{ error }`. */
 export const post = (path, body) =>
   fetch(`${base}${path}`, {
     method: 'POST',
-    headers: body instanceof Blob ? {} : { 'content-type': 'application/json' },
-    body: body instanceof Blob ? body : JSON.stringify(body),
+    headers: body instanceof Blob || typeof body === 'string' ? {} : { 'content-type': 'application/json' },
+    body: body instanceof Blob || typeof body === 'string' ? body : JSON.stringify(body),
   }).then(async (r) => (r.ok ? r.json() : { error: (await r.json().catch(() => null))?.error ?? t('errore {n}', { n: r.status }) })).then(tr);
 
 // Errors come from the core in Italian; show them in the UI language.
