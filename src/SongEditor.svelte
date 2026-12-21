@@ -60,9 +60,11 @@
     autoNum = true;
   }
 
+  let server = ''; // the song as the core last gave this editor (load or own save): anything else came from elsewhere
   async function load(sid) {
     const r = await api(`/api/songs/${encodeURIComponent(sid)}`);
     if (r.error) return (status = r.error);
+    server = JSON.stringify(r.song ?? null);
     history = r.history;
     deleted = !r.song;
     // A deleted song opens on its last version, ready to be restored.
@@ -73,6 +75,20 @@
     autoNum = false;
     pick = 0;
   }
+
+  // Changed or deleted elsewhere (sync, a restore, another window): reload it; with edits not saved yet, say so instead
+  // (saving then puts this version in its place; the other one stays in history).
+  $effect(() => {
+    live.library;
+    untrack(async () => {
+      const sid = song?.id;
+      if (!sid || status === 'saving') return;
+      const r = await api(`/api/songs/${encodeURIComponent(sid)}`);
+      if (r.error || song?.id !== sid || status === 'saving' || JSON.stringify(r.song ?? null) === server) return;
+      if (isDirty) status = t(ELSEWHERE);
+      else load(sid);
+    });
+  });
 
   // A new song only counts as changed once something is typed (the auto-filled number and songbook don't count).
   let isDirty = $derived(
@@ -133,6 +149,7 @@
       const r = await post('/api/songs', clean());
       if (r.error) return void ((failedAt = JSON.stringify(snap)), (status = r.error));
       song.id = snap.id = r.id;
+      server = JSON.stringify(r);
       saved = JSON.stringify(snap); // what was typed meanwhile still counts as a change
       autoNum = startNew = false;
       api(`/api/songs/${encodeURIComponent(r.id)}`).then((h) => h.history && song?.id === r.id && (history = h.history));
@@ -151,6 +168,7 @@
   });
 
   const COPIED = 'Copia creata in «{book}»: ora stai modificando la copia'; // i18n-keys
+  const ELSEWHERE = 'Questo canto è stato cambiato altrove. Salvando, la tua versione prende il suo posto (quella resta nella cronologia).'; // i18n-keys
   async function copyTo() {
     const b = copyBook.trim();
     if (!b) return;
