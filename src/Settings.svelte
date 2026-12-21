@@ -720,6 +720,13 @@
         </div>
       </section>
       <section class="group">
+        <h3><Icon name="phone" />{t('Telecomando')}<Scope who="pc" /></h3>
+        <div class="items">
+        <label class="chk"><input type="checkbox" checked={!live.remote_off} onchange={(e) => post('/api/remote', { on: e.currentTarget.checked })} />{t('I telefoni possono fare da telecomando')}</label>
+        <p class="hint sub">{t('Spento: i telefoni collegati si scollegano e nessuno dalla rete Wi‑Fi può aprire il telecomando.')}</p>
+        </div>
+      </section>
+      <section class="group">
         <h3><Icon name="eye" />{t('Anteprima')}<Scope who="phones" /></h3>
         <div class="items">
         <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
