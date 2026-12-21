@@ -175,3 +175,10 @@ only Chromium.
 
 ## A core that never starts in CI (GitHub runner)
 Symptom: `check-requirements` waits forever, the core prints nothing after a GTK `dbind-WARNING`. Cause (gdb on the runner): Tauri builds the config window before `setup`, and tao's `portal::theme()` blocks on a D-Bus call to the desktop portal that nobody on the runner's session bus answers. Fix: `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent` for steps that start a core, so the connection fails at once and tao falls back. Finding where a process is stuck in CI: `sudo gdb -batch -ex "thread apply all bt" -p <pid>`.
+
+## A Bible from a file that WebKit sends empty (flaky 422 in CI)
+Symptom: `Importa: a Bible from a file…` fails only in WebKit, now and then: the trace shows `POST /api/bibles` with
+`bodySize 0` and the core's «file non riconosciuto». `pickBible` cleared the `<input type="file">` before
+`await f.text()` and posted the text wrapped in a `Blob`. Now it reads the file first, then clears the input, and
+`post()` sends a string body as-is. Reading a CI trace: `gh run download <run> -n playwright-traces`, unzip `trace.zip`,
+the request/response are in `*-trace.network`, bodies in `resources/`.

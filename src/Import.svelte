@@ -49,14 +49,15 @@
 
   async function addBible(text, label) {
     say(t('Salvataggio di {name}…', { name: label }));
-    const r = await post('/api/bibles', new Blob([text], { type: 'application/json' }));
+    const r = await post('/api/bibles', text);
     if (r.error) return say(`${label}: ${r.error}`, true);
     say(t('«{name}» salvata ({n} versetti)', { name: r.translation, n: r.verses.toLocaleString(locale) }));
   }
   async function pickBible(e) {
-    const f = e.currentTarget.files[0];
-    e.currentTarget.value = '';
-    if (f) addBible(await f.text(), f.name);
+    const input = e.currentTarget, f = input.files[0];
+    const text = await f?.text(); // read before clearing: WebKit can lose the file's data once the input is reset
+    input.value = '';
+    if (f) addBible(text, f.name);
   }
   async function useBible(translation) {
     const r = await post('/api/bibles/use', { translation });
