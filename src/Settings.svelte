@@ -103,6 +103,10 @@
       if (!s) return;
       const r = await api('/api/settings');
       if (!unsaved() && JSON.stringify(r.settings) !== JSON.stringify(base)) adopt(r.settings);
+      // Lists fetched once would go stale, and «Ripristina» on one restores over what changed meanwhile.
+      if (versions) versions = (await api(`/api/themes/${encodeURIComponent(cur)}/history`)).filter((v) => v.theme);
+      if (deleted) deleted = await api('/api/themes/deleted');
+      books = await api('/api/songbooks');
     });
   });
 

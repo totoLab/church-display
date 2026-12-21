@@ -237,3 +237,19 @@ test('Loghi: «In uso» follows a logo picked elsewhere; deleting a logo never c
   await expect.poll(async () => (await api('/api/settings')).settings.logos.some((l) => l.id === 'uso-b')).toBe(false);
   expect(await active()).toBe('uso-b'); // even the one in use: it shows as no logo until the list has it again
 });
+
+test('Temi eliminati follows the library: a theme brought back elsewhere leaves the list, so it can’t be restored over', async ({ page }) => {
+  const gone = { ...before.themes[0], id: 'gone-ui', name: 'Tema sparito UI' };
+  await setSettings((s) => ({ themes: [...s.themes, gone] }));
+  await setSettings((s) => ({ themes: s.themes.filter((t) => t.id !== gone.id) }));
+  await open(page, 'Temi');
+  await page.getByRole('button', { name: 'Temi eliminati' }).click();
+  await expect(page.locator('.card.gone', { hasText: gone.name })).toBeVisible();
+  // Another PC restores it; its sync bumps the library (a song saved here does the same).
+  const { hlc } = (await api('/api/themes/deleted')).find((d) => d.theme.id === gone.id);
+  await api(`/api/themes/${gone.id}/restore`, { hlc });
+  await api('/api/songs', { id: '', title: 'Canto temi UI', book: 'Raccolta UI', number: 91, sections: [{ label: 'S1', text: 'x' }] });
+  await expect(page.locator('.card.gone', { hasText: gone.name })).toHaveCount(0);
+  await api(`/api/songs/${await songId('Canto temi UI')}/delete`, {});
+  await setSettings((s) => ({ themes: s.themes.filter((t) => t.id !== gone.id) }));
+});
