@@ -30,6 +30,25 @@ test('the app version sits in the bottom-left corner, under the tabs', async ({ 
   expect(b.y).toBeGreaterThan(tabs.y);
 });
 
+test('Generale: one column of groups, icon + plain title, settings hanging from a line, no boxes', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page, 'Generale');
+  const groups = page.locator('.page section.group');
+  await expect(groups).toHaveCount(5);
+  const xs = new Set();
+  for (const g of await groups.all()) {
+    await expect(g.locator('h3')).toHaveCount(1);
+    await expect(g).toHaveCSS('border-top-width', '0px');
+    await expect(g).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(g.locator('h3')).toHaveCSS('border-left-width', '0px');
+    await expect(g.locator('h3')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(g.locator('h3 > svg.icon:first-child')).toHaveCount(1);
+    await expect(g.locator('> .items')).toHaveCSS('border-left-width', '2px');
+    xs.add(Math.round((await g.boundingBox()).x));
+  }
+  expect(xs.size).toBe(1);
+});
+
 test('«Controlla ora» asks the core and says what it found', async ({ page }) => {
   let asked = 0;
   await page.route('**/api/update/check', (r) => (asked++, r.fulfill({ json: { found: false } })));
