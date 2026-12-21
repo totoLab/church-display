@@ -8,3 +8,8 @@ its picked chapter (`sel`), or else the on-air one: the subtitle (translation) d
 preview shows. A slide click sends `show_verse`, which loads with the new active Bible.
 Test: `tests/ui/preview.spec.js` «switching the Bible works like picking a chapter».
 Phones are unchanged (their panel has no `onpreview`).
+
+Follow-up bug: after the switch, going back (Esc / «Versetto in onda») left the picker on the new translation while
+the old one was on air (the switch had already changed the active Bible). `closePreview` in Operator.svelte now
+switches back to `live.subtitle` (keep_air) when the closed preview was a chapter in another translation.
+Test: «going back from a Bible switch in preview puts the picker back on the translation on air».

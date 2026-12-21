@@ -63,6 +63,12 @@
     preview = null;
     send({ cmd: 'show_verse', book, chapter, verse });
   }
+  /** Back to what is on air (Esc, «… in onda»). A chapter previewed in another translation came from a Bible switch:
+   *  going back undoes it, so the picker shows the translation on air again. */
+  function closePreview() {
+    if (preview?.kind === 'bible' && live.kind === 'bible' && preview.subtitle !== live.subtitle) post('/api/bibles/use', { translation: live.subtitle, keep_air: true });
+    preview = null;
+  }
   const previewDoc = (hash) => openPreview({ doc: hash });
   /** Double click on a document with preview on: straight on air, like songLive. */
   function docLive(hash) {
@@ -198,7 +204,7 @@
     // Preview open (editor closed): Enter puts the picked slide on air, Esc closes it. Not on a focused button, where Enter clicks it.
     if (preview && !editing && !ctrl && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SUMMARY') {
       if (e.key === 'Enter') return e.preventDefault(), goLive();
-      if (e.key === 'Escape') return e.preventDefault(), (preview = null);
+      if (e.key === 'Escape') return e.preventDefault(), closePreview();
     }
     // Esc with nothing to close: scroll the list back to the slide on air (the button above the title).
     if (e.key === 'Escape' && !preview && !editing && live.title) return e.preventDefault(), recenter++;
@@ -370,7 +376,7 @@
             <div class="titles">
               <!-- Back to what is on air (song or chapter) = the same as Esc; just the badge when nothing is on air. -->
               {#if live.slides.length}
-                <div class="backrow"><button class="back" title={live.title} onclick={() => (preview = null)}><Icon name="target" />{backText()}<small>Esc</small></button></div>
+                <div class="backrow"><button class="back" title={live.title} onclick={closePreview}><Icon name="target" />{backText()}<small>Esc</small></button></div>
               {:else}
                 <span class="badge"><Icon name="eye" />{t('ANTEPRIMA')}</span>
               {/if}
