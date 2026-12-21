@@ -350,6 +350,7 @@ fn main() {
             }
             core.live.lock().unwrap().sync = SyncState { state: if folder.is_empty() { SyncStatus::Off } else { SyncStatus::Ok }, folder, ..Default::default() };
             core.live.lock().unwrap().update.auto = core.db.lock().unwrap().update_auto()?;
+            core.live.lock().unwrap().remote_off = !core.db.lock().unwrap().remote_on()?;
             // Libraries from before sync, or from before several Bibles: log their Bibles once, so other PCs get them.
             let (unlogged, active) = core.db.lock().unwrap().unlogged_bibles()?;
             for t in unlogged {

@@ -376,6 +376,17 @@ try {
     check('remote: a phone can neither read the log, open its folder nor write to it', r.every((x) => x === 403), JSON.stringify(r));
   }
   else console.log('SKIP  remote: PC-only routes from a phone (no LAN address)');
+  if (lan) {
+    check('remote: a phone cannot switch the remote off', (await api(P, '/api/remote', { on: false })).status === 403);
+    await api(A, '/api/remote', { on: false });
+    await until(() => wa.state.phones === 0);
+    const off = (await api(P, '/api/songbooks')).status;
+    check('remote: switched off in Settings, phones are dropped and refused', wa.state.remote_off === true && wa.state.phones === 0 && off === 403, JSON.stringify({ off: wa.state.remote_off, phones: wa.state.phones, status: off }));
+    check('remote: switched off, the PC itself still works', (await api(A, '/api/songbooks')).status === 200);
+    await api(A, '/api/remote', { on: true });
+    await until(() => !wa.state.remote_off);
+    check('remote: back on, phones are served again', !wa.state.remote_off && (await api(P, '/api/songbooks')).status === 200);
+  }
   phone.close();
   wa.close(); wb.close();
 

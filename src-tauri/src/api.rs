@@ -24,23 +24,27 @@ pub(crate) struct WsQuery {
     role: Option<String>,
 }
 
-pub(crate) async fn ws(ws: WebSocketUpgrade, Query(q): Query<WsQuery>, State(core): State<Shared>) -> Response {
+pub(crate) async fn ws(ws: WebSocketUpgrade, axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, Query(q): Query<WsQuery>, State(core): State<Shared>) -> Response {
     let phone = q.role.as_deref() == Some("remote");
     ws.on_upgrade(move |s| async move {
         if phone {
             core.set_phones(1);
         }
-        client(s, core.clone()).await;
+        client(s, core.clone(), !peer.ip().is_loopback()).await;
         if phone {
             core.set_phones(-1);
         }
     })
 }
 
-pub(crate) async fn client(mut socket: WebSocket, core: Shared) {
+/// `lan`: a phone (not this PC's own windows): dropped as soon as the remote is switched off.
+pub(crate) async fn client(mut socket: WebSocket, core: Shared, lan: bool) {
     let mut rx = core.tx.subscribe();
     let mut out = Some(core.state_json());
     loop {
+        if lan && core.live.lock().unwrap().remote_off {
+            return;
+        }
         if let Some(s) = out.take() {
             if socket.send(Message::Text(s.into())).await.is_err() {
                 return;
@@ -760,6 +764,13 @@ pub(crate) async fn update_auto(State(core): State<Shared>, Json(b): Json<AutoBo
     ok()
 }
 
+pub(crate) async fn remote(State(core): State<Shared>, Json(b): Json<AutoBody>) -> Res {
+    core.db.lock().unwrap().set_remote_on(b.on)?;
+    core.live.lock().unwrap().remote_off = !b.on;
+    core.broadcast(); // phones connected now get dropped (see `client`)
+    ok()
+}
+
 pub(crate) async fn update_check(State(core): State<Shared>) -> Res {
     let found = update::check(&core).await.map_err(|e| {
         log::warn!("update check: {e}");
@@ -773,9 +784,9 @@ pub(crate) async fn update_install(State(core): State<Shared>) -> Res {
     ok()
 }
 
-/// POSTs that phones may not make: sync, backups and updates. (`/api/log`, GET included, is PC-only too: see `pc_only`.)
+/// POSTs that phones may not make: sync, backups, updates and switching the remote. (`/api/log`, GET included, is PC-only too: see `pc_only`.)
 pub(crate) fn local_only(path: &str) -> bool {
-    ["/api/sync/", "/api/backups", "/api/update/"].iter().any(|p| path.starts_with(p))
+    ["/api/sync/", "/api/backups", "/api/update/", "/api/remote"].iter().any(|p| path.starts_with(p))
 }
 
 /// A POST from a web page open in a browser on this PC also comes from loopback, and a form POST needs no preflight.
@@ -788,8 +799,12 @@ pub(crate) fn origin_ok(origin: Option<&[u8]>, host: Option<&[u8]>) -> bool {
 }
 
 /// Sync and backups change or wipe the whole library, an update restarts the app: only from this PC (its window talks to 127.0.0.1), never from a
-/// phone on the Wi-Fi (no PIN). In `vite` dev every request comes through the proxy, so this doesn't apply there.
-pub(crate) async fn pc_only(axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, req: Request, next: Next) -> Response {
+/// phone on the Wi-Fi (no PIN). With the remote switched off, nothing at all is served to the LAN.
+/// In `vite` dev every request comes through the proxy, so this doesn't apply there.
+pub(crate) async fn pc_only(State(core): State<Shared>, axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, req: Request, next: Next) -> Response {
+    if !peer.ip().is_loopback() && core.live.lock().unwrap().remote_off {
+        return ApiError::new(StatusCode::FORBIDDEN, "Telecomando disattivato sul PC (Impostazioni → Generale)").into_response();
+    }
     let p = req.uri().path();
     if req.method() == Method::POST && local_only(p) || p == "/api/log" || p.starts_with("/api/log/") {
         let h = req.headers();
@@ -856,6 +871,7 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/backups/{name}/restore", post(backup_restore))
         .route("/api/update/auto", post(update_auto))
         .route("/api/update/check", post(update_check))
+        .route("/api/remote", post(remote))
         .route("/api/update/install", post(update_install))
         .route("/api/sync/pick", post(sync_pick))
         .route("/api/sync/now", post(sync_now))
@@ -864,7 +880,7 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/sync/stop", post(sync_stop));
     #[cfg(debug_assertions)]
     let router = router.route("/api/debug", get(debug)).route("/api/debug/link", post(debug_link));
-    router.fallback(asset).layer(middleware::from_fn(app_cors)).layer(middleware::from_fn(pc_only)).layer(middleware::from_fn(log_errors)).with_state(core)
+    router.fallback(asset).layer(middleware::from_fn(app_cors)).layer(middleware::from_fn_with_state(core.clone(), pc_only)).layer(middleware::from_fn(log_errors)).with_state(core)
 }
 
 #[cfg(test)]
@@ -913,7 +929,7 @@ mod tests {
 
     #[test]
     fn phones_cannot_install_updates() {
-        assert!(super::local_only("/api/update/install") && super::local_only("/api/update/auto"));
+        assert!(super::local_only("/api/update/install") && super::local_only("/api/update/auto") && super::local_only("/api/remote"));
         assert!(!super::local_only("/api/songs"));
     }
 

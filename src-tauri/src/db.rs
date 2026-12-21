@@ -395,6 +395,15 @@ impl Db {
         self.set_meta("update_auto", if on { "1" } else { "0" })
     }
 
+    /// Phones may use this PC as a remote (Settings → Generale, per PC, default on).
+    pub fn remote_on(&self) -> Result<bool> {
+        Ok(self.meta("remote")?.as_deref() != Some("0"))
+    }
+
+    pub fn set_remote_on(&self, on: bool) -> Result<()> {
+        self.set_meta("remote", if on { "1" } else { "0" })
+    }
+
     /// Run `f` as one transaction: all its changes, or none if it fails.
     pub fn atomic<T>(&mut self, f: impl FnOnce(&mut Db) -> std::result::Result<T, String>) -> std::result::Result<T, String> {
         self.conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;

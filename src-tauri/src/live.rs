@@ -43,6 +43,8 @@ pub(crate) struct Live {
     pub(crate) phones: usize,
     /// This PC's LAN IP, for the remote's QR. Changes when the PC switches adapter (Wi-Fi ↔ cable, hotspot).
     pub(crate) ip: String,
+    /// Remote switched off on this PC (Settings → Generale): phones are dropped and refused.
+    pub(crate) remote_off: bool,
     /// Song on air (id), so the operator can open it in the editor.
     pub(crate) song_id: String,
     /// Bumped on every song edit, delete or restore, and when sync brings in songs, themes or a Bible:
