@@ -225,3 +225,5 @@ Newest first. One line of decision, one line of why.
 - 2026-12-14: The client applies only the live fields whose JSON changed. Why: sync resends the whole state many times a round.
 - 2026-12-14: Projector backgrounds (blur included) are drawn once at window size. Why: WebKitGTK on the CPU redoes blur and scaling on every fade frame; it has no canvas `filter`.
 - 2026-12-14: Theme and logo images are scaled to 3840 px on their long side at upload.
+- 2026-12-14: PDF Next does not wait for the page being drawn ahead; it draws it again (~250 ms, within the limit). Why: making Next wait for the drawing in progress was tried and gained nothing.
+- 2026-12-14: DMABUF stays off although fades are smoother with it. Why: video showed no picture on the dev PC, and on the 7 GB laptop a heavy PDF ran the machine out of memory (iGPU buffers; emptying canvases to 0×0 didn't help).
