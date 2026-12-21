@@ -41,4 +41,7 @@ Found and fixed:
 - Settings → Temi eliminati and Cronologia were fetched once: after another PC brought a theme back and edited it,
   «Ripristina» from the stale list put the old version over those edits. They are fetched again on a `library` bump,
   with the songbook list (Tema per contenuto; only looked wrong). Test: settings.spec.js «Temi eliminati follows…».
-Left as they are (look only, the core decides): the import screen's "new/present" counts for a chosen songbook file.
+- Settings → Importa: the "new / already present" counts of a chosen songbook file are counted again on a `library`
+  bump, so the button says what will really be added (the core always skipped present songs: it only looked wrong).
+  Test: settings.spec.js «Importa: the counts follow…».
+Not a copy: a document in preview shows plain page thumbnails, not its layout or margins, so nothing there goes stale.
