@@ -187,3 +187,19 @@ test('going back from a chapter in preview puts the pickers back on the verse on
   await expect(page.locator('.grid.chap button.primary')).toHaveText('1');
   await expect(page.locator('.grid.vers button.on')).toHaveText('1');
 });
+
+test('a song in preview follows edits made elsewhere, and closes when the song is deleted', async ({ page }) => {
+  const song = await api('/api/songs', { id: '', title: 'Canto mutevole', book: 'Raccolta UI', number: 90, sections: [{ label: 'S1', text: 'prima' }, { label: 'S2', text: 'versione vecchia' }] });
+  try {
+    await page.goto('/#/operator');
+    await openBook(page);
+    await page.locator('.left button.song', { hasText: 'Canto mutevole' }).click();
+    await expect(page.locator('.mid button.card').nth(1)).toContainText('versione vecchia');
+    await api('/api/songs', { ...song, sections: [song.sections[0], { label: 'S2', text: 'versione nuova' }] }); // sync, a restore…
+    await expect(page.locator('.mid button.card').nth(1)).toContainText('versione nuova');
+    await api(`/api/songs/${song.id}/delete`, {});
+    await expect(page.locator('.mid h1')).toHaveText(/Salmi/); // nothing left to put on air: back to what is on air
+  } finally {
+    await api(`/api/songs/${song.id}/delete`, {});
+  }
+});

@@ -60,6 +60,15 @@ export async function loadPreview(params) {
   if (r.error) return null;
   return isOnAir(r) ? null : r;
 }
+/**
+ * Preview `p` laid out again after the library changed (a song edited or deleted, another Bible made active), on the
+ * slide picked; null if it is gone or now on air. Documents are not in the library: `p` itself.
+ */
+export async function reloadPreview(p) {
+  if (p.kind === 'pdf' || p.kind === 'video') return p;
+  const r = await loadPreview(p.kind === 'song' ? { song: p.song_id } : { book: p.book, chapter: p.chapter, verse: p.index + 1 });
+  return r && { ...r, index: Math.min(p.index, r.slides.length - 1) };
+}
 /** Whether the song, chapter or PDF of preview `p` is the one on air. */
 export const isOnAir = (p) => live.kind === p.kind && (p.kind === 'song' ? live.song_id === p.song_id : p.kind === 'pdf' || p.kind === 'video' ? (live.pdf ?? live.video)?.hash === p.hash : live.title === p.title && live.subtitle === p.subtitle);
 /** Label of the button that closes a preview, by what is on air. */

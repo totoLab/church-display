@@ -4,7 +4,7 @@
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick, untrack } from 'svelte';
-  import { live, send, assetUrl, api, post, liveKey, awayPrompt, loadPreview, leftPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
+  import { live, send, assetUrl, api, post, liveKey, awayPrompt, loadPreview, reloadPreview, leftPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import { panned } from './pdfmath.js';
   import DocsPanel from './DocsPanel.svelte';
@@ -90,10 +90,17 @@
   $effect(() => {
     if (!live.preview) preview = null;
   });
-  // The active Bible changed (here, a phone, sync): a chapter in preview follows, so a click puts on air what is shown.
+  // The library changed (here, a phone, sync, a restore): a song or chapter in preview follows (another Bible made active, a
+  // song edited) or closes (deleted), so a click puts on air what is shown. A pick made meanwhile wins.
   $effect(() => {
     live.library;
-    untrack(() => preview?.kind === 'bible' && openPreview({ book: preview.book, chapter: preview.chapter, verse: preview.index + 1 }));
+    untrack(async () => {
+      const p = preview;
+      if (!p) return;
+      const mine = previewSeq;
+      const r = await reloadPreview(p);
+      if (mine === previewSeq && preview === p) preview = r;
+    });
   });
 
   // Themes for the live picker; reloaded when Settings closes and when sync brings in theme changes.
