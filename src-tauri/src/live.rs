@@ -4,6 +4,7 @@ use crate::settings::{Logo, Settings, Theme};
 use crate::window::place_output;
 use crate::{docs, import, sync, update, util, Core, Round, SyncState, LOG_ROUNDS};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Clone, Serialize, Default)]
 pub(crate) struct Slide {
@@ -54,6 +55,9 @@ pub(crate) struct Live {
     /// Bible only: the chapter on screen, so Next/Prev can roll into the next/previous one.
     #[serde(skip)]
     pub(crate) chapter: Option<(u8, u16)>,
+    /// Bible only: the translation the chapter on air comes from (Next/Prev stay in it).
+    #[serde(skip)]
+    pub(crate) bible: Option<Arc<BibleIndex>>,
     /// The theme on air: the operator's live choice, else the content's default (see `Settings::theme_for`).
     pub(crate) theme: Theme,
     /// This PC's preview setting: the operator window and the phones open a pick off air first.
@@ -143,22 +147,8 @@ impl Core {
 
     /// Put a Bible chapter on the live state, pointing at `index`.
     pub(crate) fn load_chapter(&self, l: &mut Live, book: u8, chapter: u16, index: Option<usize>) -> bool {
-        let bible = self.bible.read().unwrap();
-        let Some(b) = bible.as_ref() else { return false };
-        let Some(verses) = b.chapter(book, chapter) else { return false };
-        let name = b.book_name(book);
-        l.kind = Kind::Bible;
-        l.title = format!("{name} {chapter}");
-        l.subtitle = b.translation.clone();
-        l.slides = verses
-            .iter()
-            .map(|v| Slide { label: format!("{}:{}", v.2, v.3), text: v.4.clone(), reference: format!("{name} {}:{} ({})", v.2, v.3, b.translation) })
-            .collect();
-        l.index = index.unwrap_or(l.slides.len() - 1).min(l.slides.len() - 1);
-        l.chapter = Some((book, chapter));
-        l.pdf = None;
-        l.video = None;
-        true
+        let Some(b) = self.bible.read().unwrap().clone() else { return false };
+        load_chapter_from(l, b, book, chapter, index)
     }
 
     /// Put a song's slides on the live state (index, blank and theme are up to the caller).
@@ -207,7 +197,7 @@ impl Core {
     pub(crate) fn bible_changed(&self, keep_air: bool) {
         let b = self.db.lock().unwrap().bible().ok().flatten();
         let mut l = self.live.lock().unwrap();
-        *self.bible.write().unwrap() = b.map(BibleIndex::new);
+        *self.bible.write().unwrap() = b.map(|b| BibleIndex::new(b).into());
         if let (true, false, Some((book, chapter))) = (l.kind == Kind::Bible, keep_air, l.chapter) {
             let i = l.index;
             self.load_chapter(&mut l, book, chapter, Some(i));
@@ -220,7 +210,7 @@ impl Core {
     /// Bring in what a sync round merged. What is on air keeps its slides (as after a local save); only its theme follows.
     pub(crate) fn synced(&self, o: sync::Outcome) {
         if let Some(b) = o.bible {
-            *self.bible.write().unwrap() = Some(BibleIndex::new(b));
+            *self.bible.write().unwrap() = Some(BibleIndex::new(b).into());
         }
         if o.touched.settings {
             let s = self.db.lock().unwrap().settings().unwrap_or_default();
@@ -275,16 +265,18 @@ impl Core {
                 Cmd::Next if l.index + 1 < l.slides.len() => l.index += 1,
                 Cmd::Next => {
                     // Past the last verse: continue into the next chapter (or book).
-                    let next = l.chapter.and_then(|(b, c)| self.bible.read().unwrap().as_ref()?.next_chapter(b, c));
-                    if let Some((b, c)) = next {
-                        self.load_chapter(&mut l, b, c, Some(0));
+                    if let (Some((b, c)), Some(bible)) = (l.chapter, l.bible.clone()) {
+                        if let Some((b, c)) = bible.next_chapter(b, c) {
+                            load_chapter_from(&mut l, bible, b, c, Some(0));
+                        }
                     }
                 }
                 Cmd::Prev if l.index > 0 => l.index -= 1,
                 Cmd::Prev => {
-                    let prev = l.chapter.and_then(|(b, c)| self.bible.read().unwrap().as_ref()?.prev_chapter(b, c));
-                    if let Some((b, c)) = prev {
-                        self.load_chapter(&mut l, b, c, None);
+                    if let (Some((b, c)), Some(bible)) = (l.chapter, l.bible.clone()) {
+                        if let Some((b, c)) = bible.prev_chapter(b, c) {
+                            load_chapter_from(&mut l, bible, b, c, None);
+                        }
                     }
                 }
                 Cmd::Goto { index } if index < l.slides.len() => {
@@ -410,6 +402,26 @@ impl Core {
     }
 }
 
+/// Put a chapter of Bible `b` on the live state, pointing at `index`; the state keeps `b`, so Next/Prev roll into
+/// the next chapter in the translation on air even after another Bible becomes active.
+fn load_chapter_from(l: &mut Live, b: Arc<BibleIndex>, book: u8, chapter: u16, index: Option<usize>) -> bool {
+    let Some(verses) = b.chapter(book, chapter) else { return false };
+    let name = b.book_name(book);
+    l.kind = Kind::Bible;
+    l.title = format!("{name} {chapter}");
+    l.subtitle = b.translation.clone();
+    l.slides = verses
+        .iter()
+        .map(|v| Slide { label: format!("{}:{}", v.2, v.3), text: v.4.clone(), reference: format!("{name} {}:{} ({})", v.2, v.3, b.translation) })
+        .collect();
+    l.index = index.unwrap_or(l.slides.len() - 1).min(l.slides.len() - 1);
+    l.chapter = Some((book, chapter));
+    l.pdf = None;
+    l.video = None;
+    l.bible = Some(b);
+    true
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -430,7 +442,7 @@ pub(crate) mod tests {
         let dir = std::env::temp_dir().join(format!("cd-live-{}-{:?}", std::process::id(), std::thread::current().id()));
         Core {
             db: Mutex::new(db),
-            bible: RwLock::new(Some(bible)),
+            bible: RwLock::new(Some(bible.into())),
             kick: mpsc::channel().0,
             live: Default::default(),
             settings: Mutex::new(Settings::default()),
@@ -459,6 +471,20 @@ pub(crate) mod tests {
         assert_eq!(at(&c), ("Giovanni 2".into(), 2));
         c.apply(Cmd::Goto { index: 99 }); // out of range: nothing changes
         assert_eq!(at(&c).1, 2);
+    }
+
+    #[test]
+    fn verses_roll_over_in_the_translation_on_air() {
+        let c = core();
+        c.apply(Cmd::ShowVerse { book: 43, chapter: 1, verse: 3 });
+        // Another Bible becomes active (a switch with preview on, or sync) while the verse is on air.
+        let verses = (1..=3).flat_map(|ch| (1..=3).map(move |v| Verse(43, "Giovanni".into(), ch, v, format!("altra {ch}:{v}")))).collect();
+        *c.bible.write().unwrap() = Some(BibleIndex::new(Bible { translation: "T2".into(), verses }).into());
+        c.apply(Cmd::Next);
+        c.apply(Cmd::Prev);
+        c.apply(Cmd::Next);
+        let l = c.live.lock().unwrap();
+        assert_eq!((l.title.as_str(), l.subtitle.as_str(), l.slides[0].text.as_str()), ("Giovanni 2", "T", "Giovanni 2:1"));
     }
 
     #[test]
