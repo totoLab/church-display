@@ -20,7 +20,13 @@
   let books = $state([]);
   // A language change reloads the app: it leaves the open tab in sessionStorage so we come back to it (see Operator).
   const REOPEN = 'churchdisplay-reopen';
-  let tab = $state(take(REOPEN) || 'themes'); // themes | defaults | output | sync | import | general
+  // Opens on the last tab used on this PC (Generale the first time).
+  const LAST_TAB = 'churchdisplay-settings-tab';
+  // The nav, in order: id, icon, label (a language change reloads the app, so the labels are read once).
+  const NAV = [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['logos', 'image', t('Loghi')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]];
+  const TABS = NAV.map(([id]) => id);
+  let tab = $state([take(REOPEN), (() => { try { return localStorage.getItem(LAST_TAB); } catch { return null; } })()].find((t) => TABS.includes(t)) || TABS[0]);
+  $effect(() => { try { localStorage.setItem(LAST_TAB, tab); } catch {} });
   function take(key) {
     try { const v = sessionStorage.getItem(key); sessionStorage.removeItem(key); return v; } catch { return null; }
   }
@@ -392,7 +398,6 @@
   }
 
   // Alt 1…8 picks a tab, Alt ← / → steps through them (not in a field, where Option ← → jumps by word on a Mac).
-  const TABS = ['general', 'themes', 'defaults', 'logos', 'output', 'sync', 'import', 'backups'];
   function onkey(e) {
     const mod = isMod(e);
     if (e.key === 'Escape' && (big || menuOpen || confirmDelete || askLeave)) return e.preventDefault(), (big = menuOpen = confirmDelete = askLeave = false);
@@ -464,7 +469,7 @@
 
   <div class="body">
   <nav>
-    {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['logos', 'image', t('Loghi')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]] as [id, icon, label], i (id)}
+    {#each NAV as [id, icon, label], i (id)}
       <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Alt {i + 1}</small></button>
     {/each}
     <small class="app-version">ChurchDisplay {__APP_VERSION__}</small>
