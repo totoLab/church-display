@@ -215,3 +215,25 @@ test('Backup: restoring a backup from the page brings the library back', async (
   expect((await api('/api/backups')).list.some((b) => b.kind === 'restore')).toBe(true);
   await api(`/api/songs/${id}/delete`, {});
 });
+
+test('Loghi: «In uso» follows a logo picked elsewhere; deleting a logo never changes the one in use', async ({ page }) => {
+  const image = (await api('/api/assets', png(4, 4, [200, 0, 0]))).hash;
+  const logo = (id, name) => ({ id, name, image, full: false, plain: true });
+  await setSettings((s) => ({ logos: [...s.logos, logo('uso-a', 'Logo uso A'), logo('uso-b', 'Logo uso B')] }));
+  await api('/api/logo', { active: 'uso-a' });
+  const active = async () => (await api('/api/settings')).settings.active_logo;
+  await open(page, 'Loghi');
+  const card = (name) => page.locator('.lcard', { hasText: name });
+  await expect(card('Logo uso A')).toContainText('In uso');
+  await api('/api/logo', { active: 'uso-b' }); // the phone picks another one
+  await expect(card('Logo uso B')).toContainText('In uso');
+  await expect(card('Logo uso A')).not.toContainText('In uso');
+  await card('Logo uso A').click();
+  await page.getByRole('button', { name: 'Elimina', exact: true }).click();
+  await expect.poll(async () => (await api('/api/settings')).settings.logos.some((l) => l.id === 'uso-a')).toBe(false);
+  expect(await active()).toBe('uso-b'); // the phone's pick stays
+  await card('Logo uso B').click();
+  await page.getByRole('button', { name: 'Elimina', exact: true }).click();
+  await expect.poll(async () => (await api('/api/settings')).settings.logos.some((l) => l.id === 'uso-b')).toBe(false);
+  expect(await active()).toBe('uso-b'); // even the one in use: it shows as no logo until the list has it again
+});
