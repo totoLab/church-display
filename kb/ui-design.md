@@ -78,7 +78,10 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
    out with the same `load_song`/`load_chapter` as on air) and is local to that operator window (or phone). Picking the item that
    is already on air shows the on-air list, not a preview. A double click on a song in the left panel skips the
    preview and puts it on air. The phone follows the PC's setting: a pick opens in its In onda tab (ANTEPRIMA badge in the
-   header, «… in onda» button), a tapped slide goes on air; the In onda tab button closes it.
+   header, «… in onda» button), a tapped slide goes on air; the In onda tab button closes it. Switching the Bible
+   with preview on (PC) is a chapter pick: `POST /api/bibles/use` with `keep_air` leaves the on-air slides alone and
+   answers the on-air chapter; the panel previews its own picked chapter, or else that one, in the new translation. Going back (Esc, «Versetto in onda») from a
+   chapter previewed in another translation than the one on air switches back to the on-air one (`closePreview`).
    On air, a 3 px progress line sits above the list (`.progress` in `theme.css`; hidden in preview).
    Without preview: title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.

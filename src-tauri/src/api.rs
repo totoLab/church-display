@@ -201,7 +201,7 @@ pub(crate) async fn add_bible(State(core): State<Shared>, body: String) -> Res {
     let b = import::any_bible(&body).map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
     let hash = sync::bible_asset(&core.assets, &b)?;
     core.db.lock().unwrap().add_bible(&b, &hash)?;
-    core.bible_changed();
+    core.bible_changed(false);
     let _ = core.kick.send(false);
     Ok(Json(serde_json::json!({ "translation": b.translation, "verses": b.verses.len() })))
 }
@@ -209,22 +209,30 @@ pub(crate) async fn add_bible(State(core): State<Shared>, body: String) -> Res {
 #[derive(Deserialize)]
 pub(crate) struct BibleName {
     translation: String,
+    /// Operator with preview on: the verse on air keeps its translation until a slide is put on air again.
+    #[serde(default)]
+    keep_air: bool,
 }
 
 pub(crate) async fn use_bible(State(core): State<Shared>, Json(q): Json<BibleName>) -> Res {
     if !core.db.lock().unwrap().use_bible(&q.translation, true)? {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Bibbia non trovata"));
     }
-    core.bible_changed();
+    // The chapter on air, for the operator to open in preview in the new translation.
+    let air = {
+        let l = core.live.lock().unwrap();
+        l.chapter.filter(|_| l.kind == Kind::Bible).map(|(book, chapter)| serde_json::json!({ "book": book, "chapter": chapter, "verse": l.index + 1 }))
+    };
+    core.bible_changed(q.keep_air);
     let _ = core.kick.send(false);
-    ok()
+    Ok(Json(serde_json::json!({ "ok": true, "air": air })))
 }
 
 pub(crate) async fn delete_bible(State(core): State<Shared>, Json(q): Json<BibleName>) -> Res {
     if !core.db.lock().unwrap().delete_bible(&q.translation, true)? {
         return Err(ApiError::new(StatusCode::CONFLICT, "la Bibbia in uso non si può eliminare: scegline prima un'altra"));
     }
-    core.bible_changed();
+    core.bible_changed(false);
     let _ = core.kick.send(false);
     ok()
 }

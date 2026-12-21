@@ -35,8 +35,13 @@
     });
     api('/api/bibles').then((l) => (saved = l));
   });
-  // The verse on air follows to the new translation.
-  const switchTo = (translation) => post('/api/bibles/use', { translation });
+  // The verse on air follows to the new translation; with preview on it stays as it is and, like picking a chapter,
+  // the chapter picked here (or else the one on air) opens in preview in the new translation.
+  async function switchTo(translation) {
+    const r = await post('/api/bibles/use', { translation, keep_air: !!onpreview });
+    const at = sel.chapter ? sel : r?.air;
+    if (onpreview && at) onpreview(at.book, at.chapter, at.verse);
+  }
 
   // Typed reference → resolved name, live as you type. The last answer stays on screen until the next one arrives
   // (clearing it on every key made the line blink); `asked` says which text it answers, so Enter never shows a stale one.
