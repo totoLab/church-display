@@ -4,7 +4,7 @@
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick } from 'svelte';
-  import { live, send, assetUrl, api, post, liveKey, awayPrompt, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
+  import { live, send, assetUrl, api, post, liveKey, awayPrompt, loadPreview, leftPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import { panned } from './pdfmath.js';
   import DocsPanel from './DocsPanel.svelte';
@@ -63,10 +63,9 @@
     preview = null;
     send({ cmd: 'show_verse', book, chapter, verse });
   }
-  /** Back to what is on air (Esc, «… in onda»). A chapter previewed in another translation came from a Bible switch:
-   *  going back undoes it, so the picker shows the translation on air again. */
+  /** Back to what is on air (Esc, «… in onda»); undoes a Bible switch made for the preview. */
   function closePreview() {
-    if (preview?.kind === 'bible' && live.kind === 'bible' && preview.subtitle !== live.subtitle) post('/api/bibles/use', { translation: live.subtitle, keep_air: true });
+    leftPreview();
     preview = null;
   }
   const previewDoc = (hash) => openPreview({ doc: hash });

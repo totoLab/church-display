@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, post, assetUrl, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
+  import { live, send, post, assetUrl, loadPreview, leftPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
@@ -42,6 +42,7 @@
   function closePreview() {
     previewSeq++;
     preview = null;
+    leftPreview();
     recenter++;
   }
   $effect(() => {

@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { send, api, post, live } from './live.svelte.js';
+  import { send, api, live, useBible } from './live.svelte.js';
   import { MediaQuery } from 'svelte/reactivity';
   import { tick } from 'svelte';
 
@@ -38,7 +38,7 @@
   // The verse on air follows to the new translation; with preview on it stays as it is and, like picking a chapter,
   // the chapter picked here (or else the one on air) opens in preview in the new translation.
   async function switchTo(translation) {
-    const r = await post('/api/bibles/use', { translation, keep_air: !!onpreview });
+    const r = await useBible(translation, !!onpreview);
     const at = sel.chapter ? sel : r?.air;
     if (onpreview && at) onpreview(at.book, at.chapter, at.verse);
   }
