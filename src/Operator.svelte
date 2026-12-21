@@ -3,7 +3,7 @@
   import LiveStatus from './LiveStatus.svelte';
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { live, send, assetUrl, api, post, liveKey, awayPrompt, loadPreview, leftPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import { panned } from './pdfmath.js';
@@ -89,6 +89,11 @@
   });
   $effect(() => {
     if (!live.preview) preview = null;
+  });
+  // The active Bible changed (here, a phone, sync): a chapter in preview follows, so a click puts on air what is shown.
+  $effect(() => {
+    live.library;
+    untrack(() => preview?.kind === 'bible' && openPreview({ book: preview.book, chapter: preview.chapter, verse: preview.index + 1 }));
   });
 
   // Themes for the live picker; reloaded when Settings closes and when sync brings in theme changes.

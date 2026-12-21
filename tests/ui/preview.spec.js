@@ -159,3 +159,18 @@ test('a Bible switch from elsewhere (sync, another device) is never undone by go
     expect((await state()).subtitle).toBe(was);
   });
 });
+
+test('a chapter in preview follows a Bible switch made elsewhere, so what goes on air is what was shown', async ({ page }) => {
+  await withSecondBible(async () => {
+    await page.goto('/#/operator');
+    await page.locator('button[title="Ctrl 2"]').click();
+    await page.locator('.books button[title="Giovanni"]').click();
+    await page.locator('.grid.chap button', { hasText: /^2$/ }).click();
+    await page.locator('.grid.vers button', { hasText: /^1$/ }).click();
+    await expect(page.locator('.mid h1')).toHaveText('Giovanni 2');
+    await api('/api/bibles/use', { translation: 'Seconda UI' }); // the phone switches
+    await expect(page.locator('.mid .titles span')).toHaveText('Seconda UI');
+    await page.locator('.mid button.card').nth(2).click();
+    await expect.poll(async () => [(await state()).title, (await state()).subtitle, (await state()).index]).toEqual(['Giovanni 2', 'Seconda UI', 2]);
+  });
+});

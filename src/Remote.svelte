@@ -1,6 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
+  import { untrack } from 'svelte';
   import { live, send, post, assetUrl, loadPreview, leftPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import SongsPanel from './SongsPanel.svelte';
@@ -47,6 +48,11 @@
   }
   $effect(() => {
     if (!live.preview) preview = null;
+  });
+  // The active Bible changed (here, the PC, sync): a chapter in preview follows, so a tap puts on air what is shown.
+  $effect(() => {
+    live.library;
+    untrack(() => preview?.kind === 'bible' && openPreview({ book: preview.book, chapter: preview.chapter, verse: preview.index + 1 }));
   });
   const FIT_NAMES = { fit: t('Adatta'), fill: t('Riempi'), width: t('Larghezza') };
   let pdf = $derived(live.kind === 'pdf' ? live.pdf : null);
