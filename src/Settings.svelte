@@ -712,6 +712,14 @@
         </div>
       </section>
       <section class="group">
+        <h3><Icon name="eye" />{t('Anteprima')}</h3>
+        <div class="items">
+        <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
+        <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
+        <p class="hint sub">{t('Lo vedi nella colonna centrale (sul telefono, nella scheda In onda); lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
+        </div>
+      </section>
+      <section class="group">
         <h3><Icon name="save" />{t('Salvataggio automatico')}</h3>
         <div class="items">
         <p class="hint">{t('Vale solo per questo PC.')}</p>
@@ -729,14 +737,6 @@
         <p class="hint sub">{t('Quando c’è una versione nuova compare in basso a sinistra. Si installa solo se lo chiedi.')}</p>
         <div class="actions"><button disabled={checking} onclick={checkUpdate}><Icon name="refresh" />{checking ? t('Controllo in corso…') : t('Controlla ora')}</button></div>
         {#if checkResult}<p class="hint" role="status">{checkResult}</p>{/if}
-        </div>
-      </section>
-      <section class="group">
-        <h3><Icon name="eye" />{t('Anteprima')}</h3>
-        <div class="items">
-        <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
-        <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
-        <p class="hint sub">{t('Lo vedi nella colonna centrale (sul telefono, nella scheda In onda); lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
         </div>
       </section>
       <section class="group">
