@@ -129,6 +129,22 @@ const CATALOG = {
   ita2: { abbreviation: 'ita2', translation: 'Diodati Prova', lang: 'it', language: 'Italian', distribution_license: 'Public Domain' },
   kjv: { abbreviation: 'kjv', translation: 'King James Prova', lang: 'en', language: 'English', distribution_license: 'Public Domain' },
 };
+test('Importa: the counts follow songs added elsewhere while the file is chosen', async ({ page }) => {
+  const vp = (songs) => `{Text:"Raccolta conta UI",Guid:"bk-conta",Songs:[${songs.join(',')}]}`;
+  const run = Date.now(); // deleted songs still count as present: new ids each run
+  const a = `{Guid:"ui-conta-1-${run}",ID:1,Text:"Conta UI uno",Verses:[{ID:1,Text:"riga"}]}`;
+  const b = `{Guid:"ui-conta-2-${run}",ID:2,Text:"Conta UI due",Verses:[{ID:1,Text:"riga"}]}`;
+  await page.route('https://api.getbible.net/**', (r) => r.fulfill({ json: {} }));
+  await open(page, 'Importa');
+  await page.locator('input[type=file][multiple]').setInputFiles({ name: 'conta.json', mimeType: 'application/json', buffer: Buffer.from(vp([a, b])) });
+  const go = page.getByRole('button', { name: /Importa \d+ cant/ });
+  await expect(go).toHaveText(/Importa 2 canti/);
+  await api('/api/import/songs', { files: [{ text: vp([a]), book: '' }], apply: true }); // another PC (or window) adds one
+  await expect(page.locator('.file', { hasText: 'conta.json' })).toContainText('1 già presente');
+  await expect(go).toHaveText(/Importa 1 canto/);
+  for (const t of ['Conta UI uno', 'Conta UI due']) if (await songId(t)) await api(`/api/songs/${await songId(t)}/delete`, {});
+});
+
 test('Importa: the getBible list is filtered by language, Italian first', async ({ page }) => {
   await page.route('https://api.getbible.net/v2/translations.json', (r) => r.fulfill({ json: CATALOG }));
   await open(page, 'Importa');

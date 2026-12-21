@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import { t, plural, locale, lang as uiLang } from './i18n.js';
   import { api, post, live } from './live.svelte.js';
+  import { untrack } from 'svelte';
 
   // Settings → Importa. Songs: VideoPsalm songbooks, only songs the library lacks are added. Bibles: several are kept,
   // one is in use; new ones come from a file or from getBible (public domain, downloaded by this window).
@@ -25,6 +26,11 @@
     if (r.error) return (songMsg = r.error);
     r.files.forEach((x, i) => Object.assign(files[i], x, { book: files[i].book || x.name || '', use: files[i].use && !x.error && x.new > 0 }));
   }
+  // Songs added elsewhere meanwhile (sync, another window): count again, so the button says what will really be added.
+  $effect(() => {
+    live.library;
+    untrack(() => files.length && preview());
+  });
   let toAdd = $derived(files.filter((f) => f.use).reduce((n, f) => n + f.new, 0));
   async function importSongs() {
     busy = true;
