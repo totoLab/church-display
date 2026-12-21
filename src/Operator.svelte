@@ -356,7 +356,7 @@
     <section class="left">
       <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
       <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={live.preview ? previewSong : null} onlive={songLive} current={editing?.id ?? preview?.song_id ?? ''} /></div>
-      <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={live.preview ? previewVerse : null} onlive={verseLive} /></div>
+      <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={live.preview ? previewVerse : null} onlive={verseLive} previewing={!!preview} /></div>
       <div class="pane" hidden={tab !== 'docs'}><DocsPanel bind:this={docsPanel} onshown={() => (previewSeq++, (preview = null))} onpreview={live.preview ? previewDoc : null} onlive={docLive} ondocs={docsLoaded} /></div>
     </section>
 

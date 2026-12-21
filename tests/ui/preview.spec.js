@@ -174,3 +174,16 @@ test('a chapter in preview follows a Bible switch made elsewhere, so what goes o
     await expect.poll(async () => [(await state()).title, (await state()).subtitle, (await state()).index]).toEqual(['Giovanni 2', 'Seconda UI', 2]);
   });
 });
+
+test('going back from a chapter in preview puts the pickers back on the verse on air', async ({ page }) => {
+  await page.goto('/#/operator');
+  await page.locator('button[title="Ctrl 2"]').click();
+  await page.locator('.books button[title="Giovanni"]').click();
+  await page.locator('.grid.chap button', { hasText: /^2$/ }).click();
+  await page.locator('.grid.vers button', { hasText: /^3$/ }).click();
+  await expect(page.locator('.mid h1')).toHaveText('Giovanni 2');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.books button.primary')).toHaveText('Salmi');
+  await expect(page.locator('.grid.chap button.primary')).toHaveText('1');
+  await expect(page.locator('.grid.vers button.on')).toHaveText('1');
+});

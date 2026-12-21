@@ -52,8 +52,8 @@ pub(crate) struct Live {
     pub(crate) docs: u64,
     pub(crate) sync: SyncState,
     pub(crate) update: update::UpdateState,
-    /// Bible only: the chapter on screen, so Next/Prev can roll into the next/previous one.
-    #[serde(skip)]
+    /// Bible only: the chapter on screen [book, chapter], so Next/Prev can roll into the next/previous one and the
+    /// pickers can go back to it after a preview.
     pub(crate) chapter: Option<(u8, u16)>,
     /// Bible only: the translation the chapter on air comes from (Next/Prev stay in it).
     #[serde(skip)]
