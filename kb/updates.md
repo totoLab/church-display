@@ -4,6 +4,8 @@
 
 ## Release
 1. Merge the version bump, then `git tag vX.Y.Z && git push --tags` (CI fails if tag and `package.json` differ).
+   Catching up on several versions: push the tags one at a time, GitHub sends no event (so no build) when more than
+   three arrive in one push.
 2. CI creates a **draft** release with installers, `.sig` files and `latest.json`. Try the installers, then Publish:
    only then do installed copies see it.
 

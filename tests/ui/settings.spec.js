@@ -326,3 +326,14 @@ test('every Settings tab starts with a title', async ({ page }) => {
     await expect(page.locator('.content h3:visible').first(), tab).toContainText(first);
   }
 });
+
+test('Settings opens on the last tab used on this PC, Generale the first time', async ({ page }) => {
+  await page.goto('/#/operator');
+  await page.evaluate(() => localStorage.removeItem('churchdisplay-settings-tab'));
+  await page.keyboard.press('Alt+,');
+  await expect(page.locator('nav button.cur')).toContainText('Generale');
+  await page.locator('nav button', { hasText: 'Loghi' }).click();
+  await page.reload();
+  await page.keyboard.press('Alt+,');
+  await expect(page.locator('nav button.cur')).toContainText('Loghi');
+});
