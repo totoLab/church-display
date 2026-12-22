@@ -57,6 +57,9 @@ const logOf = (name) => {
   return f ? fs.readFileSync(f, 'utf8') : '';
 };
 const dbFile = (name) => execFileSync('find', [cores[name].data, '-name', 'library.sqlite', '-not', '-path', '*/backups/*'], { encoding: 'utf8' }).trim().split('\n')[0];
+const b64 = (name, text) => ({ name, data: Buffer.from(text).toString('base64') });
+// OpenLP files are SQLite databases, sent as binary: built here with the sqlite3 CLI.
+const sqliteFile = (name, sql) => { const f = path.join(root, name); execFileSync('sqlite3', [f, sql]); return fs.readFileSync(f); };
 const api = async (base, p, body, raw) => {
   const r = await fetch(base + p, body === undefined ? {} : { method: 'POST', headers: raw ? {} : { 'content-type': 'application/json' }, body: raw ? body : JSON.stringify(body) });
   const text = await r.text();
@@ -128,6 +131,16 @@ try {
   check('log: a refused request is logged with its route and reason', await until(() => /POST \/api\/bibles\/delete → 409/.test(logOf('a'))), logOf('a').slice(-300));
   const bad = await api(A, '/api/bibles', 'non è una Bibbia', true);
   check('log: a failed import is logged with its route and error', bad.status >= 400 && await until(() => logOf('a').includes(`POST /api/bibles → ${bad.status}: ${bad.json.error}`)), `${bad.status} ${logOf('a').slice(-300)}`);
+  const zef = '<XMLBIBLE biblename="Prova Zefania">' + [43, 67].map((n) => `<BIBLEBOOK bnumber="${n}" bname="Libro ${n}"><CHAPTER cnumber="1"><VERS vnumber="1">riga</VERS></CHAPTER></BIBLEBOOK>`).join('') + '</XMLBIBLE>';
+  const z = await api(A, '/api/bibles', zef, true);
+  check('bible: a Zefania file is added, without books past 66', z.json.translation === 'Prova Zefania' && z.json.verses === 1, JSON.stringify(z.json));
+  check('log: a skipped deuterocanonical book is named', await until(() => logOf('a').includes('book 67 (Libro 67) skipped')));
+  await api(A, '/api/bibles/delete', { translation: 'Prova Zefania' });
+  const olb = await api(A, '/api/bibles', sqliteFile('bibbia.sqlite', `CREATE TABLE metadata(key TEXT, value TEXT); CREATE TABLE book(id INTEGER PRIMARY KEY, book_reference_id INTEGER, name TEXT);
+    CREATE TABLE verse(book_id INTEGER, chapter INTEGER, verse INTEGER, text TEXT); INSERT INTO metadata VALUES('name', 'Prova OpenLP');
+    INSERT INTO book VALUES(1, 43, 'Libro 43'), (2, 67, 'Libro 67'); INSERT INTO verse VALUES(1, 1, 1, 'riga'), (2, 1, 1, 'riga');`), true);
+  check('bible: an OpenLP database is added, without books past 66', olb.json.translation === 'Prova OpenLP' && olb.json.verses === 1, JSON.stringify(olb.json));
+  await api(A, '/api/bibles/delete', { translation: 'Prova OpenLP' });
   await api(A, '/api/bibles/use', { translation: 'Prova Due' });
   list = (await api(A, '/api/bibles')).json;
   check('bible: switching the active translation', list.find((b) => b.active)?.translation === 'Prova Due');
@@ -206,12 +219,33 @@ try {
 
   // VideoPsalm import: only songs the library lacks are added; an edited song is never overwritten.
   const vp = '{Text:"Raccolta import",Guid:"bk-imp",Songs:[{Guid:"imp-1",ID:1,Text:"Importato uno",Verses:[{ID:1,Text:"riga uno"}]},{Guid:"imp-2",ID:2,Text:"Importato due",Verses:[{ID:1,Text:"riga due"}]}]}';
-  const im1 = await api(A, '/api/import/songs', { files: [{ text: vp }], apply: true });
+  const im1 = await api(A, '/api/import/songs', { files: [b64('raccolta.json', vp)], apply: true });
   check('import: VideoPsalm songs are added', im1.json.added === 2, JSON.stringify(im1.json));
   const imp = (await inBookOf(A, 'Raccolta import')).find((x) => x.title === 'Importato uno');
   await api(A, '/api/songs', { ...(await detail(A, imp.id)).song, sections: [{ label: 'S1', text: 'riga modificata' }] });
-  const im2 = await api(A, '/api/import/songs', { files: [{ text: vp }], apply: true });
-  check('import: again adds nothing and keeps the edit', im2.json.added === 0 && im2.json.files[0].present === 2 && firstText((await detail(A, imp.id)).song) === 'riga modificata', JSON.stringify(im2.json));
+  const im2 = await api(A, '/api/import/songs', { files: [b64('raccolta.json', vp)], apply: true });
+  check('import: again adds nothing and keeps the edit', im2.json.added === 0 && im2.json.books[0].present === 2 && firstText((await detail(A, imp.id)).song) === 'riga modificata', JSON.stringify(im2.json));
+
+  // Other software: the format is told from the content; the songbook comes from the file or gets the typed name.
+  const ol = '<song xmlns="http://openlyrics.info/namespace/2009/song" version="0.9"><properties><titles><title>Da OpenLyrics</title></titles></properties><lyrics><verse name="v1"><lines>riga<br/>due</lines></verse></lyrics></song>';
+  const files = [b64('a.xml', ol), b64('copia.xml', ol), b64('foto.png', '\u0089PNG\u0000')];
+  const pre = (await api(A, '/api/import/songs', { files, apply: false })).json;
+  check('import: an unknown file says so', pre.errors?.length === 1 && pre.errors[0].file === 'foto.png' && pre.errors[0].error === 'formato non riconosciuto', JSON.stringify(pre));
+  check('import: one row per songbook, the same song counted once', pre.books?.length === 1 && pre.books[0].key === '' && pre.books[0].new === 1 && pre.books[0].total === 1, JSON.stringify(pre));
+  const ol1 = (await api(A, '/api/import/songs', { files, apply: true, books: { '': { name: 'Da altri', use: true } } })).json;
+  check('import: an OpenLyrics song goes in the songbook typed for it', ol1.added === 1 && (await inBookOf(A, 'Da altri'))[0]?.title === 'Da OpenLyrics', JSON.stringify(ol1));
+  const ol2 = (await api(A, '/api/import/songs', { files, apply: true, books: { '': { name: 'Da altri', use: true } } })).json;
+  check('import: the same OpenLyrics file again adds nothing', ol2.added === 0 && ol2.books[0].present === 1, JSON.stringify(ol2));
+  const off = (await api(A, '/api/import/songs', { files: [b64('t.txt', 'Non voluto\n\nriga')], apply: true, books: { '': { use: false } } })).json;
+  check('import: a songbook switched off is not added', off.added === 0 && off.books?.[0].new === 1, JSON.stringify(off));
+  const olp = b64('songs.sqlite', sqliteFile('songs.sqlite', `CREATE TABLE songs(id INTEGER PRIMARY KEY, title TEXT, lyrics TEXT, verse_order TEXT); CREATE TABLE song_books(id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE songs_songbooks(songbook_id INTEGER, song_id INTEGER, entry TEXT); INSERT INTO song_books VALUES(1, 'Da OpenLP');
+    INSERT INTO songs VALUES(1, 'Dal database', '<song version="1.0"><lyrics><verse type="v" label="1"><![CDATA[riga]]></verse></lyrics></song>', ''); INSERT INTO songs_songbooks VALUES(1, 1, '3');`));
+  const olp1 = (await api(A, '/api/import/songs', { files: [olp], apply: true })).json;
+  const fromDb = (await inBookOf(A, 'Da OpenLP'))[0];
+  check('import: an OpenLP database gives its songs, songbooks and numbers', olp1.added === 1 && fromDb?.title === 'Dal database' && fromDb.number === 3, JSON.stringify([olp1, fromDb]));
+  const olp2 = (await api(A, '/api/import/songs', { files: [olp], apply: true })).json;
+  check('import: the same OpenLP database again adds nothing', olp2.added === 0 && olp2.books[0].present === 1, JSON.stringify(olp2));
 
   // History: an edit keeps the old version; a deleted song comes back from it.
   const kept = (await api(A, '/api/songs', { id: '', title: 'Da ripristinare', book: 'Altra raccolta', number: 1, sections: [{ label: 'S1', text: 'testo originale' }] })).json;

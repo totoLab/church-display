@@ -15,7 +15,9 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use tauri::Manager;
 use tokio::sync::broadcast;
 
@@ -199,9 +201,9 @@ pub(crate) async fn bibles(State(core): State<Shared>) -> Res<Vec<serde_json::Va
 /// Biggest Bible or songbook file the import screen sends (a whole Bible is ~5 MB of JSON).
 pub(crate) const MAX_IMPORT: usize = 64 * 1024 * 1024;
 
-/// Body: a Bible file as-is (plain JSON verse list or getBible). Added next to the others; a Bible with the same name
+/// Body: a Bible file as-is (JSON, Zefania XML or an OpenLP `.sqlite`). Added next to the others; a Bible with the same name
 /// is updated.
-pub(crate) async fn add_bible(State(core): State<Shared>, body: String) -> Res {
+pub(crate) async fn add_bible(State(core): State<Shared>, body: Bytes) -> Res {
     let b = import::any_bible(&body).map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
     let hash = sync::bible_asset(&core.assets, &b)?;
     core.db.lock().unwrap().add_bible(&b, &hash)?;
@@ -243,42 +245,73 @@ pub(crate) async fn delete_bible(State(core): State<Shared>, Json(q): Json<Bible
 
 #[derive(Deserialize)]
 pub(crate) struct SongFile {
-    text: String,
-    /// Songbook to put the songs in; "" = the name in the file.
+    name: String,
+    /// The file's bytes in base64: an OpenLP database is binary.
+    data: String,
+}
+
+/// What the preview decided for one songbook of the files.
+#[derive(Deserialize)]
+pub(crate) struct BookChoice {
+    /// Songbook to put its songs in; "" = the name in the files.
     #[serde(default)]
-    book: String,
+    name: String,
+    #[serde(default = "yes", rename = "use")]
+    wanted: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
 pub(crate) struct ImportSongs {
     files: Vec<SongFile>,
+    /// Keyed by the songbook name in the files ("" = none).
+    #[serde(default)]
+    books: HashMap<String, BookChoice>,
     /// false = only count what would happen (the preview).
     apply: bool,
 }
 
-/// VideoPsalm songbooks: per file, how many songs are new, already here, or possible duplicates; with `apply`, adds the
-/// new ones. Songs already here are never touched, so an import can't undo edits or deletes made on any PC.
+/// Songbook for songs whose file names none. Content, like any songbook name: not translated.
+const NO_BOOK: &str = "Importati";
+
+/// Songs from VideoPsalm and other software: per songbook, how many are new, already here, or possible duplicates; with
+/// `apply`, adds the new ones. Songs already here are never touched, so an import can't undo edits or deletes made on
+/// any PC.
 pub(crate) async fn import_songs(State(core): State<Shared>, Json(q): Json<ImportSongs>) -> Res {
+    let mut books: Vec<(String, Vec<import::Song>)> = vec![];
+    let mut seen = HashSet::new();
+    let mut errors = vec![];
+    for f in q.files {
+        let parsed = BASE64.decode(&f.data).map_err(|_| "file non leggibile".to_string()).and_then(|d| import::song_file(&f.name, &d));
+        match parsed {
+            Ok(songs) => {
+                for s in songs.into_iter().filter(|s| seen.insert(s.id.clone())) {
+                    match books.iter_mut().find(|b| b.0 == s.book) {
+                        Some(b) => b.1.push(s),
+                        None => books.push((s.book.clone(), vec![s])),
+                    }
+                }
+            }
+            Err(e) => {
+                log::warn!("import: {}: {e}", f.name);
+                errors.push(serde_json::json!({ "file": f.name, "error": e }));
+            }
+        }
+    }
     let mut out = vec![];
     let mut added = 0;
-    for f in q.files {
-        let mut songs = match import::videopsalm_songs(&f.text) {
-            Ok(s) => s,
-            Err(_) => {
-                out.push(serde_json::json!({ "error": "non è un canzoniere VideoPsalm leggibile" }));
-                continue;
-            }
-        };
-        let name = songs.first().map(|s| s.book.clone()).unwrap_or_default();
-        let book = f.book.trim();
-        if !book.is_empty() {
-            songs.iter_mut().for_each(|s| s.book = book.into());
-        }
+    for (key, mut songs) in books {
+        let choice = q.books.get(&key);
+        let name = choice.map(|c| c.name.trim()).filter(|n| !n.is_empty()).unwrap_or(if key.is_empty() { NO_BOOK } else { &key }).to_string();
+        songs.iter_mut().for_each(|s| s.book = name.clone());
         let mut db = core.db.lock().unwrap();
         let fits = songs.iter().map(|s| db.song_fit(s)).collect::<db::Result<Vec<_>>>()?;
         let count = |k| fits.iter().filter(|f| **f == k).count();
-        out.push(serde_json::json!({ "name": name, "total": songs.len(), "new": count("new"), "present": count("present"), "duplicate": count("duplicate") }));
-        if q.apply {
+        out.push(serde_json::json!({ "key": key, "name": name, "total": songs.len(), "new": count("new"), "present": count("present"), "duplicate": count("duplicate") }));
+        if q.apply && choice.is_none_or(|c| c.wanted) {
             let new: Vec<_> = songs.into_iter().zip(&fits).filter(|(_, f)| **f == "new").map(|(s, _)| s).collect();
             added += db.import_songs(&new)?;
         }
@@ -286,7 +319,13 @@ pub(crate) async fn import_songs(State(core): State<Shared>, Json(q): Json<Impor
     if added > 0 {
         core.song_changed();
     }
-    Ok(Json(serde_json::json!({ "files": out, "added": added })))
+    Ok(Json(serde_json::json!({ "books": out, "errors": errors, "added": added })))
+}
+
+/// Body: a whole song as text. Its slides, split by the same rules as a `.txt` import (the editor's «Incolla tutto il
+/// testo»).
+pub(crate) async fn split_text(body: String) -> Json<Vec<import::Section>> {
+    Json(import::split_text(&body))
 }
 
 #[derive(Deserialize)]
@@ -817,6 +856,7 @@ pub(crate) async fn app_cors(req: Request, next: Next) -> Response {
 pub(crate) fn router(core: Shared) -> Router {
     let router = Router::new().route("/ws", get(ws)).route("/api/songs", get(songs).post(save_song))
         .route("/api/songs/deleted", get(deleted_songs))
+        .route("/api/split", post(split_text))
         .route("/api/songs/{id}", get(song_detail))
         .route("/api/songs/{id}/delete", post(delete_song))
         .route("/api/songs/{id}/restore", post(restore_song))

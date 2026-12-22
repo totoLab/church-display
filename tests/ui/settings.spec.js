@@ -203,8 +203,29 @@ test('Importa: VideoPsalm songs the library lacks are added', async ({ page }) =
   }
   // Again: nothing new to add.
   await page.locator('input[type=file][multiple]').setInputFiles({ name: 'di-nuovo.json', mimeType: 'application/json', buffer: Buffer.from(vp) });
-  await expect(page.locator('.file', { hasText: 'di-nuovo.json' })).toContainText('2 già presenti');
+  await expect(page.locator('.file', { hasText: 'Raccolta import UI' })).toContainText('2 già presenti');
   await expect(go).toBeDisabled();
+});
+
+test('Importa: files from other software give one row per songbook, and say which were not recognised', async ({ page }) => {
+  await page.route('https://api.getbible.net/**', (r) => r.fulfill({ json: {} }));
+  await open(page, 'Importa');
+  // OpenSong song files have no extension.
+  const song = (title) => ({ name: title, mimeType: 'application/octet-stream', buffer: Buffer.from(`<song><title>${title}</title><lyrics>[V1]\n riga di ${title}</lyrics></song>`) });
+  const picker = page.locator('input[type=file][multiple]');
+  await picker.setInputFiles([song('Aperto UI uno'), song('Aperto UI due'), { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 0, 0]) }]);
+  await expect(page.locator('.file.bad', { hasText: 'foto.png' })).toContainText('formato non riconosciuto');
+  const row = page.locator('.file:not(.bad)');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('2 canti');
+  if (!(await songId('Aperto UI uno'))) {
+    await row.locator('.book input').fill('Raccolta aperta UI');
+    await row.locator('.book input').press('Tab');
+    await expect(row).toContainText('2 nuovi');
+    await page.getByRole('button', { name: /Importa 2 canti/ }).click();
+    await expect(page.getByText('2 canti aggiunti')).toBeVisible();
+    expect(await songId('Aperto UI due')).toBeTruthy();
+  }
 });
 
 // A recorded slice of getBible's translations.json (the fields the page reads).
@@ -223,8 +244,8 @@ test('Importa: the counts follow songs added elsewhere while the file is chosen'
   await page.locator('input[type=file][multiple]').setInputFiles({ name: 'conta.json', mimeType: 'application/json', buffer: Buffer.from(vp([a, b])) });
   const go = page.getByRole('button', { name: /Importa \d+ cant/ });
   await expect(go).toHaveText(/Importa 2 canti/);
-  await api('/api/import/songs', { files: [{ text: vp([a]), book: '' }], apply: true }); // another PC (or window) adds one
-  await expect(page.locator('.file', { hasText: 'conta.json' })).toContainText('1 già presente');
+  await api('/api/import/songs', { files: [{ name: 'uno.json', data: Buffer.from(vp([a])).toString('base64') }], apply: true }); // another PC (or window) adds one
+  await expect(page.locator('.file', { hasText: 'Raccolta conta UI' })).toContainText('1 già presente');
   await expect(go).toHaveText(/Importa 1 canto/);
   for (const t of ['Conta UI uno', 'Conta UI due']) if (await songId(t)) await api(`/api/songs/${await songId(t)}/delete`, {});
 });
@@ -358,7 +379,7 @@ test('every Settings tab starts with a title', async ({ page }) => {
   await open(page, 'Generale');
   for (const tab of ['Temi', 'Tema per contenuto', 'Loghi', 'Schermo', 'Sincronizza', 'Importa', 'Backup']) {
     await page.locator('nav button', { hasText: tab }).click();
-    const first = tab === 'Schermo' ? 'Proiettore' : tab === 'Importa' ? 'Canti da VideoPsalm' : tab;
+    const first = tab === 'Schermo' ? 'Proiettore' : tab === 'Importa' ? 'Canti da un altro programma' : tab;
     await expect(page.locator('.content h3:visible').first(), tab).toContainText(first);
   }
 });

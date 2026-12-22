@@ -1,47 +1,65 @@
 <script>
   import Icon from './Icon.svelte';
   import Scope from './Scope.svelte';
-  import { t, plural, locale, lang as uiLang } from './i18n.js';
+  import { t, tError, plural, locale, lang as uiLang } from './i18n.js';
   import { api, post, live } from './live.svelte.js';
   import { untrack } from 'svelte';
 
-  // Settings → Importa. Songs: VideoPsalm songbooks, only songs the library lacks are added. Bibles: several are kept,
-  // one is in use; new ones come from a file or from getBible (public domain, downloaded by this window).
+  // Settings → Importa. Songs: from VideoPsalm and other software (the core tells the format from the content), only
+  // songs the library lacks are added. Bibles: several are kept, one is in use; new ones come from a file or from getBible
+  // (public domain, downloaded by this window).
 
   // ── Songs ──
-  let files = $state([]); // [{ file, text, book, use, name, total, new, present, duplicate, error }]
+  let files = []; // [{ name, data }] as sent: data is base64
+  let books = $state([]); // one row per songbook: [{ key, name, use, total, new, present, duplicate }]
+  let bad = $state([]); // [{ file, error }]
   let songMsg = $state('');
   let busy = $state(false);
 
+  const base64 = (f) =>
+    new Promise((done, fail) => {
+      const r = new FileReader();
+      r.onload = () => done(r.result.slice(r.result.indexOf(',') + 1));
+      r.onerror = () => fail(r.error);
+      r.readAsDataURL(f);
+    });
   async function pickSongs(e) {
     const picked = [...e.currentTarget.files];
     e.currentTarget.value = ''; // picking the same files again still fires
     songMsg = '';
-    const texts = await Promise.all(picked.map((f) => f.text()));
-    files = picked.map((f, i) => ({ file: f.name, text: texts[i], book: '', use: true }));
-    await preview();
+    books = [];
+    bad = [];
+    try {
+      files = await Promise.all(picked.map(async (f) => ({ name: f.name, data: await base64(f) })));
+    } catch (err) {
+      return (songMsg = String(err));
+    }
+    await send(false);
   }
-  // Counts per file, against the library as it is now (and with the songbook names typed here).
-  async function preview() {
-    const r = await post('/api/import/songs', { files: files.map((f) => ({ text: f.text, book: f.book })), apply: false });
-    if (r.error) return (songMsg = r.error);
-    r.files.forEach((x, i) => Object.assign(files[i], x, { book: files[i].book || x.name || '', use: files[i].use && !x.error && x.new > 0 }));
+  // Counts per songbook, against the library as it is now (and with the songbook names typed here).
+  async function send(apply) {
+    const choices = Object.fromEntries(books.map((b) => [b.key, { name: b.name, use: b.use }]));
+    const r = await post('/api/import/songs', { files, books: choices, apply });
+    if (r.error) return (songMsg = r.error), r;
+    bad = r.errors;
+    books = r.books.map((x) => ({ ...x, use: (choices[x.key]?.use ?? true) && x.new > 0 }));
+    return r;
   }
   // Songs added elsewhere meanwhile (sync, another window): count again, so the button says what will really be added.
   $effect(() => {
     live.library;
-    untrack(() => files.length && preview());
+    untrack(() => files.length && send(false));
   });
-  let toAdd = $derived(files.filter((f) => f.use).reduce((n, f) => n + f.new, 0));
+  let toAdd = $derived(books.filter((b) => b.use).reduce((n, b) => n + b.new, 0));
   async function importSongs() {
     busy = true;
-    const chosen = files.filter((f) => f.use);
-    const r = await post('/api/import/songs', { files: chosen.map((f) => ({ text: f.text, book: f.book })), apply: true });
+    const r = await send(true);
     busy = false;
-    if (r.error) return (songMsg = r.error);
+    if (r.error) return;
     songMsg = plural(r.added, '{n} canto aggiunto', '{n} canti aggiunti');
-    files = [];
+    cancel();
   }
+  const cancel = () => ((files = []), (books = []), (bad = []));
 
   // ── Bibles ──
   let bibles = $state([]);
@@ -54,17 +72,17 @@
   });
   const say = (msg, err = false) => ((bibleMsg = msg), (bibleErr = err));
 
-  async function addBible(text, label) {
+  async function addBible(file, label) {
     say(t('Salvataggio di {name}…', { name: label }));
-    const r = await post('/api/bibles', text);
+    const r = await post('/api/bibles', file);
     if (r.error) return say(`${label}: ${r.error}`, true);
     say(t('«{name}» salvata ({n} versetti)', { name: r.translation, n: r.verses.toLocaleString(locale) }));
   }
   async function pickBible(e) {
     const input = e.currentTarget, f = input.files[0];
-    const text = await f?.text(); // read before clearing: WebKit can lose the file's data once the input is reset
+    const data = f && new Blob([await f.arrayBuffer()]); // read before clearing: WebKit can lose the file's data once the input is reset; bytes, as an OpenLP Bible is binary
     input.value = '';
-    if (f) addBible(text, f.name);
+    if (f) addBible(data, f.name);
   }
   async function useBible(translation) {
     const r = await post('/api/bibles/use', { translation });
@@ -112,8 +130,8 @@
     downloading = b.key;
     say(t('Scaricamento di «{name}»…', { name: b.name }));
     try {
-      const text = await fetch(`${GETBIBLE}/${b.key}.json`).then((r) => (r.ok ? r.text() : Promise.reject()));
-      await addBible(text, `«${b.name}»`);
+      const file = await fetch(`${GETBIBLE}/${b.key}.json`).then((r) => (r.ok ? r.blob() : Promise.reject()));
+      await addBible(file, `«${b.name}»`);
     } catch {
       say(t('Scaricamento di «{name}» non riuscito: controlla la connessione e riprova.', { name: b.name }), true);
     }
@@ -122,37 +140,38 @@
 </script>
 
 <div class="page">
-  <h3 class="first">{t('Canti da VideoPsalm')}<Scope who="sync" /></h3>
+  <h3 class="first">{t('Canti da un altro programma')}<Scope who="sync" /></h3>
   <p class="hint">
-    {t('Scegli uno o più canzonieri VideoPsalm (file .json). Si aggiungono solo i canti che non ci sono già: quelli presenti, anche se modificati o eliminati da qualche PC, restano come sono.')}
+    {t('VideoPsalm, OpenLyrics, OpenLP (songs.sqlite), OpenSong, ChordPro o testo semplice. Da altri programmi: importa in OpenLP, poi esporta in OpenLyrics. Si aggiungono solo i canti che non ci sono già: quelli presenti, anche se modificati o eliminati da qualche PC, restano come sono.')}
   </p>
   <div class="actions">
-    <label class="button primary"><Icon name="folder" />{t('Scegli file VideoPsalm…')}<input type="file" accept=".json" multiple onchange={pickSongs} /></label>
+    <label class="button primary"><Icon name="folder" />{t('Scegli file di canti…')}<input type="file" multiple onchange={pickSongs} /></label>
   </div>
-  {#if files.length}
+  {#if books.length || bad.length}
     <div class="files">
-      {#each files as f, i (f.file + i)}
-        <div class="file" class:bad={f.error}>
-          <input type="checkbox" aria-label={t('Importa {name}', { name: f.file })} bind:checked={f.use} disabled={!!f.error || !f.new} />
-          <span class="name"><b>{f.file}</b>
-            {#if f.error}<small class="error">{f.error}</small>
-            {:else if f.total !== undefined}
-              <small>
-                {plural(f.total, '{n} canto', '{n} canti')} · <b>{plural(f.new, '{n} nuovo', '{n} nuovi')}</b>
-                {#if f.present} · {plural(f.present, '{n} già presente', '{n} già presenti')}{/if}
-                {#if f.duplicate} · {plural(f.duplicate, '{n} possibile doppione (stesso numero nella raccolta), saltato', '{n} possibili doppioni (stesso numero nella raccolta), saltati')}{/if}
-              </small>
-            {/if}
+      {#each books as b (b.key)}
+        {@const label = b.key || t('Canti senza raccolta')}
+        <div class="file">
+          <input type="checkbox" aria-label={t('Importa {name}', { name: label })} bind:checked={b.use} disabled={!b.new} />
+          <span class="name"><b>{label}</b>
+            <small>
+              {plural(b.total, '{n} canto', '{n} canti')} · <b>{plural(b.new, '{n} nuovo', '{n} nuovi')}</b>
+              {#if b.present} · {plural(b.present, '{n} già presente', '{n} già presenti')}{/if}
+              {#if b.duplicate} · {plural(b.duplicate, '{n} possibile doppione (stesso numero o titolo nella raccolta), saltato', '{n} possibili doppioni (stesso numero o titolo nella raccolta), saltati')}{/if}
+            </small>
           </span>
-          {#if !f.error}
-            <label class="book">{t('Raccolta')} <input bind:value={f.book} onchange={preview} /></label>
-          {/if}
+          <label class="book">{t('Raccolta')} <input bind:value={b.name} onchange={() => send(false)} /></label>
+        </div>
+      {/each}
+      {#each bad as f, i (i)}
+        <div class="file bad">
+          <span class="name"><b>{f.file}</b><small class="error">{tError(f.error)}</small></span>
         </div>
       {/each}
     </div>
     <div class="actions">
       <button class="primary" disabled={!toAdd || busy} onclick={importSongs}><Icon name="download" />{busy ? t('Importazione…') : plural(toAdd, 'Importa {n} canto', 'Importa {n} canti')}</button>
-      <button onclick={() => (files = [])}><Icon name="x" />{t('Annulla')}</button>
+      <button onclick={cancel}><Icon name="x" />{t('Annulla')}</button>
     </div>
   {/if}
   {#if songMsg}<p class="msg">{songMsg}</p>{/if}
@@ -179,7 +198,7 @@
     {/each}
   </div>
   <div class="actions">
-    <label class="button"><Icon name="folder" />{t('Aggiungi da file…')}<input type="file" accept=".json" onchange={pickBible} /></label>
+    <label class="button"><Icon name="folder" />{t('Aggiungi da file…')}<input type="file" accept=".json,.xml,.sqlite" onchange={pickBible} /></label>
   </div>
   {#if bibleMsg}<p class="msg" class:error={bibleErr}>{bibleMsg}</p>{/if}
 

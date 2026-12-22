@@ -245,3 +245,14 @@ test('«Sincronizza ora» answers the click at once, even when the round is inst
   await expect(button).toBeEnabled();
   await expect(page.getByText('Sincronizzazione in corso… 0%')).toHaveCount(0);
 });
+
+test('pasted lyrics are split into slides, headings naming them', async ({ page }) => {
+  await page.goto('/#/operator');
+  await page.locator('details.new summary').click();
+  await page.locator('details.new .menu button').first().click();
+  await page.getByRole('button', { name: /Incolla tutto il testo/ }).click();
+  await page.getByLabel('Testo intero del canto').fill('Strofa 1\nuno\n\nRit.\ncoro\n\nBridge\nponte\n\n2.\ndue');
+  await page.getByRole('button', { name: /Crea 4 diapositive/ }).click();
+  const labels = page.locator('.ledit, body').first().locator('input');
+  await expect.poll(() => labels.evaluateAll((l) => l.map((i) => i.value).filter((v) => ['S1', 'Rit.', 'Bridge', 'S2'].includes(v)))).toEqual(['S1', 'Rit.', 'Bridge', 'S2']);
+});

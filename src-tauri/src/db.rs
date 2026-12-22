@@ -324,7 +324,8 @@ impl Db {
     }
 
     /// How an imported song fits the library: "present" (this song is or was here: same id, even if deleted since, so an
-    /// import never undoes an edit or a delete), "duplicate" (another song has its number in that songbook) or "new".
+    /// import never undoes an edit or a delete), "duplicate" (another song has its number in that songbook, or, when
+    /// either has no number, its title) or "new".
     pub fn song_fit(&self, s: &Song) -> Result<&'static str> {
         let known: bool = self.conn.query_row("SELECT count(*) FROM changes WHERE kind = 'song' AND song_id = ?1", [&s.id], |r| r.get(0))?;
         let here: bool = self.conn.query_row("SELECT count(*) FROM songs WHERE id = ?1", [&s.id], |r| r.get(0))?;
@@ -332,10 +333,22 @@ impl Db {
             return Ok("present");
         }
         let taken: bool = s.number > 0 && self.conn.query_row("SELECT count(*) FROM songs WHERE book = ?1 AND number = ?2", params![s.book, s.number], |r| r.get(0))?;
-        Ok(if taken { "duplicate" } else { "new" })
+        if taken {
+            return Ok("duplicate");
+        }
+        // ponytail: folds the songbook's titles once per imported song; cache them if a huge import gets slow.
+        let title = crate::bible::fold(&s.title);
+        let mut q = self.conn.prepare_cached("SELECT title FROM songs WHERE book = ?1 AND (?2 = 0 OR number = 0)")?;
+        let mut rows = q.query(params![s.book, s.number])?;
+        while let Some(r) = rows.next()? {
+            if crate::bible::fold(&r.get::<_, String>(0)?) == title {
+                return Ok("duplicate");
+            }
+        }
+        Ok("new")
     }
 
-    /// Import many songs in one transaction (VideoPsalm import). Unchanged songs log nothing. Returns how many changed.
+    /// Import many songs in one transaction. Unchanged songs log nothing. Returns how many changed.
     pub fn import_songs(&mut self, songs: &[Song]) -> Result<usize> {
         self.conn.execute_batch("BEGIN")?;
         let r = songs.iter().try_fold(0, |n, s| Ok(n + self.save_song(s)? as usize));
@@ -1267,6 +1280,14 @@ mod tests {
         assert_eq!(fit(&db, song("c", "L", 1, "Altro", "x")), "duplicate");
         assert_eq!(fit(&db, song("d", "L", 3, "Tre", "x")), "new");
         assert_eq!(fit(&db, song("e", "L", 0, "Senza numero", "x")), "new");
+        // Unnumbered songs can't clash by number: the same title (accents and case aside) in the songbook does.
+        db.import_songs(&[song("f", "L", 0, "Città", "x")]).unwrap();
+        assert_eq!(fit(&db, song("g", "L", 0, "CITTA", "y")), "duplicate");
+        assert_eq!(fit(&db, song("h", "L", 0, "uno, ", "y")), "new");
+        assert_eq!(fit(&db, song("i", "L", 0, "UNO", "y")), "duplicate"); // the one here is numbered
+        assert_eq!(fit(&db, song("j", "L", 9, "Citta", "y")), "duplicate"); // the one here is unnumbered
+        assert_eq!(fit(&db, song("k", "L", 9, "Uno", "y")), "new"); // two numbered songs may share a title
+        assert_eq!(fit(&db, song("l", "Altra", 0, "Uno", "y")), "new");
     }
 
     #[test]
