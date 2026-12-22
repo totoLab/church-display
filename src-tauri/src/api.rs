@@ -619,11 +619,19 @@ pub(crate) async fn recent_changes(State(core): State<Shared>) -> Res<Vec<serde_
 }
 
 #[derive(Deserialize)]
+/// A row of the list, by what identifies it.
 pub(crate) struct RevertBody {
     kind: String,
     id: String,
     hlc: String,
     to: String,
+}
+
+/// One of those changes in full: the item before and after it (`null` = not there).
+pub(crate) async fn change_diff(State(core): State<Shared>, Query(q): Query<RevertBody>) -> Res {
+    let sides = core.db.lock().unwrap().change_sides(&q.kind, &q.id, &q.hlc, &q.to)?;
+    let (before, after) = sides.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "versione non trovata"))?;
+    Ok(Json(serde_json::json!({ "before": before, "after": after })))
 }
 
 /// Put one of those changes back as it was; answers the new version's `hlc`, so it can be undone in turn.
@@ -931,6 +939,7 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/sync/log", get(sync_log))
         .route("/api/sync/stop", post(sync_stop))
         .route("/api/changes", get(recent_changes))
+        .route("/api/changes/diff", get(change_diff))
         .route("/api/changes/revert", post(revert_change));
     #[cfg(debug_assertions)]
     let router = router.route("/api/debug", get(debug)).route("/api/debug/link", post(debug_link));

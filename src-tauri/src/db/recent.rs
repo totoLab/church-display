@@ -219,6 +219,13 @@ impl Db {
         Ok(Ok(self.versions(kind, id)?[0].hlc.clone()))
     }
 
+    /// What an item was before and after a listed change (`to` and `hlc` as in the row); inner `None` = not there.
+    pub fn change_sides(&self, kind: &str, id: &str, hlc: &str, to: &str) -> Result<Option<(Option<Value>, Option<Value>)>> {
+        let tl = self.versions(kind, id)?;
+        let at = |h: &str| tl.iter().find(|v| v.hlc == h).map(|v| v.value.clone());
+        Ok(at(to).zip(at(hlc)))
+    }
+
     fn versions(&self, kind: &str, id: &str) -> Result<Vec<Version>> {
         Ok(match kind {
             "song" | "theme" => self.item_versions(kind, "", Some(id))?.remove(id).unwrap_or_default(),
@@ -385,6 +392,16 @@ mod tests {
         // «Annulla» on the undo.
         db.revert("song", "a", &undone, &r.hlc).unwrap().unwrap();
         assert_eq!(text(&db).as_deref(), Some("loro 2"));
+    }
+
+    #[test]
+    fn the_two_versions_of_a_change() {
+        let mut db = Db::memory().unwrap();
+        db.save_song(&song("a", "x")).unwrap();
+        let r = find(&db, "song", "a").unwrap();
+        let (before, after) = db.change_sides("song", "a", &r.hlc, &r.to).unwrap().unwrap();
+        assert_eq!((before, after.unwrap()["sections"][0]["text"].as_str()), (None, Some("x")));
+        assert!(db.change_sides("song", "a", "nope", "").unwrap().is_none());
     }
 
     #[test]
