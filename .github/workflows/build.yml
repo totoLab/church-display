@@ -36,7 +36,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
       - run: npm ci
       # On a tag: build, sign, and upload installers + latest.json to a draft release. Publishing it is what ships it.
       - uses: tauri-apps/tauri-action@v0
@@ -51,6 +52,12 @@ jobs:
           releaseDraft: true
           generateReleaseNotes: true
           includeUpdaterJson: true
+      # Without its plugins the AppImage's WebKit aborts as soon as a video loads (kb/video.md).
+      - if: runner.os == 'Linux'
+        run: |
+          for p in app autodetect playback isomp4 matroska libav; do
+            test -f src-tauri/target/release/bundle/appimage/*.AppDir/usr/lib/gstreamer-1.0/libgst$p.so || { echo "AppImage lacks GStreamer plugin $p"; exit 1; }
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: ChurchDisplay-${{ matrix.bundle }}

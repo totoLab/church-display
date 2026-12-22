@@ -29,6 +29,11 @@ MP4 and WebM in the File tab. Same index as PDFs (never synced, see [pdf.md](pdf
 - **Linux: sound but no picture** (only the theme background showed). Seen on GNOME Wayland, AMD RX 5700 XT,
   webkit2gtk 2.54. `WEBKIT_DISABLE_DMABUF_RENDERER=1` fixes it; `main()` sets it on Linux unless already set. It turns
   the renderer off for the whole app, so watch for slower drawing (transitions, PDF zoom).
+- **AppImage: the app freezes when a video loads.** The web process aborts; the journal says `GStreamer element
+  autoaudiosink not found` (the app's own log has nothing). The AppImage had GStreamer's libraries but no plugins.
+  Fixed by `bundle.linux.appimage.bundleMediaFramework`, which copies the **build machine's** plugins, so
+  `build.yml` installs them and fails if they are missing from the AppDir. Dev builds use the system's plugins and
+  never show it.
 - **Not yet verified:** WebView2 (Windows), H.264.
 
 ## Testing
