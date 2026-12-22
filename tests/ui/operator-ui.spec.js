@@ -226,3 +226,22 @@ test('header: a quick sync round never shows; a long one shows for at least a se
   expect(await status.textContent()).toContain('Sincronizzo…');
   await expect(status).toHaveText('Sincronizzato');
 });
+
+test('«Sincronizza ora» answers the click at once, even when the round is instant', async ({ page }) => {
+  await page.routeWebSocket((url) => url.pathname === '/ws', (ws) => {
+    ws.connectToServer().onMessage((m) => {
+      const st = JSON.parse(m);
+      ws.send(JSON.stringify({ ...st, sync: { ...st.sync, folder: '/cartella', state: 'ok', last: 1, progress: null } }));
+    });
+  });
+  await page.route('**/api/sync/now', (r) => r.fulfill({ json: { ok: true } })); // no round is ever reported
+  await page.reload();
+  await page.getByRole('button', { name: 'Impostazioni' }).click();
+  await page.locator('nav button', { hasText: 'Sincronizza' }).click();
+  const button = page.getByRole('button', { name: 'Sincronizza ora' });
+  await button.click();
+  await expect(page.getByText('Sincronizzazione in corso… 0%')).toBeVisible({ timeout: 500 });
+  await expect(button).toBeDisabled({ timeout: 100 });
+  await expect(button).toBeEnabled();
+  await expect(page.getByText('Sincronizzazione in corso… 0%')).toHaveCount(0);
+});

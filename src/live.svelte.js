@@ -69,6 +69,16 @@ function showSync(p) {
   }
 }
 
+/** «Sincronizza ora»: the click shows at once, then the round's own progress takes over. */
+export function syncNow() {
+  clearTimeout(syncTimer);
+  syncTimer = 0;
+  shownAt = performance.now();
+  latest = syncShown.progress = 0;
+  showSync(null); // hidden again after SHOW_FOR unless a round reports progress
+  return post('/api/sync/now', {});
+}
+
 /** One line for the sync status (header and Settings). */
 export function syncText(s) {
   if (!s.folder) return t('Sincronizzazione spenta');

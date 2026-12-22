@@ -4,7 +4,7 @@
   import { bookColor } from './bookColor.js';
   import LiveStatus from './LiveStatus.svelte';
   import { t, tError, locale, plural, choice, setLang } from './i18n.js';
-  import { api, post, live, syncText, syncShown, assetUrl, isMod } from './live.svelte.js';
+  import { api, post, live, syncText, syncShown, syncNow, assetUrl, isMod } from './live.svelte.js';
   import { prefs, setPref } from './prefs.svelte.js';
   import Screen, { DEFAULT } from './Screen.svelte';
   import Import from './Import.svelte';
@@ -817,7 +817,7 @@
       <div class="actions">
         <button class="primary" onclick={pickFolder}><Icon name="folder" />{t(live.sync.folder ? 'Cambia cartella…' : 'Scegli cartella…')}</button>
         {#if live.sync.folder}
-          <button disabled={!!live.sync.busy} onclick={() => post('/api/sync/now', {})}><Icon name="refresh" />{t('Sincronizza ora')}</button>
+          <button disabled={!!live.sync.busy || syncShown.progress != null} onclick={syncNow}><Icon name="refresh" />{t('Sincronizza ora')}</button>
           <button onclick={() => post('/api/sync/stop', {})}><Icon name="x" />{t('Smetti di sincronizzare')}</button>
         {/if}
       </div>
