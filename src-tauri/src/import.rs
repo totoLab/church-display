@@ -190,7 +190,7 @@ pub fn song_file(name: &str, data: &[u8]) -> Result<Vec<Song>, String> {
     let songs = if data.starts_with(b"SQLite format 3\0") {
         openlp_songs(data).map_err(|e| {
             log::warn!("import: {name}: {e}");
-            "database OpenLP non leggibile".to_string()
+            "database non riconosciuto: serve songs.sqlite di OpenLP".to_string()
         })?
     } else {
         let src = std::str::from_utf8(data).ok().filter(|s| !s.contains('\0')).ok_or(UNKNOWN)?.trim_start_matches('\u{feff}').replace("\r\n", "\n");
@@ -207,7 +207,7 @@ pub fn song_file(name: &str, data: &[u8]) -> Result<Vec<Song>, String> {
                 let song = if child(root, "properties").is_some() { openlyrics(root) } else if child(root, "lyrics").is_some() { opensong(root, name) } else { return Err(UNKNOWN.into()) };
                 song.into_iter().collect()
             }
-            _ if ["{title:", "{t:", "{soc}", "{start_of_"].iter().any(|d| src.contains(d)) => chordpro(&src, name).into_iter().collect(),
+            _ if ["{title:", "{title ", "{t:", "{t ", "{soc}", "{start_of_"].iter().any(|d| src.contains(d)) => chordpro(&src, name).into_iter().collect(),
             Some('{') => videopsalm_songs(&src).map_err(|e| {
                 // Only where it failed: serde's message can quote the value, and that may be a lyric.
                 log::warn!("import: {name}: bad JSON at line {} column {}", e.line(), e.column());
@@ -335,6 +335,8 @@ fn openlyrics_text(n: roxmltree::Node, out: &mut String) {
         match c.tag_name().name() {
             "br" => out.push('\n'),
             "comment" => {}
+            // OpenLP exports chords as formatting tags holding `[D]`.
+            "tag" if { let t = all_text(c); t.starts_with('[') && t.ends_with(']') } => {}
             tag => {
                 openlyrics_text(c, out);
                 if tag == "line" {
@@ -389,7 +391,7 @@ fn opensong(root: roxmltree::Node, file: &str) -> Option<Song> {
     let mut fresh = true;
     for line in child_text(root, "lyrics").lines() {
         let line = line.trim_end();
-        if line.starts_with(['.', ';']) || line.starts_with("---") || line.starts_with("-!!") {
+        if line.is_empty() || line.starts_with(['.', ';']) || line.starts_with("---") || line.starts_with("-!!") {
             continue;
         }
         if let Some(h) = line.trim().strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
@@ -433,11 +435,16 @@ fn opensong(root: roxmltree::Node, file: &str) -> Option<Song> {
 /// chords and `[---]` optional slide breaks in the text.
 fn openlp_songs(data: &[u8]) -> Result<Vec<Song>, Box<dyn std::error::Error>> {
     with_sqlite(data, |db| {
-        let mut q = db.prepare(
-            "SELECT s.title, s.lyrics, coalesce(s.verse_order, ''), coalesce(b.name, ''), coalesce(x.entry, '') FROM songs s
-             LEFT JOIN songs_songbooks x ON x.song_id = s.id LEFT JOIN song_books b ON b.id = x.songbook_id
-             GROUP BY s.id ORDER BY s.id",
-        )?;
+        // Since 2.4 a song can be in many songbooks (we take one); before, `songs` itself held the only one.
+        let (book, join) = if db.table_exists(None, "songs_songbooks")? {
+            ("x.entry", "LEFT JOIN songs_songbooks x ON x.song_id = s.id LEFT JOIN song_books b ON b.id = x.songbook_id")
+        } else {
+            ("s.song_number", "LEFT JOIN song_books b ON b.id = s.song_book_id")
+        };
+        let mut q = db.prepare(&format!(
+            "SELECT s.title, s.lyrics, coalesce(s.verse_order, ''), coalesce(b.name, ''), coalesce({book}, '') FROM songs s {join}
+             GROUP BY s.id ORDER BY s.id"
+        ))?;
         let mut rows = q.query([])?;
         let mut songs = vec![];
         while let Some(r) = rows.next()? {
@@ -568,6 +575,15 @@ pub fn split_text(text: &str) -> Vec<Section> {
 /// closing block (authors, copyright, licence) is dropped: we have no field for it.
 fn plain_song(src: &str) -> Option<Song> {
     let (title, body) = src.trim_start().split_once('\n')?;
+    // Other programs' files (SongBeamer `#…`, SongSelect `.usr` `[File]`, CSV, RTF) are not lyrics with odd titles.
+    let foreign = !title.chars().any(char::is_alphabetic)
+        || title.starts_with(['#', '['])
+        || (title.starts_with('"') && title.contains("\","))
+        || title.matches(',').count() >= 4 && !title.contains(", ")
+        || body.contains("{\\rtf");
+    if foreign {
+        return None;
+    }
     let body: Vec<&str> = body.lines().take_while(|l| !["CCLI", "©", "(c) "].iter().any(|m| l.trim_start().starts_with(m))).collect();
     new_song("text", title, "", 0, split_text(&body.join("\n")))
 }
@@ -842,6 +858,96 @@ quattro]]></verse><verse type="c" label="1"><![CDATA[coro]]></verse></lyrics></s
         assert_eq!(songs.len(), 1);
         assert_eq!((songs[0].title.as_str(), songs[0].book.as_str(), songs[0].number), ("Dal database", "Innario", 3));
         assert_eq!(slides(&songs[0]), [("Rit.", "coro"), ("S1", "uno due\ntre"), ("S1", "quattro")]);
+    }
+
+    #[test]
+    fn openlyrics_drops_chords_written_as_formatting_tags() {
+        let src = r#"<song version="0.8"><properties><titles><title>T</title></titles></properties>
+<lyrics><verse name="v1"><lines><tag name="c">[D]</tag>uno <tag name="c">[Ami]</tag>due <tag name="red">tre</tag></lines></verse></lyrics></song>"#;
+        assert_eq!(slides(&parsed(src)[0]), [("S1", "uno due tre")]);
+    }
+
+    #[test]
+    fn opensong_ignores_blank_lines() {
+        let src = "<song><title>T</title><lyrics>[V1]\n uno\n \n\n due\n</lyrics></song>";
+        assert_eq!(slides(&parsed(src)[0]), [("S1", "uno\ndue")]);
+    }
+
+    #[test]
+    fn reads_chordpro_directives_without_a_colon() {
+        assert_eq!(parsed("{t Prova}\n[C]uno")[0].title, "Prova");
+        assert_eq!(parsed("{title Prova}\n[C]uno")[0].title, "Prova");
+    }
+
+    /// Other programs' files must not come in as plain-text songs with their headers as lyrics.
+    #[test]
+    fn rejects_other_programs_text_files() {
+        for data in [
+            "#LangCount=1\n#Title=x\n---\nuno",                  // SongBeamer
+            "[File]\nType=SongSelect Import File\n[S A1]\nx=1", // SongSelect .usr
+            "\"SongID\",\"Title\"\n\"1\",\"x\"",                // CSV
+            "SONGNR,TITLE,AUTHOR,COPYRIGHT,LYRICS\n1,x,y,z,w",  // CSV without quotes
+            "\n-------------\nA002\n\nuno",                     // Lyrix
+            "1\nuno\ndue",                                      // no title
+            "Titolo\n\n{\\rtf1 uno}",                           // RTF inside
+        ] {
+            assert_eq!(song_file("x", data.as_bytes()).unwrap_err(), "formato non riconosciuto", "{data:?}");
+        }
+        assert_eq!(parsed("\"Osanna\" al Re\n\nuno")[0].title, "\"Osanna\" al Re");
+    }
+
+    /// Before 2.4, OpenLP kept one songbook per song, in `songs` itself.
+    #[test]
+    fn reads_an_old_openlp_database() {
+        let path = std::env::temp_dir().join(format!("cd-test-openlp-old-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let c = rusqlite::Connection::open(&path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE songs(id INTEGER PRIMARY KEY, title TEXT, lyrics TEXT, verse_order TEXT, song_book_id INTEGER, song_number TEXT);
+            CREATE TABLE song_books(id INTEGER PRIMARY KEY, name TEXT);
+            INSERT INTO songs VALUES(1, 'Vecchio', '<song><lyrics><verse type=\"v\" label=\"1\"><![CDATA[uno]]></verse></lyrics></song>', '', 7, '12');
+            INSERT INTO song_books VALUES(7, 'Innario');",
+        )
+        .unwrap();
+        drop(c);
+        let songs = song_file("songs.sqlite", &std::fs::read(&path).unwrap()).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!((songs[0].title.as_str(), songs[0].book.as_str(), songs[0].number), ("Vecchio", "Innario", 12));
+    }
+
+    /// Runs against other programs' real files, downloaded into `samples/import/` (kb/import.md says from where).
+    /// `cargo test -- --ignored`
+    #[test]
+    #[ignore]
+    fn parses_downloaded_samples() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/import");
+        let read = |p: &str| std::fs::read(dir.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+        let songs = |p: &str| song_file("x", &read(&format!("openlp/tests/resources/songs/{p}")));
+        for p in [
+            "openlp/songs-1.9.7.sqlite", "openlp/songs-2.4.6.sqlite", "songs-2.2-invalid.sqlite",
+            "openlyrics/duchu-tags.xml", "openlyrics/What a friend we have in Jesus.xml", "opensong/Amazing Grace",
+            "opensong/Beautiful Garden Of Prayer", "chordpro/swing-low.chordpro", "songselect/TestSong.txt",
+            "videopsalm/videopsalm-as-safe-a-stronghold.json",
+        ] {
+            let s = songs(p).unwrap_or_else(|e| panic!("{p}: {e}"));
+            // No chords or markup left on screen.
+            assert!(s.iter().flat_map(|s| &s.sections).all(|x| !x.text.contains(['[', '{', '<'])), "{p}: {s:?}");
+        }
+        for p in [
+            "songbeamer/Amazing Grace.sng", "songpro/amazing-grace.txt", "songselect/TestSong.bin", "lyrix/A002.TXT",
+            "sundayplus/Amazing Grace.ptf", "worshipassistant/du_herr.csv", "zionworx/amazing-grace-arabic.csv",
+            "propresenter/Amazing Grace.pro6", "easyworship/Songs.DB",
+        ] {
+            assert!(songs(p).is_err(), "{p} should not be recognised");
+        }
+        let examples = std::fs::read_dir(dir.join("openlyrics/songs")).unwrap();
+        for e in examples {
+            let p = e.unwrap().path();
+            song_file("x", &std::fs::read(&p).unwrap()).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+        }
+        let b = any_bible(&read("zefania/SF_2009-01-23_ITA_ITADIO_(1649 ITALIAN GIOVANNI DIODATI BIBBIA).xml")).unwrap();
+        assert_eq!((b.verses.len(), b.verses[0].1.as_str()), (31_102, "Genesi"));
+        assert!(any_bible(&read("openlp/tests/resources/bibles/tests.sqlite")).is_ok());
     }
 
     #[test]

@@ -244,8 +244,8 @@ test('Importa: the counts follow songs added elsewhere while the file is chosen'
   await page.locator('input[type=file][multiple]').setInputFiles({ name: 'conta.json', mimeType: 'application/json', buffer: Buffer.from(vp([a, b])) });
   const go = page.getByRole('button', { name: /Importa \d+ cant/ });
   await expect(go).toHaveText(/Importa 2 canti/);
-  await api('/api/import/songs', { files: [{ text: vp([a]), book: '' }], apply: true }); // another PC (or window) adds one
-  await expect(page.locator('.file', { hasText: 'conta.json' })).toContainText('1 già presente');
+  await api('/api/import/songs', { files: [{ name: 'uno.json', data: Buffer.from(vp([a])).toString('base64') }], apply: true }); // another PC (or window) adds one
+  await expect(page.locator('.file', { hasText: 'Raccolta conta UI' })).toContainText('1 già presente');
   await expect(go).toHaveText(/Importa 1 canto/);
   for (const t of ['Conta UI uno', 'Conta UI due']) if (await songId(t)) await api(`/api/songs/${await songId(t)}/delete`, {});
 });
@@ -379,7 +379,7 @@ test('every Settings tab starts with a title', async ({ page }) => {
   await open(page, 'Generale');
   for (const tab of ['Temi', 'Tema per contenuto', 'Loghi', 'Schermo', 'Sincronizza', 'Importa', 'Backup']) {
     await page.locator('nav button', { hasText: tab }).click();
-    const first = tab === 'Schermo' ? 'Proiettore' : tab === 'Importa' ? 'Canti da VideoPsalm' : tab;
+    const first = tab === 'Schermo' ? 'Proiettore' : tab === 'Importa' ? 'Canti da un altro programma' : tab;
     await expect(page.locator('.content h3:visible').first(), tab).toContainText(first);
   }
 });

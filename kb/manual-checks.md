@@ -45,7 +45,7 @@ Rule: whenever we find something a script can't verify, add it here.
 - [ ] Two PCs on a real Google Drive for desktop folder: an edit on one arrives on the other; Drive's own delays and
       conflict copies don't break a round.
 
-## Import from other software (no real files yet)
+## Import from other software (tried only on other projects' test files)
 - [ ] A real OpenLP library (`songs.sqlite`) and an OpenLyrics export import with the right songbooks, numbers and verse order.
 - [ ] A real OpenSong `Songs` folder imports (files without extension).
 - [ ] A real OpenLP Bible (`.sqlite`) and a downloaded Zefania XML import with the right book names.

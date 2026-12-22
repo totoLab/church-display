@@ -14,4 +14,12 @@ Parsers are in `src-tauri/src/import.rs` (`song_file`, `any_bible`); the endpoin
 - `split_text` is shared by `.txt` import and the editor's «Incolla tutto il testo» (`/api/split`).
 - Bibles: JSON, getBible, Zefania XML, OpenLP `.sqlite`. Books past 66 are skipped and logged.
 - Never log a `serde_json` error message for a song file: it can quote a lyric. Log line and column.
-- Format details were checked against specs and OpenLP's source, not real files (see manual-checks.md).
+- Checked against real files on 2026-12-22 (`cargo test -- --ignored`, `parses_downloaded_samples`). To get them,
+  clone into the gitignored `samples/import/`: `gitlab.com/openlp/openlp` (only `tests/resources`: OpenLP, OpenSong,
+  OpenLyrics, VideoPsalm, ChordPro and ~20 unsupported formats, many with expected-result JSON),
+  `github.com/openlyrics/openlyrics`, `github.com/ChordPro/chordpro`; in `zefania/`, the Italian Diodati Zefania XML.
+- Found by the real files: OpenLP exports chords as `<tag name="c">[D]</tag>`; before 2.4 its database had no
+  `songs_songbooks` (`songs.song_book_id` / `song_number`); ChordPro allows `{t Title}` without a colon.
+- The plain-text fallback swallows other programs' files, so it refuses a «title» that is clearly a header (`#…`, `[…`,
+  CSV, no letters) or a file holding RTF. A heuristic: Singing the Faith's and OpsPro's text exports still come in.
+- Not read, on purpose: OSIS and OpenSong Bibles, SongSelect `.usr`, chords-over-lyrics `.crd` sheets.

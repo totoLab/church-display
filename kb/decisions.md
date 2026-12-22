@@ -213,4 +213,5 @@ Newest first. One line of decision, one line of why.
 - 2026-12-13: No drag-and-drop onto the Import screen; the file picker takes many files. Why: the window's drop handler belongs to PDF/video, and songs would need their own path-reading route.
 - 2026-12-13: Song import from other software = parsers for the open formats only (OpenLyrics, OpenLP DB, OpenSong, ChordPro, plain/CCLI text); EasyWorship, ProPresenter and the rest go through OpenLP (it imports ~20 formats and exports OpenLyrics). Why: no church asked for a native one, and their formats are binary/RTF/protobuf.
 - 2026-12-13: Imported songs without their own id get a SHA-256 of format + songbook + title + lyrics. Why: re-importing the same file must show «già presenti», not double the library.
+- 2026-12-22: The `.txt` fallback refuses files whose first line is clearly another format's header. Why: real SongBeamer, CSV and RTF exports came in as songs with their headers as lyrics.
 - 2026-12-13: No deuterocanonical books: Bible imports keep the 66 books and skip the rest with a warning. Why: the user's choice; the model, typing aliases, book order and panel all assume 66.

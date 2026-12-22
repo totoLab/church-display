@@ -563,7 +563,7 @@ export const SERVER = {
   'canto non trovato': 'song not found',
   'Bibbia non trovata': 'Bible not found',
   'formato non riconosciuto': 'format not recognised',
-  'database OpenLP non leggibile': 'unreadable OpenLP database',
+  'database non riconosciuto: serve songs.sqlite di OpenLP': 'unrecognised database: songs.sqlite from OpenLP is needed',
   'file non leggibile': 'unreadable file',
   'versione non trovata': 'version not found',
   "usa un'immagine PNG, JPEG, WebP o GIF": 'use a PNG, JPEG, WebP or GIF image',
