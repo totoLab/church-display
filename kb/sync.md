@@ -106,6 +106,7 @@ Images and Bible files travel as `assets/<sha256>`.
 - Recent changes (Settings → Cronologia): `GET /api/changes`, `POST /api/changes/revert {kind, id, hlc, to}` (`db/recent.rs`), computed
   from the change log each time. `hlc` = the item's latest version as listed (changed since = 409), `to` = the version to go back to
   ("" = before its first one). The answer's `hlc` with `to` = the old one is the redo.
+  - `GET /api/changes/diff?kind&id&hlc&to` gives that row's item before and after (`null` = not there); `src/ChangeDiff.svelte` draws it.
   - An item back to a value it already had shows no row for what happened in between; deletions always show.
   - The first defaults or stock theme received from another PC are not a change: nobody here knows what was before.
   - Known limit: compaction keeps old versions 90 days, so on a PC that joined later a song edited lately can read «Canto nuovo».

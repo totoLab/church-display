@@ -7,3 +7,4 @@
 - Trap (caught by a test): "back to a value it already had" also matched a deleted song with the time before it was added, so
   deletions vanished from the list.
 - The toast's «Annulla» is "Undo" in English, but that key means "Cancel" in en.js: `History.svelte` picks the word by `lang`.
+- Added on request: a click on a row opens the difference (`ChangeDiff.svelte`). A new theme setting needs a line in its `FIELDS`, or a change to it shows only in the previews.
