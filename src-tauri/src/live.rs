@@ -392,6 +392,11 @@ impl Core {
         // Songbook colours ride on the songbook list: make every client reload it.
         l.library += u64::from(old.book_colors != s.book_colors);
         self.retheme(&mut l);
+        l.update.auto = s.update_auto;
+        if !s.update_auto {
+            (l.update.version, l.update.notes) = Default::default();
+        }
+        l.remote_off = !s.remote; // phones connected now get dropped by the broadcast (see `client`)
         drop(l);
         self.broadcast();
         let _ = self.kick.send(false);

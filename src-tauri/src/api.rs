@@ -514,13 +514,19 @@ pub(crate) struct SaveSettings {
 /// in while the screen was open are kept. Answers with the result. What is on air follows at once.
 pub(crate) async fn save_settings(State(core): State<Shared>, Json(b): Json<SaveSettings>) -> Res<Settings> {
     // One db lock for read, rebase and save, so a sync merge can't slip in between.
-    let s = {
+    let (s, check_now) = {
         let mut db = core.db.lock().unwrap();
-        let s = db.settings()?.rebased(&b.base, &b.settings).validated().map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
+        let old = db.settings()?;
+        let s = old.rebased(&b.base, &b.settings).validated().map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
         db.save_settings(&s)?;
-        s
+        let check_now = s.update_auto && !old.update_auto;
+        (s, check_now)
     };
-    Ok(Json(core.settings_changed(s)))
+    let s = core.settings_changed(s);
+    if check_now {
+        tauri::async_runtime::spawn(update::check_quietly(core));
+    }
+    Ok(Json(s))
 }
 
 /// Every version of a theme, newest first (`theme: null` = deleted). `mine` = changed on this PC.
@@ -743,34 +749,6 @@ pub(crate) async fn asset(State(core): State<Shared>, uri: Uri) -> Response {
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct AutoBody {
-    on: bool,
-}
-
-pub(crate) async fn update_auto(State(core): State<Shared>, Json(b): Json<AutoBody>) -> Res {
-    core.db.lock().unwrap().set_update_auto(b.on)?;
-    {
-        let mut l = core.live.lock().unwrap();
-        l.update.auto = b.on;
-        if !b.on {
-            (l.update.version, l.update.notes) = Default::default();
-        }
-    }
-    core.broadcast();
-    if b.on {
-        tauri::async_runtime::spawn(update::check_quietly(core));
-    }
-    ok()
-}
-
-pub(crate) async fn remote(State(core): State<Shared>, Json(b): Json<AutoBody>) -> Res {
-    core.db.lock().unwrap().set_remote_on(b.on)?;
-    core.live.lock().unwrap().remote_off = !b.on;
-    core.broadcast(); // phones connected now get dropped (see `client`)
-    ok()
-}
-
 pub(crate) async fn update_check(State(core): State<Shared>) -> Res {
     let found = update::check(&core).await.map_err(|e| {
         log::warn!("update check: {e}");
@@ -784,9 +762,9 @@ pub(crate) async fn update_install(State(core): State<Shared>) -> Res {
     ok()
 }
 
-/// POSTs that phones may not make: sync, backups, updates and switching the remote. (`/api/log`, GET included, is PC-only too: see `pc_only`.)
+/// POSTs that phones may not make: sync, backups, updates and the settings (which include switching the remote off). (`/api/log`, GET included, is PC-only too: see `pc_only`.)
 pub(crate) fn local_only(path: &str) -> bool {
-    ["/api/sync/", "/api/backups", "/api/update/", "/api/remote"].iter().any(|p| path.starts_with(p))
+    ["/api/sync/", "/api/backups", "/api/update/", "/api/settings"].iter().any(|p| path.starts_with(p))
 }
 
 /// A POST from a web page open in a browser on this PC also comes from loopback, and a form POST needs no preflight.
@@ -869,9 +847,7 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/backups", get(backups_get).post(backup_now))
         .route("/api/backups/keep", post(backups_keep))
         .route("/api/backups/{name}/restore", post(backup_restore))
-        .route("/api/update/auto", post(update_auto))
         .route("/api/update/check", post(update_check))
-        .route("/api/remote", post(remote))
         .route("/api/update/install", post(update_install))
         .route("/api/sync/pick", post(sync_pick))
         .route("/api/sync/now", post(sync_now))
@@ -929,7 +905,7 @@ mod tests {
 
     #[test]
     fn phones_cannot_install_updates() {
-        assert!(super::local_only("/api/update/install") && super::local_only("/api/update/auto") && super::local_only("/api/remote"));
+        assert!(super::local_only("/api/update/install") && super::local_only("/api/settings"));
         assert!(!super::local_only("/api/songs"));
     }
 

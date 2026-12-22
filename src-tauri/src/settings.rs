@@ -159,11 +159,15 @@ pub struct Settings {
     pub startup_screen: String,
     /// A pick (operator window or phone) opens as a preview, off air, until a slide is chosen. Per PC, like the monitor.
     pub preview: bool,
+    /// Phones may use this PC as a remote. Per PC.
+    pub remote: bool,
+    /// Look for a new version on its own. Per PC.
+    pub update_auto: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { themes: vec![Theme::default()], logos: vec![], active_logo: String::new(), default_theme: "default".into(), bible_theme: String::new(), pdf_theme: String::new(), book_themes: BTreeMap::new(), book_colors: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into(), preview: false }
+        Settings { themes: vec![Theme::default()], logos: vec![], active_logo: String::new(), default_theme: "default".into(), bible_theme: String::new(), pdf_theme: String::new(), book_themes: BTreeMap::new(), book_colors: BTreeMap::new(), output_monitor: String::new(), startup_screen: "blank".into(), preview: false, remote: true, update_auto: true }
     }
 }
 
@@ -345,6 +349,12 @@ impl Settings {
         }
         if base.preview != mine.preview {
             s.preview = mine.preview;
+        }
+        if base.remote != mine.remote {
+            s.remote = mine.remote;
+        }
+        if base.update_auto != mine.update_auto {
+            s.update_auto = mine.update_auto;
         }
         rebase_map(&mut s.book_themes, &base.book_themes, &mine.book_themes);
         rebase_map(&mut s.book_colors, &base.book_colors, &mine.book_colors);

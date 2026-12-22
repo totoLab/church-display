@@ -883,7 +883,10 @@ impl Db {
     /// Saved settings, or the defaults on first run. Unreadable settings (e.g. from a newer version) also fall back.
     pub fn settings(&self) -> Result<Settings> {
         let json: Option<String> = self.conn.query_row("SELECT value FROM meta WHERE key = 'settings'", [], |r| r.get(0)).optional()?;
-        Ok(json.and_then(|j| serde_json::from_str::<Settings>(&j).ok()).and_then(|s| s.validated().ok()).unwrap_or_default())
+        let mut s = json.and_then(|j| serde_json::from_str::<Settings>(&j).ok()).and_then(|s| s.validated().ok()).unwrap_or_default();
+        // Kept under their own keys, so unreadable settings can't switch the remote or the update check back on.
+        (s.remote, s.update_auto) = (self.remote_on()?, self.update_auto()?);
+        Ok(s)
     }
 
     /// Save settings changed on this PC, logging every theme and default that changed so it syncs.
@@ -946,7 +949,8 @@ impl Db {
     fn write_settings(&self, s: &Settings) -> Result<()> {
         let json = serde_json::to_string(s).map_err(json_err)?;
         self.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('settings', ?1)", [json])?;
-        Ok(())
+        self.set_remote_on(s.remote)?;
+        self.set_update_auto(s.update_auto)
     }
 
     // ---- Bibles (verses are read-only; adding, choosing and deleting a Bible is logged) ----

@@ -89,10 +89,29 @@ test('switching the remote off hides the QR in the operator window, and back on 
     await expect(page.getByRole('img', { name: 'Codice QR del telecomando' })).toHaveCount(0);
     await expect(page.locator('.status.remote-off')).toHaveText('Telecomando disattivato');
   } finally {
-    await api('/api/remote', { on: true });
+    await setSettings(() => ({ remote: true }));
   }
   await expect(page.getByRole('img', { name: 'Codice QR del telecomando' })).toBeVisible();
   await expect(page.locator('.status.remote-off')).toHaveCount(0);
+});
+
+test('with autosave off, the remote and update-check switches wait for «Salva»', async ({ page }) => {
+  await open(page, 'Generale');
+  const saved = async () => (await api('/api/settings')).settings;
+  try {
+    await page.getByLabel('Impostazioni: salva ogni modifica subito').uncheck();
+    await page.getByLabel('I telefoni possono fare da telecomando').uncheck();
+    await page.getByLabel('Controlla aggiornamenti').uncheck();
+    await page.waitForTimeout(600); // past the autosave debounce: nothing may have been sent
+    expect((await saved()).remote).toBe(true);
+    expect((await saved()).update_auto).toBe(true);
+    expect((await state()).remote_off).toBe(false);
+    await page.keyboard.press('Alt+s');
+    await expect.poll(async () => (await state()).remote_off).toBe(true);
+    expect((await saved()).update_auto).toBe(false);
+  } finally {
+    await setSettings(() => ({ remote: true, update_auto: true }));
+  }
 });
 
 test('«Controlla ora» asks the core and says what it found', async ({ page }) => {

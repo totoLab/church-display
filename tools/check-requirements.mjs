@@ -22,6 +22,12 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && !ok ? `  (${detail})` : ''}`);
 };
 
+// Change per-PC settings on core A the way the Settings screen does.
+const setPc = async (A, change) => {
+  const { settings } = (await api(A, '/api/settings')).json;
+  return api(A, '/api/settings', { settings: { ...settings, ...change }, base: settings });
+};
+
 // ---- cores ----
 const cores = {};
 async function start(name, port, env = {}) {
@@ -185,7 +191,7 @@ try {
   const man = await api(A, '/api/backups', {});
   check('backups: manual backup', man.status === 200 && man.json.list.length === bk.list.length + 1, `${man.status}`);
   check('updates: automatic check on by default', wa.state.update?.auto === true, JSON.stringify(wa.state.update));
-  await api(A, '/api/update/auto', { on: false });
+  await setPc(A, { update_auto: false });
   await wait(200);
   check('updates: automatic check can be switched off', wa.state.update?.auto === false);
 
@@ -377,13 +383,14 @@ try {
   }
   else console.log('SKIP  remote: PC-only routes from a phone (no LAN address)');
   if (lan) {
-    check('remote: a phone cannot switch the remote off', (await api(P, '/api/remote', { on: false })).status === 403);
-    await api(A, '/api/remote', { on: false });
+    const cur = (await api(A, '/api/settings')).json.settings;
+    check('remote: a phone cannot change the settings (so not switch the remote off)', (await api(P, '/api/settings', { settings: { ...cur, remote: false }, base: cur })).status === 403);
+    await setPc(A, { remote: false });
     await until(() => wa.state.phones === 0);
     const off = (await api(P, '/api/songbooks')).status;
     check('remote: switched off in Settings, phones are dropped and refused', wa.state.remote_off === true && wa.state.phones === 0 && off === 403, JSON.stringify({ off: wa.state.remote_off, phones: wa.state.phones, status: off }));
     check('remote: switched off, the PC itself still works', (await api(A, '/api/songbooks')).status === 200);
-    await api(A, '/api/remote', { on: true });
+    await setPc(A, { remote: true });
     await until(() => !wa.state.remote_off);
     check('remote: back on, phones are served again', !wa.state.remote_off && (await api(P, '/api/songbooks')).status === 200);
   }
