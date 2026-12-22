@@ -1,0 +1,9 @@
+# 2026-12-22: Cronologia, one page for recent changes
+
+- Started from two unmerged branches (history panel in Tema per contenuto and Loghi, undo buttons in the sync log). The review
+  found the placement confusing and undo unsafe: it went back one autosave only, and on a fresh PC undoing the defaults cleared
+  colours and logos everywhere.
+- Three clickable mock-ups; the user picked a page of its own (see decisions.md). Code: `src/History.svelte`, `src-tauri/src/db/recent.rs`.
+- Trap (caught by a test): "back to a value it already had" also matched a deleted song with the time before it was added, so
+  deletions vanished from the list.
+- The toast says «Rifai», not «Annulla»: that key already means "Cancel" in en.js.

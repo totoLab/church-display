@@ -55,7 +55,7 @@ Each push writes a **new** file, never rewritten: `changes/<machine>-<last hlc>-
 - No two machines ever write the same file, and no file is ever rewritten, so cloud storage can't produce conflicted
   copies, and Drive never re-uploads a growing log. `count` tells a complete file from one still arriving.
 - Merge = read the files not merged yet, keep the latest change per song/theme by hybrid logical clock (last edit wins).
-- **Edit history is free**: the change log *is* the history. Restoring an old version (song or theme) logs it again as a new change.
+- **Edit history is free**: the change log *is* the history. Restoring an old version (song or theme) logs it again as a new change; Settings → Cronologia lists recent changes from every PC and puts one item back the same way.
 - Bibles, images and logos are uploaded as plain blobs (`assets/<sha256>`), referenced by hash.
 - Themes and their defaults sync too, last edit wins with history, like songs. The output monitor stays per PC.
 - No OAuth or cloud API in the app: it only reads and writes files in the folder, so any provider works and tests use a temp dir.
