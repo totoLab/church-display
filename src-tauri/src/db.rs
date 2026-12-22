@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use crate::util::now_ms;
 
+mod recent;
+
 pub type Result<T> = rusqlite::Result<T>;
 use crate::bible::FEW;
 

@@ -604,6 +604,50 @@ pub(crate) async fn restore_theme(State(core): State<Shared>, Path(id): Path<Str
     Ok(Json(core.settings_changed(s)))
 }
 
+/// What changed in the last 30 days (Settings → Cronologia), newest first. `mine` = changed on this PC.
+pub(crate) async fn recent_changes(State(core): State<Shared>) -> Res<Vec<serde_json::Value>> {
+    let db = core.db.lock().unwrap();
+    let rows = db.recent(util::now_ms())?;
+    rows.into_iter()
+        .map(|r| {
+            let mut v = serde_json::to_value(&r)?;
+            v["mine"] = (r.machine == db.machine()).into();
+            Ok(v)
+        })
+        .collect::<Result<_, ApiError>>()
+        .map(Json)
+}
+
+#[derive(Deserialize)]
+/// A row of the list, by what identifies it.
+pub(crate) struct RevertBody {
+    kind: String,
+    id: String,
+    hlc: String,
+    to: String,
+}
+
+/// One of those changes in full: the item before and after it (`null` = not there).
+pub(crate) async fn change_diff(State(core): State<Shared>, Query(q): Query<RevertBody>) -> Res {
+    let sides = core.db.lock().unwrap().change_sides(&q.kind, &q.id, &q.hlc, &q.to)?;
+    let (before, after) = sides.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "versione non trovata"))?;
+    Ok(Json(serde_json::json!({ "before": before, "after": after })))
+}
+
+/// Put one of those changes back as it was; answers the new version's `hlc`, so it can be undone in turn.
+pub(crate) async fn revert_change(State(core): State<Shared>, Json(b): Json<RevertBody>) -> Res {
+    let (hlc, settings) = {
+        let mut db = core.db.lock().unwrap();
+        let hlc = db.revert(&b.kind, &b.id, &b.hlc, &b.to)?.map_err(|e| ApiError::new(StatusCode::CONFLICT, e))?;
+        (hlc, db.settings()?)
+    };
+    if b.kind != "song" {
+        core.settings_changed(settings);
+    }
+    core.song_changed(); // bumps `library`: every open list and the Settings screen reload
+    Ok(Json(serde_json::json!({ "hlc": hlc })))
+}
+
 /// Pick the shared folder with the system's folder dialog (on this PC's screen), then sync at once.
 pub(crate) async fn sync_pick(State(core): State<Shared>) -> Res {
     use tauri_plugin_dialog::DialogExt;
@@ -803,7 +847,7 @@ pub(crate) async fn update_install(State(core): State<Shared>) -> Res {
 
 /// POSTs that phones may not make: sync, backups, updates and the settings (which include switching the remote off). (`/api/log`, GET included, is PC-only too: see `pc_only`.)
 pub(crate) fn local_only(path: &str) -> bool {
-    ["/api/sync/", "/api/backups", "/api/update/", "/api/settings"].iter().any(|p| path.starts_with(p))
+    ["/api/sync/", "/api/backups", "/api/update/", "/api/settings", "/api/changes"].iter().any(|p| path.starts_with(p))
 }
 
 /// A POST from a web page open in a browser on this PC also comes from loopback, and a form POST needs no preflight.
@@ -893,7 +937,10 @@ pub(crate) fn router(core: Shared) -> Router {
         .route("/api/sync/now", post(sync_now))
         .route("/api/sync/away", post(sync_away))
         .route("/api/sync/log", get(sync_log))
-        .route("/api/sync/stop", post(sync_stop));
+        .route("/api/sync/stop", post(sync_stop))
+        .route("/api/changes", get(recent_changes))
+        .route("/api/changes/diff", get(change_diff))
+        .route("/api/changes/revert", post(revert_change));
     #[cfg(debug_assertions)]
     let router = router.route("/api/debug", get(debug)).route("/api/debug/link", post(debug_link));
     router.fallback(asset).layer(middleware::from_fn(app_cors)).layer(middleware::from_fn_with_state(core.clone(), pc_only)).layer(middleware::from_fn(log_errors)).with_state(core)
@@ -945,7 +992,7 @@ mod tests {
 
     #[test]
     fn phones_cannot_install_updates() {
-        assert!(super::local_only("/api/update/install") && super::local_only("/api/settings"));
+        assert!(super::local_only("/api/update/install") && super::local_only("/api/settings") && super::local_only("/api/changes/revert"));
         assert!(!super::local_only("/api/songs"));
     }
 

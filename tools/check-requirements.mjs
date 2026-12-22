@@ -341,6 +341,18 @@ try {
   check('sync: the losing edit stays in history', alfaA.history.some((h) => firstText(h.song) === 'prima A') && alfaB.history.some((h) => firstText(h.song) === 'prima A'));
   check('sync: a delete reaches the other PC', !(await detail(B, beta)).song);
 
+  // Cronologia: B sees what A did, puts the deleted song back, and that reaches A as any edit would.
+  const changeOf = async (base, id) => ((await api(base, '/api/changes')).json ?? []).find?.((c) => c.kind === 'song' && c.id === id);
+  const seen = await changeOf(B, beta);
+  check('history: a change from another PC is listed, with who made it', seen?.action === 'deleted' && seen.mine === false, JSON.stringify(seen));
+  const sides = (await api(B, `/api/changes/diff?${new URLSearchParams({ kind: 'song', id: beta, hlc: seen?.hlc, to: seen?.to })}`)).json;
+  check('history: a row gives the item before and after', sides?.before?.title === 'Beta due' && sides.after === null, JSON.stringify(sides));
+  const putBack = await api(B, '/api/changes/revert', seen ?? {});
+  check('history: it can be put back', putBack.status === 200 && !!(await detail(B, beta)).song, `${putBack.status}`);
+  check('history: a stale row is refused', (await api(B, '/api/changes/revert', seen ?? {})).status === 409);
+  await syncUntil(async () => !!(await detail(A, beta)).song);
+  check('history: putting it back reaches the other PC', !!(await detail(A, beta)).song);
+
   // Back after over 30 days with no news from the others: B's new edits are held back; when A's arrive, B asks first.
   // "31 days" is B's last-heard time moved back in its database while it is stopped.
   const away = async (docs) => {

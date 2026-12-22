@@ -8,6 +8,7 @@
   import { prefs, setPref } from './prefs.svelte.js';
   import Screen, { DEFAULT } from './Screen.svelte';
   import Import from './Import.svelte';
+  import History from './History.svelte';
   import { untrack } from 'svelte';
 
   // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows, unless this
@@ -23,7 +24,7 @@
   // Opens on the last tab used on this PC (Generale the first time).
   const LAST_TAB = 'churchdisplay-settings-tab';
   // The nav, in order: id, icon, label (a language change reloads the app, so the labels are read once).
-  const NAV = [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['logos', 'image', t('Loghi')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]];
+  const NAV = [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['logos', 'image', t('Loghi')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')], ['history', 'history', t('Cronologia')]];
   const TABS = NAV.map(([id]) => id);
   let tab = $state([take(REOPEN), (() => { try { return localStorage.getItem(LAST_TAB); } catch { return null; } })()].find((t) => TABS.includes(t)) || TABS[0]);
   $effect(() => { try { localStorage.setItem(LAST_TAB, tab); } catch {} });
@@ -397,7 +398,7 @@
     save();
   }
 
-  // Alt 1…8 picks a tab, Alt ← / → steps through them (not in a field, where Option ← → jumps by word on a Mac).
+  // Alt 1…9 picks a tab, Alt ← / → steps through them (not in a field, where Option ← → jumps by word on a Mac).
   function onkey(e) {
     const mod = isMod(e);
     if (e.key === 'Escape' && (big || menuOpen || confirmDelete || askLeave)) return e.preventDefault(), (big = menuOpen = confirmDelete = askLeave = false);
@@ -649,6 +650,8 @@
         <button onclick={undoDelete}><Icon name="undo" />{t('Ripristina')}</button>
       </div>
     {/if}
+  {:else if tab === 'history'}
+    <History themes={s.themes} {defaultTheme} />
   {:else if tab === 'defaults'}
     <div class="page">
       <h3 class="first">{t('Tema per contenuto')}<Scope who="sync" /></h3>
@@ -835,6 +838,7 @@
 
       <h3>{t('Registro')}</h3>
       <p class="hint">{t('Le ultime sincronizzazioni che hanno inviato o ricevuto qualcosa, la più recente in alto.')}</p>
+      <div class="row tohistory"><button class="plain" onclick={() => (tab = 'history')}><Icon name="history" />{t('Vedi e annulla in Cronologia')}</button></div>
       {#each log as r (r.at)}
         <div class="round">
           <div class="round-head"><b>{new Date(r.at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' })}</b><span>{r.error ? t('Errore') : summary(r)}</span></div>
@@ -1001,9 +1005,6 @@
     .side:not(.big) .btns { grid-area: btns; flex-direction: column; align-items: stretch; align-self: start; }
   }
 
-  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--text); color: var(--bg); box-shadow: 0 8px 24px rgb(0 0 0 / .25); }
-  .toast button { color: var(--text); }
-
   label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
   /* One control per line: label | control | value. */
   .f { display: grid; grid-template-columns: 10rem minmax(0, 1fr) 6.5rem; align-items: center; gap: 12px; min-height: 40px; }
@@ -1056,6 +1057,7 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin :global(.icon) { animation-duration: 2s; } }
   .id { color: var(--muted); font-family: ui-monospace, monospace; }
+  .tohistory { margin: -6px 0 8px -14px; }
   .round { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
   .round-head span { color: var(--muted); }

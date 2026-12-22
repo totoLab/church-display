@@ -103,3 +103,6 @@ button:has(> .icon) { display: inline-flex; align-items: center; justify-content
 /* Settings: who a setting applies to (this PC, its phones, every synced PC), a grey tag beside the title. */
 .scope { display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; padding: 3px 6px; border-radius: 6px; background: var(--chip); color: var(--muted); }
 h3 .scope { margin-left: 10px; vertical-align: middle; }
+/* A message at the bottom of the window with one way back (theme deleted, change put back). */
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--text); color: var(--bg); box-shadow: 0 8px 24px rgb(0 0 0 / .25); }
+.toast button { color: var(--text); }

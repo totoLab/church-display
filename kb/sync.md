@@ -103,6 +103,14 @@ Images and Bible files travel as `assets/<sha256>`.
   the message changes, so an offline folder doesn't add a line every 2 minutes.
   The tab shows this PC's id ("Questo PC", from `GET /api/settings` → `machine`) in the same 4-character form the log
   uses, so you can tell which PC made a change. The id is also the prefix of this PC's files in `changes/`.
+- Recent changes (Settings → Cronologia): `GET /api/changes`, `POST /api/changes/revert {kind, id, hlc, to}` (`db/recent.rs`), computed
+  from the change log each time. `hlc` = the item's latest version as listed (changed since = 409), `to` = the version to go back to
+  ("" = before its first one). The answer's `hlc` with `to` = the old one is the redo.
+  - `GET /api/changes/diff?kind&id&hlc&to` gives that row's item before and after (`null` = not there); `src/ChangeDiff.svelte` draws it.
+  - An item back to a value it already had shows no row for what happened in between; deletions always show.
+  - The first defaults or stock theme received from another PC are not a change: nobody here knows what was before.
+  - Known limit: compaction keeps old versions 90 days, so on a PC that joined later a song edited lately can read «Canto nuovo».
+    Going back then deletes it on every PC: that is why new items ask first. «Canti eliminati» brings it back.
 - Theme history: `GET /api/themes/{id}/history`, `GET /api/themes/deleted`, `POST /api/themes/{id}/restore {hlc}`.
   Settings → theme → Cronologia, and "Temi eliminati" under the theme list. Every autosave is a version (sliders make
   many).

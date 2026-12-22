@@ -43,3 +43,4 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [import.md](import.md) | Song and Bible import: formats, sniffing, ids, duplicates |
 | [sessions/2026-12-13-song-import-plan.md](sessions/2026-12-13-song-import-plan.md) | Song/Bible import from other software: plan, then built |
 | [sessions/2026-12-22-song-import-real-files.md](sessions/2026-12-22-song-import-real-files.md) | Import rebased onto main and checked on real files |
+| [sessions/2026-12-22-history-page.md](sessions/2026-12-22-history-page.md) | Cronologia: one page for recent changes and undo |
