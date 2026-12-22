@@ -1,6 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import Scope from './Scope.svelte';
+  import ChangeDiff from './ChangeDiff.svelte';
   import { t, locale, lang } from './i18n.js';
   import { api, post, live } from './live.svelte.js';
   import { bookColor } from './bookColor.js';
@@ -8,7 +9,7 @@
 
   // Settings → Cronologia: what changed in the last 30 days, here and on the other PCs, one row per item. «Riporta
   // com'era» puts one item back, as a new change; the full history of a song or theme stays in its editor.
-  let { themes } = $props();
+  let { themes, defaultTheme } = $props();
 
   let rows = $state(null);
   let error = $state('');
@@ -58,6 +59,18 @@
     untrack(load);
   });
 
+  // A click on a song, theme or logo shows what changed in it, one at a time (the other rows already say it all).
+  let shown = $state(null); // { key, before, after }
+  const opens = (r) => r.count === 1 && ['song', 'theme', 'logo'].includes(r.kind);
+  async function toggle(r) {
+    if (shown?.key === key(r)) return (shown = null);
+    const { kind, id, hlc, to } = r;
+    const d = await api(`/api/changes/diff?${new URLSearchParams({ kind, id, hlc, to })}`);
+    error = d.error ?? '';
+    shown = d.error ? null : { key: key(r), before: d.before, after: d.after };
+    if (d.error) load();
+  }
+
   const UNDO = lang === 'en' ? 'Undo' : 'Annulla'; // not t(): there «Annulla» is «Cancel»
   let toast = $state(null); // the last change put back, for «Annulla»
   let toastTimer;
@@ -79,6 +92,21 @@
   {#if r.kind === 'book_color'}<i class="sw" style:background={bookColor(r.id, v)}></i>{:else}{themeName(v)}{/if}
 {/snippet}
 
+{#snippet info(r, k)}
+  <Icon name={k.icon} />
+  <span>
+    {#if r.count > 1}
+      <b>{t(MANY[r.action], { n: r.count.toLocaleString(locale) })}</b>
+    {:else}
+      <b>{k.name ?? r.label}</b>
+      <span class="what">
+        {#if k[r.action]}{k[r.action]}{:else}{r.kind === 'book_color' ? t('Colore') : t('Tema')}: {@render value(r, r.before)} → {@render value(r, r.after)}{/if}
+      </span>
+    {/if}
+    <small>{new Date(r.at).toLocaleTimeString(locale, { timeStyle: 'short' })} · {r.mine ? t('questo PC') : `PC ${r.machine.slice(0, 4)}`}{#if r.count > 1} · {t('per tornare indietro usa un backup')}{/if}</small>
+  </span>
+{/snippet}
+
 <div class="page">
   <h3>{t('Cronologia')}<Scope who="sync" /></h3>
   <p class="hint">{t('Le modifiche degli ultimi 30 giorni, su questo PC e sugli altri, la più recente in alto.')}</p>
@@ -95,18 +123,14 @@
         {#each list as r (key(r))}
           {@const k = KINDS[r.kind]}
           <li>
-            <Icon name={k.icon} />
-            <div>
-              {#if r.count > 1}
-                <b>{t(MANY[r.action], { n: r.count.toLocaleString(locale) })}</b>
-              {:else}
-                <b>{k.name ?? r.label}</b>
-                <span class="what">
-                  {#if k[r.action]}{k[r.action]}{:else}{r.kind === 'book_color' ? t('Colore') : t('Tema')}: {@render value(r, r.before)} → {@render value(r, r.after)}{/if}
-                </span>
-              {/if}
-              <small>{new Date(r.at).toLocaleTimeString(locale, { timeStyle: 'short' })} · {r.mine ? t('questo PC') : `PC ${r.machine.slice(0, 4)}`}{#if r.count > 1} · {t('per tornare indietro usa un backup')}{/if}</small>
-            </div>
+            {#if opens(r)}
+              <button class="open" aria-expanded={shown?.key === key(r)} onclick={() => toggle(r)}>
+                <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" class:turned={shown?.key === key(r)}><path d="M9 18l6-6-6-6" /></svg>
+                {@render info(r, k)}
+              </button>
+            {:else}
+              <div class="open">{@render info(r, k)}</div>
+            {/if}
             {#if r.count === 1 && ask !== key(r)}
               <button disabled={busy} onclick={() => (r.action === 'new' ? (ask = key(r)) : revert(r))}><Icon name="undo" />{t('Riporta com’era')}</button>
             {/if}
@@ -116,6 +140,9 @@
                 <button class="danger" disabled={busy} onclick={() => revert(r)}><Icon name="trash" />{t('Sì, elimina')}</button>
                 <button onclick={() => (ask = '')}>{t('No')}</button>
               </div>
+            {/if}
+            {#if shown?.key === key(r)}
+              <div class="whole"><ChangeDiff kind={r.kind} before={shown.before} after={shown.after} {defaultTheme} /></div>
             {/if}
           </li>
         {/each}
@@ -146,8 +173,16 @@
   .changes { max-width: 820px; }
   .changes .hint { margin-top: 18px; }
   ul { list-style: none; margin: 0; padding: 0; }
-  li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 58px; padding: 8px 0; border-bottom: 1px solid var(--border); }
-  li > :global(.icon) { color: var(--muted); }
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 58px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .open { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 44px; padding: 2px 8px 2px 32px; text-align: left; font-weight: 400; border: 0; background: transparent; }
+  button.open { padding-left: 4px; }
+  button.open:hover { background: var(--hover); }
+  .open > :global(.icon) { color: var(--muted); }
+  .open > span { min-width: 0; }
+  .arrow { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
+  .arrow.turned { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { .arrow { transition: none; } }
+  .whole { grid-column: 1 / -1; }
   li b { overflow-wrap: anywhere; }
   .what { margin-left: 6px; }
   small { display: block; color: var(--muted); }

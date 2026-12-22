@@ -319,6 +319,12 @@ export const EN = {
   'Riportato com’era': 'Put back as it was',
   'Eliminare «{name}» da tutti i PC?': 'Delete “{name}” from every PC?',
   'Nessuna modifica.': 'No changes.',
+  'Prima': 'Before',
+  'Dopo': 'After',
+  'sì': 'yes',
+  'no': 'no',
+  'immagine': 'image',
+  'nessuna': 'none',
   'Vedi e annulla in Cronologia': 'See and undo in History',
   'Ogni modifica salvata, la più recente in alto. Ripristinare crea una nuova versione: la cronologia non si perde.':
     'Every saved change, newest first. Restoring makes a new version: no history is lost.',

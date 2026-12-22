@@ -51,6 +51,39 @@ test('a new song: going back deletes it, so it asks first', async ({ page }) => 
   await expect(r).toContainText('Canto eliminato');
 });
 
+test('a click on a row shows what changed: lyrics line by line, theme settings, logo', async ({ page }) => {
+  const change = { mine: false, machine: 'abcd1234', hlc: 'h', to: 'b', before: null, after: null, count: 1, at: Date.now(), action: 'edit' };
+  await page.route('**/api/changes', (r) => r.fulfill({ json: [
+    { ...change, kind: 'song', id: 's', label: '1. Uno (R)' }, { ...change, kind: 'theme', id: 't', label: 'Sera' },
+    { ...change, kind: 'logo', id: 'l', label: 'Stemma', action: 'new' }, { ...change, kind: 'bible_theme', id: '', label: '' }] }));
+  const lyr = (title, ...text) => ({ title, number: 1, book: 'R', sections: text.map((x, i) => ({ label: `S${i + 1}`, text: x })) });
+  const sides = {
+    song: [lyr('Uno', 'resta\nvecchia riga', 'seconda'), lyr('Uno bis', 'resta\nnuova riga', 'seconda')],
+    theme: [{ ...before.themes[0], size: 100, italic: false }, { ...before.themes[0], size: 120, italic: true }],
+    logo: [null, { id: 'l', name: 'Stemma', image: '', full: false, plain: true }],
+  };
+  await page.route('**/api/changes/diff?*', (r) => { const [b, a] = sides[new URL(r.request().url()).searchParams.get('kind')]; return r.fulfill({ json: { before: b, after: a } }); });
+  await open(page);
+  const song = row(page, '1. Uno (R)'), head = song.locator('button.open');
+  const left = async (r) => (await r.locator('b').first().boundingBox()).x;
+  expect(Math.abs((await left(song)) - (await left(row(page, 'Bibbia'))))).toBeLessThan(6); // names line up, clickable or not
+  await head.click();
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+  await expect(song.locator('.fields')).toHaveText(/Titolo\s*Uno\s*→\s*Uno bis/);
+  await expect(song.locator('del')).toHaveText(['vecchia riga']);
+  await expect(song.locator('ins')).toHaveText(['nuova riga']);
+  await expect(song.locator('.lines')).toContainText('resta');
+  await row(page, 'Sera').locator('button.open').click();
+  await expect(song.locator('.lines')).toHaveCount(0); // one open at a time
+  await expect(row(page, 'Sera').locator('.fields')).toHaveText(/Grandezza\s*100%\s*→\s*120%\s*Corsivo\s*no\s*→\s*sì/);
+  await expect(row(page, 'Sera').locator('.shot')).toHaveCount(2);
+  await row(page, 'Stemma').locator('button.open').click();
+  await expect(row(page, 'Stemma').locator('.shot')).toHaveCount(1);
+  await row(page, 'Stemma').locator('button.open').click();
+  await expect(page.locator('.shot')).toHaveCount(0);
+  await expect(row(page, 'Bibbia').locator('button.open')).toHaveCount(0); // the row already says it all
+});
+
 test('changes from other PCs name the PC; an import is one row without a button; a refusal is shown', async ({ page }) => {
   const at = Date.now(), base = { mine: false, machine: 'abcd1234', hlc: 'h', to: '', before: null, after: null, count: 1, at, id: 'x' };
   await page.route('**/api/changes', (r) => r.fulfill({ json: [

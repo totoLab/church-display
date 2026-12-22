@@ -651,7 +651,7 @@
       </div>
     {/if}
   {:else if tab === 'history'}
-    <History themes={s.themes} />
+    <History themes={s.themes} {defaultTheme} />
   {:else if tab === 'defaults'}
     <div class="page">
       <h3 class="first">{t('Tema per contenuto')}<Scope who="sync" /></h3>
