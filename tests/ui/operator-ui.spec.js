@@ -198,3 +198,31 @@ test('song editor: a song deleted elsewhere shows as deleted, ready to be restor
   await api(`/api/songs/${song.id}/delete`, {});
   await expect(page.locator('.ed .banner')).toContainText('eliminato');
 });
+
+test('header: a quick sync round never shows; a long one shows for at least a second', async ({ page }) => {
+  let round;
+  await page.routeWebSocket((url) => url.pathname === '/ws', (ws) => {
+    const server = ws.connectToServer();
+    let st;
+    const put = (progress) => ws.send(JSON.stringify({ ...st, sync: { ...st.sync, folder: '/cartella', state: 'ok', last: 1, progress } }));
+    server.onMessage((m) => ((st = JSON.parse(m)), put(null)));
+    round = put;
+  });
+  await page.reload(); // a new connection, through the rewrite
+  const status = page.locator('header .status').first();
+  await expect(status).toHaveText('Sincronizzato');
+
+  round(0);
+  await page.waitForTimeout(300);
+  expect(await status.textContent()).toBe('Sincronizzato');
+  round(null);
+  await page.waitForTimeout(1200);
+  expect(await status.textContent()).toBe('Sincronizzato');
+
+  round(40);
+  await expect(status).toHaveText('Sincronizzo… 40%');
+  round(null); // done right after it appeared: stays up
+  await page.waitForTimeout(500);
+  expect(await status.textContent()).toContain('Sincronizzo…');
+  await expect(status).toHaveText('Sincronizzato');
+});

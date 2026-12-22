@@ -4,7 +4,7 @@
   import { bookColor } from './bookColor.js';
   import LiveStatus from './LiveStatus.svelte';
   import { t, tError, locale, plural, choice, setLang } from './i18n.js';
-  import { api, post, live, syncText, assetUrl, isMod } from './live.svelte.js';
+  import { api, post, live, syncText, syncShown, assetUrl, isMod } from './live.svelte.js';
   import { prefs, setPref } from './prefs.svelte.js';
   import Screen, { DEFAULT } from './Screen.svelte';
   import Import from './Import.svelte';
@@ -768,7 +768,7 @@
       <div class="actions">
         <button class="primary" disabled={!!live.sync.busy} onclick={backupNow}><Icon name="archive" />{live.sync.busy === 'backup' ? t('Backup in corso…') : t('Fai un backup ora')}</button>
       </div>
-      {#if live.sync.busy === 'sync'}<p class="hint">{t('Sincronizzazione in corso: aspetta che finisca.')}</p>{/if}
+      {#if syncShown.progress != null}<p class="hint">{t('Sincronizzazione in corso: aspetta che finisca.')}</p>{/if}
       {#if live.sync.backup_error}<p class="error">{tError(live.sync.backup_error)}</p>{/if}
       {#if bkError}<p class="error">{bkError}</p>{/if}
       {#if bkDone}<p class="hint">{bkDone}</p>{/if}

@@ -94,6 +94,7 @@ Whenever code does something that can fail and the user would want to know why a
 ### Sync
 - Song library synced between PCs through a shared folder the user picks (Google Drive for desktop, a NAS, Dropbox, Syncthing…). The app has no cloud login of its own; the folder's own sync tool moves the files.
 - Synced: songs (with history), every saved Bible and which one is active, themes with their images, and the default themes (global, per songbook, Bible, Files = PDF and video), songbook colours, the logo list. Per PC: the output monitor, the startup screen, the logo in use and documents (PDF, video; never synced).
+- Sync status doesn't flicker: a round shorter than 1 s shows nothing; once shown, the progress stays at least 1 s.
 - Conflicts: last edit wins, with edit history so mistakes can be undone.
 - A PC back after a long time offline (over 30 days without news from the other PCs; a reachable Drive mirror doesn't count) holds its new edits back, and when the others' edits arrive asks first: send them (last edit wins as usual) or discard them and resync the library from the folder (per-PC settings and documents are kept).
 
