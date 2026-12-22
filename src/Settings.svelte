@@ -4,14 +4,14 @@
   import { bookColor } from './bookColor.js';
   import LiveStatus from './LiveStatus.svelte';
   import { t, tError, locale, plural, choice, setLang } from './i18n.js';
-  import { api, post, live, syncText, assetUrl } from './live.svelte.js';
+  import { api, post, live, syncText, assetUrl, isMod } from './live.svelte.js';
   import { prefs, setPref } from './prefs.svelte.js';
   import Screen, { DEFAULT } from './Screen.svelte';
   import Import from './Import.svelte';
   import { untrack } from 'svelte';
 
   // Settings screen. Every change is saved at once (no Save button to forget) and what is on air follows, unless this
-  // PC turned autosave off (Generale): then changes wait for Salva (Ctrl S) and leaving asks first.
+  // PC turned autosave off (Generale): then changes wait for Salva (Alt S) and leaving asks first.
   let { onclose = () => {} } = $props();
 
   let s = $state(null); // the whole settings object, as the core keeps it
@@ -78,7 +78,7 @@
     failedTab = '';
     return true;
   }
-  // Salva / Ctrl S. Also run before anything that would lose changes still waiting (leaving, a language reload).
+  // Salva / Alt S. Also run before anything that would lose changes still waiting (leaving, a language reload).
   const saveNow = () => (status === 'unsaved' ? commit() : Promise.resolve(true));
   async function discard() {
     adopt((await api('/api/settings')).settings);
@@ -391,13 +391,13 @@
     save();
   }
 
-  // Ctrl 1…8 picks a tab, Ctrl ← / → steps through them (not in a field, where Ctrl ← → jumps by word).
+  // Alt 1…8 picks a tab, Alt ← / → steps through them (not in a field, where Option ← → jumps by word on a Mac).
   const TABS = ['general', 'themes', 'defaults', 'logos', 'output', 'sync', 'import', 'backups'];
   function onkey(e) {
-    const ctrl = e.ctrlKey || e.metaKey;
+    const mod = isMod(e);
     if (e.key === 'Escape' && (big || menuOpen || confirmDelete || askLeave)) return e.preventDefault(), (big = menuOpen = confirmDelete = askLeave = false);
-    if (e.key === 'Escape' || (ctrl && e.key === ',')) return e.preventDefault(), leave();
-    if (!ctrl) return;
+    if (e.key === 'Escape' || (mod && e.key === ',')) return e.preventDefault(), leave();
+    if (!mod) return;
     if (e.key === 's') return e.preventDefault(), saveNow();
     const n = TABS[+e.key - 1];
     if (n) return e.preventDefault(), (tab = n);
@@ -407,7 +407,7 @@
   }
 </script>
 
-<!-- Capture: runs before the song editor underneath, which then sees defaultPrevented and leaves Esc / Ctrl S alone. -->
+<!-- Capture: runs before the song editor underneath, which then sees defaultPrevented and leaves Esc / Alt S alone. -->
 <svelte:window onkeydowncapture={onkey} onpointerdown={(e) => menuOpen && !e.target.closest('.menu') && (menuOpen = false)} />
 
 {#snippet slider(label, k, min, max, step, unit = '', scale = 1)}
@@ -456,7 +456,7 @@
       </span>
       {#if !prefs.settingsAutosave}
         {#if status === 'unsaved'}<button onclick={discard}><Icon name="undo" />{t('Annulla modifiche')}</button>{/if}
-        <button class="primary" disabled={status !== 'unsaved'} onclick={saveNow}><Icon name="check" />{t('Salva')}<small>Ctrl S</small></button>
+        <button class="primary" disabled={status !== 'unsaved'} onclick={saveNow}><Icon name="check" />{t('Salva')}<small>Alt S</small></button>
       {/if}
     {/if}
     <LiveStatus />
@@ -465,7 +465,7 @@
   <div class="body">
   <nav>
     {#each [['general', 'gear', t('Generale')], ['themes', 'palette', t('Temi')], ['defaults', 'list', t('Tema per contenuto')], ['logos', 'image', t('Loghi')], ['output', 'monitor', t('Schermo')], ['sync', 'refresh', t('Sincronizza')], ['import', 'download', t('Importa')], ['backups', 'archive', t('Backup')]] as [id, icon, label], i (id)}
-      <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Ctrl {i + 1}</small></button>
+      <button class:cur={tab === id} class:dot={failed && failedTab === id} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id)}><Icon name={icon} /><span>{label}</span><small>Alt {i + 1}</small></button>
     {/each}
     <small class="app-version">ChurchDisplay {__APP_VERSION__}</small>
     {#if live.update.version}
@@ -725,7 +725,7 @@
         <h3><Icon name="save" />{t('Salvataggio automatico')}<Scope who="pc" /></h3>
         <div class="items">
         <label class="chk"><input type="checkbox" checked={prefs.settingsAutosave} onchange={(e) => setAutosave(e.currentTarget.checked)} />{t('Impostazioni: salva ogni modifica subito')}</label>
-        <p class="hint sub">{t('Spento: le modifiche aspettano «Salva» (Ctrl S) e il proiettore le mostra solo dopo.')}</p>
+        <p class="hint sub">{t('Spento: le modifiche aspettano «Salva» (Alt S) e il proiettore le mostra solo dopo.')}</p>
         <label class="chk"><input type="checkbox" checked={prefs.songAutosave} onchange={(e) => setPref('songAutosave', e.currentTarget.checked)} />{t('Canti: salva da solo mentre scrivi')}</label>
         <p class="hint sub">{t('Salva un paio di secondi dopo che smetti di scrivere. Ogni salvataggio è una versione nella cronologia del canto.')}</p>
         </div>

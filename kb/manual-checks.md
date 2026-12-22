@@ -18,7 +18,7 @@ Rule: whenever we find something a script can't verify, add it here.
 - [ ] Fades run smoothly on the projector (no stutter or flash), also over an image background.
 - [ ] Outline, shadow, coloured band and the Inter font look on the projector as they do in the previews.
 - [ ] A full-screen logo shows whole (never cropped); image backgrounds fill the screen without stretching.
-- [ ] Shortcuts reach the app in WebView2 (Ctrl 1-3, Ctrl S, Ctrl E, ?, B, L, digits); Ctrl C/V/X/Z/A still work in fields.
+- [ ] Shortcuts reach the app in WebView2 (Alt 1-3, Alt S, Alt E, ?, B, L, digits); Ctrl C/V/X/Z/A still work in fields.
 - [ ] Closing the window (title bar ×) with unsaved Settings (autosave off): note whether it asks first.
 - [ ] The UI language follows Windows: Italian on an Italian Windows, English on an English one.
 - [ ] Importing the church's own VideoPsalm songbooks and Bible: counts match VideoPsalm, accents intact, numbers in order.

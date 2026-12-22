@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import { t, locale } from './i18n.js';
   import { untrack } from 'svelte';
-  import { api, post, send, live } from './live.svelte.js';
+  import { api, post, send, live, isMod } from './live.svelte.js';
   import BookPicker from './BookPicker.svelte';
   import Screen from './Screen.svelte';
   import { prefs } from './prefs.svelte.js';
@@ -269,7 +269,7 @@
       if (ask) return (ask = ''); // Esc on a confirmation means "no / Resta", never "discard"
       return close();
     }
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+    if (isMod(e) && e.key === 's') {
       e.preventDefault();
       save();
     }
@@ -428,7 +428,7 @@
         <button title={t('Mette sullo schermo la versione salvata')} onclick={() => send({ cmd: 'show_song', id: song.id, keep: true })}><Icon name="refresh" />{t('Aggiorna')}</button>
       {/if}
       <button onclick={close}><Icon name="x" />{t('Chiudi')}</button>
-      {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}><Icon name="check" />{t('Salva')}<small>Ctrl S</small></button>{/if}
+      {#if !deleted}<button class="primary" disabled={!isDirty || status === 'saving'} onclick={save}><Icon name="check" />{t('Salva')}<small>Alt S</small></button>{/if}
     {/if}
   </div>
 </div>

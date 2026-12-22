@@ -25,7 +25,7 @@ export function makePdf() {
 /** Add files to the File tab the way «Apri file…» does, with the native dialog answered by the core's test route. */
 export async function openFiles(page, files) {
   await page.route('**/api/docs/pick', async (route) => route.fulfill({ json: await api('/api/debug/link', files) }));
-  await page.keyboard.press('Control+o');
+  await page.keyboard.press('Alt+o');
 }
 
 /** The hash of a listed document, by name (waits until the File tab finished measuring it). */

@@ -50,7 +50,7 @@ test('under Schermo vuoto the slide that will come back stays framed as Next mov
 });
 
 test('no bare-letter shortcut fires while typing in the search box', async ({ page }) => {
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('Alt+k');
   const box = page.locator('#song-q');
   await expect(box).toBeFocused();
   await page.keyboard.type('bl');
@@ -59,24 +59,26 @@ test('no bare-letter shortcut fires while typing in the search box', async ({ pa
   expect([s.blank, s.logo]).toEqual([false, false]);
 });
 
-test('Ctrl 1-3 switch tabs; ? opens the help sheet with the shortcuts, Esc closes it', async ({ page }) => {
-  await page.keyboard.press('Control+2');
+test('Alt 1-3 switch tabs; ? opens the help sheet with the shortcuts, Esc closes it', async ({ page }) => {
+  await page.keyboard.press('Control+2'); // Ctrl is left to text editing and the webview
+  await expect(page.locator('header .tabs button.primary')).toHaveText(/Canti/);
+  await page.keyboard.press('Alt+2');
   await expect(page.locator('header .tabs button.primary')).toHaveText(/Bibbia/);
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Alt+1');
   await expect(page.locator('header .tabs button.primary')).toHaveText(/Canti/);
   await page.locator('.mid').click({ position: { x: 5, y: 5 } }); // focus off the song button
   await page.keyboard.press('?');
   const sheet = page.getByRole('dialog', { name: 'Tasti rapidi' });
   await expect(sheet).toBeVisible();
-  for (const k of ['Ctrl K', 'Ctrl E', 'Ctrl ,', 'Esc']) await expect(sheet).toContainText(k);
+  for (const k of ['Alt K', 'Alt E', 'Alt ,', 'Esc']) await expect(sheet).toContainText(k);
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
 });
 
-test('Ctrl E opens the song on air in the editor', async ({ page }) => {
+test('Alt E opens the song on air in the editor', async ({ page }) => {
   await page.locator('.left button.song', { hasText: 'Secondo canto' }).click();
   await expect(page.locator('.mid h1')).toContainText('Secondo canto'); // the page has it on air too
-  await page.keyboard.press('Control+e');
+  await page.keyboard.press('Alt+e');
   await expect(page.getByPlaceholder('Titolo del canto')).toHaveValue('Secondo canto');
 });
 

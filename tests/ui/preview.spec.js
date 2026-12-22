@@ -48,7 +48,7 @@ test('switching the Bible works like picking a chapter: it opens in preview, the
   await api('/api/bibles', JSON.stringify({ translation: 'Anteprima UI', books }));
   try {
     await page.goto('/#/operator');
-    await page.locator('button[title="Ctrl 2"]').click();
+    await page.locator('button[title="Alt 2"]').click();
     await page.locator('#bible-which').selectOption('Anteprima UI');
     await expect(page.locator('.mid .titles span')).toHaveText('Anteprima UI');
     await expect(page.locator('.mid .back')).toContainText('Versetto in onda');
@@ -68,7 +68,7 @@ test('going back from a Bible switch in preview puts the picker back on the tran
   await api('/api/bibles', JSON.stringify({ translation: 'Anteprima UI', books }));
   try {
     await page.goto('/#/operator');
-    await page.locator('button[title="Ctrl 2"]').click();
+    await page.locator('button[title="Alt 2"]').click();
     for (const back of [() => page.locator('.mid .back').click(), () => page.keyboard.press('Escape')]) {
       await page.locator('#bible-which').selectOption('Anteprima UI');
       await expect(page.locator('.mid .titles span')).toHaveText('Anteprima UI');
@@ -129,16 +129,16 @@ test('phone: going back from a Bible switch in preview undoes it', async ({ brow
 test('a Bible switch is undone however the preview is left, even after opening a song', async ({ page }) => {
   await withSecondBible(async (was) => {
     await page.goto('/#/operator');
-    await page.locator('button[title="Ctrl 2"]').click();
+    await page.locator('button[title="Alt 2"]').click();
     await page.locator('#bible-which').selectOption('Seconda UI');
     await expect(page.locator('.mid .titles span')).toHaveText('Seconda UI');
-    await page.locator('button[title="Ctrl 1"]').click();
+    await page.locator('button[title="Alt 1"]').click();
     await openBook(page);
     await page.locator('.left button.song', { hasText: 'Primo canto' }).click();
     await expect(page.locator('.mid h1')).toContainText('Primo canto');
     await page.keyboard.press('Escape');
     await expect.poll(activeBible).toBe(was);
-    await page.locator('button[title="Ctrl 2"]').click();
+    await page.locator('button[title="Alt 2"]').click();
     await expect(page.locator('#bible-which')).toHaveValue(was);
   });
 });
@@ -147,7 +147,7 @@ test('a Bible switch from elsewhere (sync, another device) is never undone by go
   await withSecondBible(async (was) => {
     await api('/api/bibles/use', { translation: 'Seconda UI', keep_air: true }); // as sync leaves it: the old one stays on air
     await page.goto('/#/operator');
-    await page.locator('button[title="Ctrl 2"]').click();
+    await page.locator('button[title="Alt 2"]').click();
     await page.locator('.books button[title="Giovanni"]').click();
     await page.locator('.grid.chap button', { hasText: /^2$/ }).click();
     await page.locator('.grid.vers button', { hasText: /^1$/ }).click();
@@ -163,7 +163,7 @@ test('a Bible switch from elsewhere (sync, another device) is never undone by go
 test('a chapter in preview follows a Bible switch made elsewhere, so what goes on air is what was shown', async ({ page }) => {
   await withSecondBible(async () => {
     await page.goto('/#/operator');
-    await page.locator('button[title="Ctrl 2"]').click();
+    await page.locator('button[title="Alt 2"]').click();
     await page.locator('.books button[title="Giovanni"]').click();
     await page.locator('.grid.chap button', { hasText: /^2$/ }).click();
     await page.locator('.grid.vers button', { hasText: /^1$/ }).click();
@@ -178,7 +178,7 @@ test('a chapter in preview follows a Bible switch made elsewhere, so what goes o
 test('typed words are searched again in the Bible made active elsewhere, so Enter shows a verse that has them', async ({ page }) => {
   await withSecondBible(async () => {
     await page.goto('/#/operator');
-    await page.locator('button[title="Ctrl 2"]').click();
+    await page.locator('button[title="Alt 2"]').click();
     await page.locator('#bible-ref').fill('altra');
     await expect(page.locator('.say .err')).toBeVisible(); // not in this translation
     await api('/api/bibles/use', { translation: 'Seconda UI' }); // the phone switches
@@ -188,7 +188,7 @@ test('typed words are searched again in the Bible made active elsewhere, so Ente
 
 test('going back from a chapter in preview puts the pickers back on the verse on air', async ({ page }) => {
   await page.goto('/#/operator');
-  await page.locator('button[title="Ctrl 2"]').click();
+  await page.locator('button[title="Alt 2"]').click();
   await page.locator('.books button[title="Giovanni"]').click();
   await page.locator('.grid.chap button', { hasText: /^2$/ }).click();
   await page.locator('.grid.vers button', { hasText: /^3$/ }).click();

@@ -78,7 +78,7 @@ input[type='checkbox']:disabled { opacity: 0.45; cursor: default; }
 .on { background: var(--live); border-color: var(--live); color: #fff; }
 .on:hover { background: var(--live-hover); }
 
-/* Ctrl K: the search box flashes so the eye finds it (then keeps its normal focus ring). */
+/* Alt K: the search box flashes so the eye finds it (then keeps its normal focus ring). */
 @keyframes search-flash {
   0%, 60% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); }
   100% { box-shadow: 0 0 0 0 transparent; }

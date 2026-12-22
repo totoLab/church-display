@@ -53,8 +53,8 @@ Size limits (layout review 2026-11-28): the window can't go below 960×600 (`tau
 `minmax(200px, saved width)` and the middle `minmax(340px, 1fr)`, so a narrow window shrinks the sides instead of
 crushing the slides (dragging alone used to guarantee this, resizing the window didn't). Titles in the song list
 wrap anywhere (an unbreakable name made the list scroll sideways); the on-air title stops at 2 lines (full on hover).
-Settings tabs sit in a left column, 268px so the labels never wrap and the muted Ctrl 1…8 hints stay visible (user's call: no icon rail, no hover-only hints, both would break CLAUDE.md rules). Temi is editor | preview: the preview column is resizable like the operator's (drag the divider or ←/→ on it; `localStorage` `churchdisplay-settings-preview`, default `clamp(340px, 28vw, 460px)`, at least 300px, and the editor keeps 420px, so a narrower window shrinks the preview first): theme cards wrap across the top, then Nome + an Azioni menu (Duplica, Cronologia, Elimina set apart in red), then sub-tabs Testo/Ombra/Disposizione/Sfondo/Riferimento/Transizione with Ripristina predefiniti (images are kept). Under 1250px the preview becomes a strip on top. Sliders carry an editable number; colours carry a hex field and offer the colours other themes use (`<datalist>`, swatches in Chromium only); controls that depend on a toggle are greyed (disabled `<fieldset>`), not hidden. Delete shows a toast with Ripristina for 8 s. A failed save puts a red dot on the tab. The operator header drops the
-"Ctrl ," hint under 1100px (with sync on, the two status chips pushed the page 13px sideways at 960). Settings tabs
+Settings tabs sit in a left column, 268px so the labels never wrap and the muted Alt 1…8 hints stay visible (user's call: no icon rail, no hover-only hints, both would break CLAUDE.md rules). Temi is editor | preview: the preview column is resizable like the operator's (drag the divider or ←/→ on it; `localStorage` `churchdisplay-settings-preview`, default `clamp(340px, 28vw, 460px)`, at least 300px, and the editor keeps 420px, so a narrower window shrinks the preview first): theme cards wrap across the top, then Nome + an Azioni menu (Duplica, Cronologia, Elimina set apart in red), then sub-tabs Testo/Ombra/Disposizione/Sfondo/Riferimento/Transizione with Ripristina predefiniti (images are kept). Under 1250px the preview becomes a strip on top. Sliders carry an editable number; colours carry a hex field and offer the colours other themes use (`<datalist>`, swatches in Chromium only); controls that depend on a toggle are greyed (disabled `<fieldset>`), not hidden. Delete shows a toast with Ripristina for 8 s. A failed save puts a red dot on the tab. The operator header drops the
+"Alt ," hint under 1100px (with sync on, the two status chips pushed the page 13px sideways at 960). Settings tabs
 other than Temi use the full window width (no 760px cap); label/value rows keep the value next to its label
 (`max-content` + ≤ 420px) instead of flinging it to the far edge. Every list scrolls on its
 own; the right column scrolls as a whole when short (QR goes below the fold under ~800px height).
@@ -105,19 +105,19 @@ One help sheet lists them all: **?** or **F1**, or "Tutti i tasti" under the sli
   (plain arrows and PgUp/PgDn still change page, so presenter clickers work).
   Video on air (checked first): Space play/pause · ← / → −/+ 5 s · Home back to the start. PgUp/PgDn and B/L as always
   (a video is one slide, so next/previous do nothing).
-- **Settings:** Ctrl , opens them (not while the help sheet is open); Esc or Ctrl , again closes.
-  Inside, Ctrl S saves when autosave is off (Settings' handler is `onkeydowncapture` and `preventDefault`s, so the song
-  editor underneath ignores the same Esc / Ctrl S). Ctrl 1…8 picks a tab in nav order (1 = Generale, 2 = Temi, 3 = Tema per contenuto, 4 = Loghi, 5 = Schermo … 7 = Importa, 8 = Backup) and Ctrl ← / → steps through them (wraps; not in a field, where it jumps by word).
-- **Search:** Ctrl K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
-  Ctrl ← / Ctrl → step through Canti / Bibbia / File (no wrap; also Ctrl 1 / 2 / 3) and focus that search; not in
-  the editor's fields (word jump). Ctrl O opens the file picker in File.
+- **Settings:** Alt , opens them (not while the help sheet is open); Esc or Alt , again closes.
+  Inside, Alt S saves when autosave is off (Settings' handler is `onkeydowncapture` and `preventDefault`s, so the song
+  editor underneath ignores the same Esc / Alt S). Alt 1…8 picks a tab in nav order (1 = Generale, 2 = Temi, 3 = Tema per contenuto, 4 = Loghi, 5 = Schermo … 7 = Importa, 8 = Backup) and Alt ← / → steps through them (wraps; not in a field, where it jumps by word).
+- **Search:** Alt K focuses the search box of the tab showing, selects its text and flashes it (`.flash` in `theme.css`).
+  Alt ← / Alt → step through Canti / Bibbia / File (no wrap; also Alt 1 / 2 / 3) and focus that search; not in
+  the editor's fields (word jump). Alt O opens the file picker in File.
   In the song search, ↓ ↑ move a highlight through the hits in display order, Enter shows it (the first by default);
   in the Bible box Enter shows the typed reference, or, when words found several verses, the one picked with ↓ ↑
   (the first by default). Enter then leaves the box, so the arrows drive the slides at once;
   Esc clears the box and leaves it.
 - **Preview** (only while one is open and the editor is closed): Enter = put the picked slide on air · Esc = close.
   Not on a focused button (Enter would click it), so a clicked song/verse button is blurred when the preview opens.
-- **Editor:** Ctrl E edits the song on air (or the one in preview) · Ctrl S saves · Esc closes, or answers "Resta"/"No" when a confirmation is
+- **Editor:** Alt E edits the song on air (or the one in preview) · Alt S saves · Esc closes, or answers "Resta"/"No" when a confirmation is
   showing (it used to discard on the second Esc). Esc in a search box or on the help sheet is `preventDefault`ed and the
   editor skips events with `defaultPrevented` (Svelte's delegated input handlers run before `svelte:window` ones).
 
@@ -127,10 +127,10 @@ The phone's On air header has a logo picker (a select: logos + Nessun logo; `POS
 
 ## Documents (PDF)
 
-See [pdf.md](pdf.md) for how it works. Preview, double click and the progress line work as for songs. UI: a third operator tab **File** (icon `file`): search box (Ctrl K works,
+See [pdf.md](pdf.md) for how it works. Preview, double click and the progress line work as for songs. UI: a third operator tab **File** (icon `file`): search box (Alt K works,
 Enter shows the first hit), then the documents, most recently used first (first-page thumbnail,
 name, page count, an × with an inline Chiudi / Annulla; closing never touches the file; a missing file is greyed «File non trovato»). Empty: a dashed drop zone that also opens the picker.
-**Apri file… Ctrl O** (PDF, MP4, WebM) is in the header, where "Nuovo" sits on the Canti tab.
+**Apri file… Alt O** (PDF, MP4, WebM) is in the header, where "Nuovo" sits on the Canti tab.
 A video shows a film icon and its length; on air, the live column gets a seek bar, Pausa/Riproduci and Dall'inizio
 (`VideoBar.svelte`), which on the phone replace previous/next.
 Dragging a file anywhere over the window switches to File; the panel shows a dashed "Rilascia per aggiungere" veil.
@@ -162,7 +162,7 @@ Shown **in the middle column**, so the song list (left) and the live column (rig
   1080p, about 10+ lines) the card warns, with **Dividi in due** (at the blank line nearest the middle, else the middle line).
   On the real library about 1 slide in 1500 is flagged.
 - **Copia in un'altra raccolta** (needs no unsaved changes): saves a copy with the next free number there and opens the copy.
-- **Explicit Salva (Ctrl S)**: each save is a history entry. Optional **autosave** (Settings → Generale, per PC, off by
+- **Explicit Salva (Alt S)**: each save is a history entry. Optional **autosave** (Settings → Generale, per PC, off by
   default): 2 s after the last edit, once there is a title and a songbook; it doesn't reload the song (cursor stays), and
   with it on, closing or opening another song saves instead of asking. **Aggiorna lo schermo** once saved, and only while this song is
   on air: saving never touches the screen; this button puts the saved version on screen on the same slide (a typo fix

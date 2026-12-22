@@ -181,6 +181,9 @@ function chorusAfter() {
   }
   return -1;
 }
+/** App shortcuts are Alt+key, leaving Ctrl to text editing. Not AltGr, which Windows reports as Ctrl+Alt. */
+export const isMod = (e) => e.altKey && !e.ctrlKey && !e.metaKey;
+
 /**
  * Handle a live key (slides, blank, logo). Returns true if it was one, after sending the command.
  * → ↓ PgDn Space: next · ← ↑ PgUp: previous · Home/End: first/last · 1–9: verse S1–S9 · R: chorus · B or .: blank · L: logo.
