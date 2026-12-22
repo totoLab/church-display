@@ -317,7 +317,6 @@ export const EN = {
   'per tornare indietro usa un backup': 'to go back, use a backup',
   'Riporta com’era': 'Put back',
   'Riportato com’era': 'Put back as it was',
-  'Rifai': 'Redo',
   'Eliminare «{name}» da tutti i PC?': 'Delete “{name}” from every PC?',
   'Nessuna modifica.': 'No changes.',
   'Vedi e annulla in Cronologia': 'See and undo in History',

@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import Scope from './Scope.svelte';
-  import { t, locale } from './i18n.js';
+  import { t, locale, lang } from './i18n.js';
   import { api, post, live } from './live.svelte.js';
   import { bookColor } from './bookColor.js';
   import { untrack } from 'svelte';
@@ -58,7 +58,8 @@
     untrack(load);
   });
 
-  let toast = $state(null); // the last change put back, for «Rifai»
+  const UNDO = lang === 'en' ? 'Undo' : 'Annulla'; // not t(): there «Annulla» is «Cancel»
+  let toast = $state(null); // the last change put back, for «Annulla»
   let toastTimer;
   $effect(() => () => clearTimeout(toastTimer));
   async function revert({ kind, id, hlc, to }, redo = false) {
@@ -127,7 +128,7 @@
 {#if toast}
   <div class="toast" role="status">
     <span>{t('Riportato com’era')}</span>
-    <button onclick={() => revert(toast, true)}><Icon name="refresh" />{t('Rifai')}</button>
+    <button onclick={() => revert(toast, true)}><Icon name="undo" />{UNDO}</button>
   </div>
 {/if}
 

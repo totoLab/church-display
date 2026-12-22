@@ -6,4 +6,4 @@
 - Three clickable mock-ups; the user picked a page of its own (see decisions.md). Code: `src/History.svelte`, `src-tauri/src/db/recent.rs`.
 - Trap (caught by a test): "back to a value it already had" also matched a deleted song with the time before it was added, so
   deletions vanished from the list.
-- The toast says «Rifai», not «Annulla»: that key already means "Cancel" in en.js.
+- The toast's «Annulla» is "Undo" in English, but that key means "Cancel" in en.js: `History.svelte` picks the word by `lang`.

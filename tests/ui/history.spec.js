@@ -20,7 +20,7 @@ const row = (page, text) => page.locator('.changes li', { hasText: text });
 const undo = (r) => r.getByRole('button', { name: 'Riporta com’era' });
 const color = async () => (await api('/api/settings')).settings.book_colors[BOOK];
 
-test('a songbook colour: goes back, «Rifai» brings the change back, filters narrow the list', async ({ page }) => {
+test('a songbook colour: goes back, «Annulla» brings the change back, filters narrow the list', async ({ page }) => {
   await setSettings((s) => ({ book_colors: { ...s.book_colors, [BOOK]: '#112233' } }));
   await open(page);
   await expect(row(page, BOOK)).toContainText('questo PC');
@@ -30,7 +30,7 @@ test('a songbook colour: goes back, «Rifai» brings the change back, filters na
   await undo(row(page, BOOK)).click();
   await expect.poll(color).toBeUndefined();
   await expect(row(page, BOOK)).toHaveCount(0);
-  await page.locator('.toast').getByRole('button', { name: 'Rifai' }).click();
+  await page.locator('.toast').getByRole('button', { name: 'Annulla' }).click();
   await expect.poll(color).toBe('#112233');
   await expect(page.locator('.toast')).toHaveCount(0);
   await expect(row(page, BOOK)).toHaveCount(1);
@@ -74,4 +74,16 @@ test('Sincronizza leads to Cronologia', async ({ page }) => {
   await page.keyboard.press('Alt+6');
   await page.getByRole('button', { name: 'Vedi e annulla in Cronologia' }).click();
   await expect(page.locator('nav button.cur')).toContainText('Cronologia');
+});
+
+test.describe('English system', () => {
+  test.use({ locale: 'en-GB' });
+  test('the message after going back offers «Undo», not «Cancel»', async ({ page }) => {
+    await setSettings((s) => ({ book_colors: { ...s.book_colors, [BOOK]: '#445566' } }));
+    await page.goto('/#/operator');
+    await page.keyboard.press('Alt+,');
+    await page.keyboard.press('Alt+9');
+    await row(page, BOOK).filter({ hasText: 'Colour' }).getByRole('button', { name: 'Put back' }).click();
+    await expect(page.locator('.toast button')).toHaveText('Undo');
+  });
 });
