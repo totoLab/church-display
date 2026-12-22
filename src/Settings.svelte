@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
+  import Scope from './Scope.svelte';
   import { bookColor } from './bookColor.js';
   import LiveStatus from './LiveStatus.svelte';
   import { t, tError, locale, plural, choice, setLang } from './i18n.js';
@@ -493,7 +494,7 @@
     <datalist id="recent-colors">{#each recent as c (c)}<option value={c}></option>{/each}</datalist>
     <div class="themes" style:grid-template-columns="minmax(420px, 1fr) 6px {pvw ? `minmax(300px, ${pvw}px)` : 'clamp(340px, 28vw, 460px)'}">
       <div class="main">
-        <h3 class="first">{t('Temi')}<small class="scope">{t('Tutti i PC sincronizzati')}</small></h3>
+        <h3 class="first">{t('Temi')}<Scope who="sync" /></h3>
         <div class="strip">
           {#each s.themes as th (th.id)}
             <button class="card" class:cur={th.id === cur} aria-pressed={th.id === cur} onclick={() => ((cur = th.id), (confirmDelete = false), (versions = null))}>
@@ -645,7 +646,7 @@
     {/if}
   {:else if tab === 'defaults'}
     <div class="page">
-      <h3 class="first">{t('Tema per contenuto')}<small class="scope">{t('Tutti i PC sincronizzati')}</small></h3>
+      <h3 class="first">{t('Tema per contenuto')}<Scope who="sync" /></h3>
       <p class="hint">{t('Quando un canto, un versetto o un file va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
       <div class="grid">
         <span>{t('Tutto il resto (predefinito)')}</span>
@@ -676,7 +677,7 @@
     </div>
   {:else if tab === 'logos'}
     <div class="page">
-      <h3 class="first">{t('Loghi')}<small class="scope">{t('Tutti i PC sincronizzati')}</small></h3>
+      <h3 class="first">{t('Loghi')}<Scope who="sync" /></h3>
       <p class="hint">{t('Il pulsante Logo mostra il logo in uso, qualunque cosa sia in onda. Quale usare si sceglie dalla schermata principale, con il ▾ sul pulsante Logo.')}</p>
       <div class="lstrip">
         {#each s.logos as l (l.id)}
@@ -703,7 +704,7 @@
     <div class="page">
       <section class="group">
         <!-- Named in both languages: whoever can't read the current one still finds it. -->
-        <h3><Icon name="languages" /><label for="ui-lang">Lingua · Language</label><small class="scope">{t('Solo questo PC')}</small></h3>
+        <h3><Icon name="languages" /><label for="ui-lang">Lingua · Language</label><Scope who="pc" /></h3>
         <div class="items">
         <p class="hint">{t('Canti e Bibbia restano nella loro lingua.')}</p>
         <select id="ui-lang" class="lang" value={choice} onchange={async (e) => { const v = e.currentTarget.value; if (!(await saveNow())) return; try { sessionStorage.setItem(REOPEN, tab); } catch {} setLang(v); }}>
@@ -714,14 +715,14 @@
         </div>
       </section>
       <section class="group">
-        <h3><Icon name="eye" />{t('Anteprima')}<small class="scope">{t('Questo PC e i suoi telefoni')}</small></h3>
+        <h3><Icon name="eye" />{t('Anteprima')}<Scope who="phones" /></h3>
         <div class="items">
         <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
         <p class="hint sub">{t('Lo vedi nella colonna centrale (sul telefono, nella scheda In onda); lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
         </div>
       </section>
       <section class="group">
-        <h3><Icon name="save" />{t('Salvataggio automatico')}<small class="scope">{t('Solo questo PC')}</small></h3>
+        <h3><Icon name="save" />{t('Salvataggio automatico')}<Scope who="pc" /></h3>
         <div class="items">
         <label class="chk"><input type="checkbox" checked={prefs.settingsAutosave} onchange={(e) => setAutosave(e.currentTarget.checked)} />{t('Impostazioni: salva ogni modifica subito')}</label>
         <p class="hint sub">{t('Spento: le modifiche aspettano «Salva» (Ctrl S) e il proiettore le mostra solo dopo.')}</p>
@@ -730,7 +731,7 @@
         </div>
       </section>
       <section class="group">
-        <h3><Icon name="download" />{t('Aggiornamenti')}<small class="scope">{t('Solo questo PC')}</small></h3>
+        <h3><Icon name="download" />{t('Aggiornamenti')}<Scope who="pc" /></h3>
         <div class="items">
         <label class="chk"><input type="checkbox" checked={live.update.auto} onchange={(e) => post('/api/update/auto', { on: e.currentTarget.checked })} />{t('Controlla aggiornamenti')}</label>
         <p class="hint sub">{t('Quando c’è una versione nuova compare in basso a sinistra. Si installa solo se lo chiedi.')}</p>
@@ -739,7 +740,7 @@
         </div>
       </section>
       <section class="group">
-        <h3><Icon name="log" />{t('Registro')}<small class="scope">{t('Solo questo PC')}</small></h3>
+        <h3><Icon name="log" />{t('Registro')}<Scope who="pc" /></h3>
         <div class="items">
         <p class="hint">{t('Se qualcosa non va, il programma lo annota in un file su questo PC. Copialo e mandalo a chi se ne occupa.')}</p>
         <div class="actions"><button onclick={copyLog}><Icon name="copy" />{t('Copia il registro')}</button><button onclick={openLog}><Icon name="folder-open" />{t('Apri la cartella')}</button></div>
@@ -751,7 +752,7 @@
     <!-- Import is below, always mounted: picked files and a running download survive a tab change. -->
   {:else if tab === 'backups'}
     <div class="page">
-      <h3 class="first">{t('Backup')}<small class="scope">{t('Solo questo PC')}</small></h3>
+      <h3 class="first">{t('Backup')}<Scope who="pc" /></h3>
       <p class="hint">{t('Una copia della libreria su questo PC (canti, temi, Bibbie), fatta da sola una volta al giorno prima di tutto il resto, anche senza sincronizzazione. Se il backup non riesce, la sincronizzazione non parte. Le copie restano solo qui, mai nella cartella condivisa.')}</p>
       <div class="grid">
         <span>{t('Cartella')}</span>
@@ -796,7 +797,7 @@
     </div>
   {:else if tab === 'sync'}
     <div class="page">
-      <h3 class="first">{t('Sincronizza')}<small class="scope">{t('Solo questo PC')}</small></h3>
+      <h3 class="first">{t('Sincronizza')}<Scope who="pc" /></h3>
       <p class="hint">
         {t('Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC.')}
       </p>
@@ -846,7 +847,7 @@
   {:else}
     <div class="page">
       <div class="row h3row">
-        <h3 class="first">{t('Proiettore')}<small class="scope">{t('Solo questo PC')}</small></h3>
+        <h3 class="first">{t('Proiettore')}<Scope who="pc" /></h3>
         <button class="plain" class:spin={refreshing} disabled={refreshing} onclick={refreshMonitors}><Icon name="refresh" />{t('Aggiorna schermi')}</button>
       </div>
       <p class="hint">{t('Su quale schermo va il proiettore. Il cambio è immediato.')}</p>
@@ -868,7 +869,7 @@
           <p class="hint">{t('«{name}» non è collegato: finché non torna si usa la scelta automatica.', { name: s.output_monitor })}</p>
         {/if}
       </div>
-      <h3>{t("All'avvio")}<small class="scope">{t('Solo questo PC')}</small></h3>
+      <h3>{t("All'avvio")}<Scope who="pc" /></h3>
       <p class="hint">{t("Cosa mostra il proiettore all'avvio del programma.")}</p>
       <div class="monitors">
         {#each [['blank', t('Schermo vuoto'), t('Niente sul proiettore finché non mandi qualcosa')], ['logo', t('Logo'), t('Il logo attivo')], ['theme', t('Sfondo del tema'), t('Lo sfondo del tema predefinito, senza testo')]] as [v, label, info] (v)}
@@ -1026,8 +1027,7 @@
   .path { overflow-wrap: anywhere; }
   h3 { margin: 28px 0 4px; }
   h3.first { margin-top: 0; }
-  h3 .scope { margin-left: 10px; vertical-align: middle; }
-  .group h3 .scope { margin-left: 0; }
+  .group h3 :global(.scope) { margin-left: 0; }
   /* Generale, like a songbook in the song list: icon + title, its settings hanging from a grey line under it.
      One column; no boxes, tint or blue (user's call). */
   .group + .group { margin-top: 28px; }

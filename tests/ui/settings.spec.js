@@ -47,7 +47,7 @@ test('Generale: one column of groups, icon + plain title, settings hanging from 
     xs.add(Math.round((await g.boundingBox()).x));
   }
   expect(xs.size).toBe(1);
-  await expect(page.locator('h3 .scope', { hasText: 'Solo questo PC' })).toHaveCount(4);
+  await expect(page.locator('h3').getByRole('img', { name: 'Solo questo PC' })).toHaveCount(4);
 });
 
 test('every Settings tab says who its settings apply to, with a scope tag', async ({ page }) => {
@@ -63,7 +63,18 @@ test('every Settings tab says who its settings apply to, with a scope tag', asyn
   await open(page, 'Generale');
   for (const [tab, want] of Object.entries(scopes)) {
     await page.locator('nav button', { hasText: tab }).click();
-    await expect(page.locator('.content .scope:visible'), tab).toHaveText(want);
+    // Icons only: the words are the tooltip and the accessible name.
+    const tags = page.locator('.content .scope:visible');
+    await expect(tags, tab).toHaveCount(want.length);
+    for (const [i, label] of want.entries()) {
+      await expect(tags.nth(i), tab).toHaveAccessibleName(label);
+      await expect(tags.nth(i), tab).toHaveAttribute('title', label);
+      await expect(tags.nth(i), tab).toHaveText('');
+      await expect(tags.nth(i).locator('svg.icon'), tab).toHaveCount(1);
+    }
+    // Beside a heading (not a Generale group, a flex row with its own gap) the tag always sits 10px off.
+    for (const tag of await page.locator('.content :not(.group) > h3 .scope:visible').all())
+      await expect(tag, tab).toHaveCSS('margin-left', '10px');
   }
 });
 

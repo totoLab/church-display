@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
+  import Scope from './Scope.svelte';
   import { t, plural, locale, lang as uiLang } from './i18n.js';
   import { api, post, live } from './live.svelte.js';
   import { untrack } from 'svelte';
@@ -121,7 +122,7 @@
 </script>
 
 <div class="page">
-  <h3 class="first">{t('Canti da VideoPsalm')}<small class="scope">{t('Tutti i PC sincronizzati')}</small></h3>
+  <h3 class="first">{t('Canti da VideoPsalm')}<Scope who="sync" /></h3>
   <p class="hint">
     {t('Scegli uno o più canzonieri VideoPsalm (file .json). Si aggiungono solo i canti che non ci sono già: quelli presenti, anche se modificati o eliminati da qualche PC, restano come sono.')}
   </p>
@@ -156,7 +157,7 @@
   {/if}
   {#if songMsg}<p class="msg">{songMsg}</p>{/if}
 
-  <h3>{t('Bibbie')}<small class="scope">{t('Tutti i PC sincronizzati')}</small></h3>
+  <h3>{t('Bibbie')}<Scope who="sync" /></h3>
   <p class="hint">{t('Le Bibbie salvate restano tutte: scegli quale usare.')}</p>
   <div class="bibles">
     {#each bibles as b (b.translation)}
@@ -182,7 +183,7 @@
   </div>
   {#if bibleMsg}<p class="msg" class:error={bibleErr}>{bibleMsg}</p>{/if}
 
-  <h3>{t('Scarica una Bibbia')}<small class="scope">{t('Tutti i PC sincronizzati')}</small></h3>
+  <h3>{t('Scarica una Bibbia')}<Scope who="sync" /></h3>
   <p class="hint">{t('Bibbie di pubblico dominio da getBible.net. Internet serve solo durante lo scaricamento.')}</p>
   {#if catalog === null}
     <p class="hint">{t("Caricamento dell'elenco…")}</p>
