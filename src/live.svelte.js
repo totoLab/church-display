@@ -39,10 +39,50 @@ export const live = $state({
 /** The "offline for a long time" question, put off with «Decidi dopo» (until the header status is clicked). */
 export const awayPrompt = $state({ later: false });
 
+/**
+ * Sync progress as shown, so the status doesn't flicker: only a round longer than a second appears, and then it stays
+ * for at least a second. `live.sync` is the real state.
+ */
+export const syncShown = $state({ progress: null });
+const SHOW_AFTER = 1000, SHOW_FOR = 1000;
+let latest, shownAt = 0, syncTimer;
+function showSync(p) {
+  latest = p ?? latest;
+  if (p != null && shownAt) {
+    clearTimeout(syncTimer); // a new round while the last one is still up
+    syncTimer = 0;
+    syncShown.progress = p;
+  } else if (p != null) {
+    syncTimer ||= setTimeout(() => {
+      syncTimer = 0;
+      shownAt = performance.now();
+      syncShown.progress = latest;
+    }, SHOW_AFTER);
+  } else if (shownAt) {
+    syncTimer ||= setTimeout(() => {
+      syncTimer = shownAt = 0;
+      syncShown.progress = null;
+    }, shownAt + SHOW_FOR - performance.now());
+  } else {
+    clearTimeout(syncTimer); // over before it showed
+    syncTimer = 0;
+  }
+}
+
+/** «Sincronizza ora»: the click shows at once, then the round's own progress takes over. */
+export function syncNow() {
+  clearTimeout(syncTimer);
+  syncTimer = 0;
+  shownAt = performance.now();
+  latest = syncShown.progress = 0;
+  showSync(null); // hidden again after SHOW_FOR unless a round reports progress
+  return post('/api/sync/now', {});
+}
+
 /** One line for the sync status (header and Settings). */
 export function syncText(s) {
   if (!s.folder) return t('Sincronizzazione spenta');
-  if (s.progress != null) return t('Sincronizzazione in corso… {n}%', { n: s.progress });
+  if (syncShown.progress != null) return t('Sincronizzazione in corso… {n}%', { n: syncShown.progress });
   if (s.state === 'error') return t('Non sincronizzato: {why}', { why: tError(s.message) });
   if (s.state === 'away') return t('Sincronizzazione in pausa: questo PC ha modifiche mai inviate');
   if (!s.last) return t('Sincronizzazione in corso…');
@@ -92,7 +132,10 @@ function connect() {
     if (lostAt) console.warn(`connection to the core back after ${Math.round((performance.now() - lostAt) / 1000)} s`);
     lostAt = 0;
   };
-  ws.onmessage = (e) => Object.assign(live, JSON.parse(e.data), { videoAt: performance.now() });
+  ws.onmessage = (e) => {
+    Object.assign(live, JSON.parse(e.data), { videoAt: performance.now() });
+    showSync(live.sync.progress);
+  };
   ws.onclose = () => {
     live.connected = false;
     lostAt ||= performance.now(); // the first failure counts, not each retry

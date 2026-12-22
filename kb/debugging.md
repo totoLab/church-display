@@ -182,3 +182,7 @@ Symptom: `Importa: a Bible from a file…` fails only in WebKit, now and then: t
 `await f.text()` and posted the text wrapped in a `Blob`. Now it reads the file first, then clears the input, and
 `post()` sends a string body as-is. Reading a CI trace: `gh run download <run> -n playwright-traces`, unzip `trace.zip`,
 the request/response are in `*-trace.network`, bodies in `resources/`.
+
+## Playwright: `timeout: 0` on an assertion means no limit
+`await expect(x).toHaveText(…, { timeout: 0 })` retries until it matches, so it can't check what is on screen *now*.
+Read it instead: `expect(await x.textContent()).toBe(…)`.

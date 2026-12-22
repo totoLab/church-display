@@ -88,6 +88,7 @@ Images and Bible files travel as `assets/<sha256>`.
 - Progress: `SyncState.progress` is the round's percentage (`None` between rounds): steps done / steps counted up front
   (each asset copied, the push, each file read, the merge), broadcast only when the whole number changes. Header and
   Settings show "Sincronizzo… 42%". By file count, not bytes, so a big Bible file is one step.
+- Shown progress is not the real one: `syncShown` (`live.svelte.js`) waits 1 s before showing a round and keeps it up at least 1 s. Anything the operator *reads* uses it; button `disabled` states stay on `live.sync.busy`.
 - Rounds: startup, 5 s after the last local change (song or settings save), "Sincronizza ora", every 2 min.
   The database lock is held only for database work, never while copying files.
 - Settings and sync: the Settings screen posts `{settings, base}` (base = what it last loaded or saved);

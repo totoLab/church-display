@@ -1,7 +1,7 @@
 <script>
   import { t, plural } from './i18n.js';
   import Icon from './Icon.svelte';
-  import { live, syncText, awayPrompt } from './live.svelte.js';
+  import { live, syncText, syncShown, awayPrompt } from './live.svelte.js';
   // Sync and phone indicators, in the operator header and in Settings (which covers it).
 </script>
 
@@ -10,7 +10,7 @@
 {#if live.sync.state === 'away'}
   <button class="status paused" title={syncText(live.sync)} onclick={() => (awayPrompt.later = false)}><span class="sync err"><Icon name="cloud-off" /></span>{t('Sincronizzazione in pausa')}</button>
 {:else if live.sync.folder}
-  <span class="status" title={syncText(live.sync)}><span class="sync" class:spin={live.sync.state !== 'error' && (live.sync.progress != null || !live.sync.last)} class:err={live.sync.state === 'error'}><Icon name={live.sync.state === 'error' ? 'cloud-off' : live.sync.progress != null || !live.sync.last ? 'cloud-sync' : 'cloud-check'} /></span>{live.sync.progress != null ? t('Sincronizzo… {n}%', { n: live.sync.progress }) : live.sync.state === 'error' ? t('Non sincronizzato') : live.sync.last ? t('Sincronizzato') : t('Sincronizzo…')}</span>
+  <span class="status" title={syncText(live.sync)}><span class="sync" class:spin={live.sync.state !== 'error' && (syncShown.progress != null || !live.sync.last)} class:err={live.sync.state === 'error'}><Icon name={live.sync.state === 'error' ? 'cloud-off' : syncShown.progress != null || !live.sync.last ? 'cloud-sync' : 'cloud-check'} /></span>{syncShown.progress != null ? t('Sincronizzo… {n}%', { n: syncShown.progress }) : live.sync.state === 'error' ? t('Non sincronizzato') : live.sync.last ? t('Sincronizzato') : t('Sincronizzo…')}</span>
 {/if}
 <span class="status" title={live.connected ? plural(live.phones, '{n} telefono connesso come telecomando', '{n} telefoni connessi come telecomando') : t('Il core non risponde')}><i class="dot" class:ok={live.connected}></i>{live.connected ? plural(live.phones, '{n} telefono', '{n} telefoni') : t('non connesso')}</span>
 </span>
