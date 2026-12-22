@@ -143,6 +143,7 @@
   .filters button:hover { background: var(--hover); }
   .filters button.cur { background: var(--panel); color: var(--accent-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
   .changes { max-width: 820px; }
+  .changes .hint { margin-top: 18px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 58px; padding: 8px 0; border-bottom: 1px solid var(--border); }
   li > :global(.icon) { color: var(--muted); }
