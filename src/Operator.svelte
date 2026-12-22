@@ -263,7 +263,7 @@
       ['Alt S', t("nell'editor: salva")],
       ['Esc', t("nell'editor: chiudi (o «Resta» se chiede conferma)")],
     ]],
-    [t('Altro'), [['Alt ,', t('impostazioni (Esc o di nuovo Alt , per chiudere)')], ['Alt ←  /  Alt →', t('nelle impostazioni: scheda precedente / successiva (anche Alt 1 … 8)')], ['Alt S', t('nelle impostazioni: salva (se il salvataggio automatico è spento)')], [t('?  oppure  F1'), t('questo elenco')]]],
+    [t('Altro'), [['Alt ,', t('impostazioni (Esc o di nuovo Alt , per chiudere)')], ['Alt ←  /  Alt →', t('nelle impostazioni: scheda precedente / successiva (anche Alt 1 … 9)')], ['Alt S', t('nelle impostazioni: salva (se il salvataggio automatico è spento)')], [t('?  oppure  F1'), t('questo elenco')]]],
   ];
 
   // Keys in KEYS are separated by two spaces; these words go between the chips, not in them.
