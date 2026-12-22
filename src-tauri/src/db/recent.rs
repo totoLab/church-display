@@ -2,7 +2,7 @@
 //! the version to go back to. Read from the change log, never stored.
 
 use super::{json_err, label, parse_hlc, Db};
-use crate::settings::{Defaults, Logo, Settings, Theme};
+use crate::settings::{Defaults, Settings, Theme};
 use crate::import::Song;
 use rusqlite::{params, Result};
 use serde::Serialize;
@@ -274,7 +274,7 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{db::Entry, util::now_ms};
+    use crate::{db::Entry, settings::Logo, util::now_ms};
 
     fn song(id: &str, text: &str) -> Song {
         serde_json::from_value(json!({ "id": id, "book": "R", "number": 1, "title": format!("Canto {id}"), "sections": [{ "label": "S1", "text": text }] })).unwrap()
