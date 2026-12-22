@@ -493,6 +493,7 @@
     <datalist id="recent-colors">{#each recent as c (c)}<option value={c}></option>{/each}</datalist>
     <div class="themes" style:grid-template-columns="minmax(420px, 1fr) 6px {pvw ? `minmax(300px, ${pvw}px)` : 'clamp(340px, 28vw, 460px)'}">
       <div class="main">
+        <h3 class="first">{t('Temi')}</h3>
         <div class="strip">
           {#each s.themes as th (th.id)}
             <button class="card" class:cur={th.id === cur} aria-pressed={th.id === cur} onclick={() => ((cur = th.id), (confirmDelete = false), (versions = null))}>
@@ -644,6 +645,7 @@
     {/if}
   {:else if tab === 'defaults'}
     <div class="page">
+      <h3 class="first">{t('Tema per contenuto')}</h3>
       <p class="hint">{t('Quando un canto, un versetto o un file va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
       <div class="grid">
         <span>{t('Tutto il resto (predefinito)')}</span>
@@ -752,6 +754,7 @@
     <!-- Import is below, always mounted: picked files and a running download survive a tab change. -->
   {:else if tab === 'backups'}
     <div class="page">
+      <h3 class="first">{t('Backup')}</h3>
       <p class="hint">{t('Una copia della libreria su questo PC (canti, temi, Bibbie), fatta da sola una volta al giorno prima di tutto il resto, anche senza sincronizzazione. Se il backup non riesce, la sincronizzazione non parte. Le copie restano solo qui, mai nella cartella condivisa.')}</p>
       <div class="grid">
         <span>{t('Cartella')}</span>
@@ -796,6 +799,7 @@
     </div>
   {:else if tab === 'sync'}
     <div class="page">
+      <h3 class="first">{t('Sincronizza')}</h3>
       <p class="hint">
         {t('Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC. Lo schermo del proiettore resta una scelta di ogni PC.')}
       </p>

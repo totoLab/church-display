@@ -288,3 +288,12 @@ test('Temi eliminati follows the library: a theme brought back elsewhere leaves 
   await api(`/api/songs/${await songId('Canto temi UI')}/delete`, {});
   await setSettings((s) => ({ themes: s.themes.filter((t) => t.id !== gone.id) }));
 });
+
+test('every Settings tab starts with a title', async ({ page }) => {
+  await open(page, 'Generale');
+  for (const tab of ['Temi', 'Tema per contenuto', 'Loghi', 'Schermo', 'Sincronizza', 'Importa', 'Backup']) {
+    await page.locator('nav button', { hasText: tab }).click();
+    const first = tab === 'Schermo' ? 'Proiettore' : tab === 'Importa' ? 'Canti da VideoPsalm' : tab;
+    await expect(page.locator('.content h3:visible').first(), tab).toHaveText(first);
+  }
+});

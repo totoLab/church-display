@@ -5,3 +5,4 @@
 - Check: `tests/ui/settings.spec.js` «Generale: one column of groups…» (no border/background on group or title, one x, 2px line on `.items`, icon first in each h3).
 - Gotcha: another session switched branches in the same working folder seconds before `git checkout -b`, so the first branch sat on its commits. Check `git log -1` after creating a branch when other sessions may be running.
 - Other tabs (Schermo, Sincronizza, Backup) not changed yet.
+- 2026-12-22: Temi, Tema per contenuto, Sincronizza and Backup had no title; each now starts with an `h3.first` carrying the tab's name. Check: «every Settings tab starts with a title».
