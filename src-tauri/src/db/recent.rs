@@ -69,6 +69,36 @@ fn part(d: &Defaults, kind: &str, id: &str) -> Option<Option<Value>> {
     })
 }
 
+/// The other way round: set one theme or one item of the defaults (`None` = take it away).
+fn put(s: &mut Settings, kind: &str, id: &str, value: Option<Value>) -> serde_json::Result<()> {
+    fn replace<T: serde::de::DeserializeOwned>(list: &mut Vec<T>, is: impl Fn(&T) -> bool, value: Option<Value>) -> serde_json::Result<()> {
+        let at = list.iter().position(is);
+        match (value.map(serde_json::from_value).transpose()?, at) {
+            (Some(x), Some(i)) => list[i] = x,
+            (Some(x), None) => list.push(x),
+            (None, Some(i)) => _ = list.remove(i),
+            (None, None) => {}
+        }
+        Ok(())
+    }
+    let text = value.as_ref().and_then(|v| v.as_str()).map(String::from);
+    let entry = |map: &mut BTreeMap<String, String>| match text.clone() {
+        Some(x) => map.insert(id.into(), x),
+        None => map.remove(id),
+    };
+    match kind {
+        "theme" => replace(&mut s.themes, |t| t.id == id, value)?,
+        "logo" => replace(&mut s.logos, |l| l.id == id, value)?,
+        "default_theme" => s.default_theme = text.unwrap_or_default(),
+        "bible_theme" => s.bible_theme = text.unwrap_or_default(),
+        "pdf_theme" => s.pdf_theme = text.unwrap_or_default(),
+        "book_theme" => _ = entry(&mut s.book_themes),
+        "book_color" => _ = entry(&mut s.book_colors),
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Newest first, without versions that changed nothing.
 fn distinct(all: Vec<Version>) -> Vec<Version> {
     let mut out: Vec<Version> = vec![];
@@ -162,6 +192,38 @@ impl Db {
         rows.retain(|r| r.at >= since);
         rows.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.hlc.cmp(&a.hlc)));
         Ok(group(rows))
+    }
+
+    /// Put one item back as it was at version `to` ("" = before its first one), as a new change. `hlc` = the latest
+    /// version the caller saw. Answers the new latest version, or why it was refused.
+    pub fn revert(&mut self, kind: &str, id: &str, hlc: &str, to: &str) -> Result<std::result::Result<String, &'static str>> {
+        let tl = self.versions(kind, id)?;
+        let Some(target) = tl.iter().find(|v| v.hlc == to).filter(|_| tl[0].hlc == hlc) else { return Ok(Err("modificato nel frattempo: guarda di nuovo la cronologia")) };
+        match (kind, &target.value) {
+            ("song", None) => _ = self.delete_song(id)?,
+            ("song", Some(v)) => _ = self.save_song(&serde_json::from_value(v.clone()).map_err(json_err)?)?,
+            _ => {
+                let mut s = self.settings()?;
+                put(&mut s, kind, id, target.value.clone()).map_err(json_err)?;
+                // Validation drops what can't stand (a theme no longer here, no theme left at all): then don't save.
+                let kept = |s: &Settings| match kind {
+                    "theme" => s.themes.iter().find(|t| t.id == id).map(|t| json!(t)),
+                    _ => part(&Defaults::of(s), kind, id).flatten(),
+                };
+                match s.validated() {
+                    Ok(s) if kept(&s) == target.value => self.save_settings(&s)?,
+                    _ => return Ok(Err("non si può riportare com’era: manca un tema che serve")),
+                }
+            }
+        }
+        Ok(Ok(self.versions(kind, id)?[0].hlc.clone()))
+    }
+
+    fn versions(&self, kind: &str, id: &str) -> Result<Vec<Version>> {
+        Ok(match kind {
+            "song" | "theme" => self.item_versions(kind, "", Some(id))?.remove(id).unwrap_or_default(),
+            _ => self.part_versions(&self.defaults_versions()?, kind, id),
+        })
     }
 
     /// Versions of each song or theme changed after `since` (or just of `only`), newest first.
@@ -301,5 +363,88 @@ mod tests {
         merge(&mut db, vec![far(now, MIN, "defaults", "defaults", Some(json!(d)))]);
         let r = find(&db, "book_color", "R").unwrap();
         assert_eq!((r.before.as_deref(), r.after.as_deref()), (Some("#111111"), Some("#222222")));
+    }
+
+    fn revert(db: &mut Db, r: &Recent) -> std::result::Result<String, &'static str> {
+        db.revert(&r.kind, &r.id, &r.hlc, &r.to).unwrap()
+    }
+
+    #[test]
+    fn going_back_and_forth() {
+        let (mut db, now) = (Db::memory().unwrap(), now_ms());
+        db.save_song(&song("a", "mia")).unwrap();
+        // Another PC saves twice before it syncs; in the log it comes after this PC's edit.
+        let e = |ms: u64, text: &str| Entry { hlc: format!("{:013}.00000.zz", now + ms), machine: "zz".into(), kind: "song".into(), id: "a".into(), data: Some(json!(song("a", text))) };
+        merge(&mut db, vec![e(1000, "loro 1"), e(2000, "loro 2")]);
+        let text = |db: &Db| db.song("a").unwrap().map(|s| s.sections[0].text.clone());
+
+        let r = find(&db, "song", "a").unwrap();
+        let undone = revert(&mut db, &r).unwrap();
+        assert_eq!(text(&db).as_deref(), Some("mia")); // not "loro 1"
+        assert!(revert(&mut db, &r).is_err()); // changed since: the list was stale
+        // «Annulla» on the undo.
+        db.revert("song", "a", &undone, &r.hlc).unwrap().unwrap();
+        assert_eq!(text(&db).as_deref(), Some("loro 2"));
+    }
+
+    #[test]
+    fn going_back_on_a_new_or_deleted_song() {
+        let mut db = Db::memory().unwrap();
+        db.save_song(&song("a", "x")).unwrap();
+        let r = find(&db, "song", "a").unwrap();
+        revert(&mut db, &r).unwrap();
+        assert!(db.song("a").unwrap().is_none());
+        let r = find(&db, "song", "a").unwrap();
+        assert_eq!(r.action, "deleted");
+        revert(&mut db, &r).unwrap();
+        assert!(db.song("a").unwrap().is_some());
+    }
+
+    #[test]
+    fn going_back_on_one_default_leaves_the_others() {
+        let mut db = Db::memory().unwrap();
+        let mut s = db.settings().unwrap();
+        s.themes.push(Theme { id: "t2".into(), name: "Due".into(), ..Theme::default() });
+        s.logos = vec![Logo { id: "l".into(), name: "Stemma".into(), image: "a".repeat(64), ..Default::default() }];
+        db.save_settings(&s).unwrap();
+        s.book_colors.insert("R".into(), "#111111".into());
+        s.bible_theme = "t2".into();
+        s.logos.clear();
+        db.save_settings(&s).unwrap();
+
+        let r = find(&db, "logo", "l").unwrap();
+        revert(&mut db, &r).unwrap();
+        let now = db.settings().unwrap();
+        assert_eq!((now.logos.len(), now.bible_theme.as_str(), now.book_colors["R"].as_str()), (1, "t2", "#111111"));
+        let r = find(&db, "book_color", "R").unwrap();
+        revert(&mut db, &r).unwrap();
+        assert!(db.settings().unwrap().book_colors.is_empty());
+
+        // The theme it goes back to is gone: refused, nothing changes.
+        let mut s = db.settings().unwrap();
+        s.bible_theme = String::new();
+        db.save_settings(&s).unwrap();
+        let all = db.defaults_versions().unwrap();
+        let tl = db.part_versions(&all, "bible_theme", "");
+        s.themes.retain(|t| t.id != "t2");
+        db.save_settings(&s).unwrap();
+        let logged = db.defaults_versions().unwrap().len();
+        assert!(db.revert("bible_theme", "", &tl[0].hlc, &tl[1].hlc).unwrap().is_err());
+        assert_eq!(db.defaults_versions().unwrap().len(), logged);
+    }
+
+    #[test]
+    fn going_back_on_a_theme() {
+        let mut db = Db::memory().unwrap();
+        let mut s = db.settings().unwrap();
+        s.themes[0].size = 120;
+        db.save_settings(&s).unwrap();
+        s.themes.push(Theme { id: "t2".into(), name: "Due".into(), ..Theme::default() });
+        db.save_settings(&s).unwrap();
+        let r = find(&db, "theme", "default").unwrap();
+        revert(&mut db, &r).unwrap(); // back to the stock theme
+        let r = find(&db, "theme", "t2").unwrap();
+        revert(&mut db, &r).unwrap(); // a new theme goes away
+        assert_eq!(db.settings().unwrap().themes, Settings::default().themes);
     }
 }
