@@ -493,6 +493,7 @@
     <datalist id="recent-colors">{#each recent as c (c)}<option value={c}></option>{/each}</datalist>
     <div class="themes" style:grid-template-columns="minmax(420px, 1fr) 6px {pvw ? `minmax(300px, ${pvw}px)` : 'clamp(340px, 28vw, 460px)'}">
       <div class="main">
+        <h3 class="first">{t('Temi')}</h3>
         <div class="strip">
           {#each s.themes as th (th.id)}
             <button class="card" class:cur={th.id === cur} aria-pressed={th.id === cur} onclick={() => ((cur = th.id), (confirmDelete = false), (versions = null))}>
@@ -644,6 +645,7 @@
     {/if}
   {:else if tab === 'defaults'}
     <div class="page">
+      <h3 class="first">{t('Tema per contenuto')}</h3>
       <p class="hint">{t('Quando un canto, un versetto o un file va in onda usa questo tema. Dalla schermata principale puoi cambiarlo al volo.')}</p>
       <div class="grid">
         <span>{t('Tutto il resto (predefinito)')}</span>
@@ -699,40 +701,60 @@
     </div>
   {:else if tab === 'general'}
     <div class="page">
-      <!-- Named in both languages: whoever can't read the current one still finds it. -->
-      <h3 class="first"><label for="ui-lang">Lingua · Language</label></h3>
-      <p class="hint">{t('La lingua dei menu su questo PC. Canti e Bibbia restano nella loro lingua.')}</p>
-      <select id="ui-lang" class="lang" value={choice} onchange={async (e) => { const v = e.currentTarget.value; if (!(await saveNow())) return; try { sessionStorage.setItem(REOPEN, tab); } catch {} setLang(v); }}>
-        <option value="">{t('Lingua del sistema')}</option>
-        <option value="it">Italiano</option>
-        <option value="en">English</option>
-      </select>
-
-      <h3>{t('Salvataggio automatico')}</h3>
-      <p class="hint">{t('Vale solo per questo PC.')}</p>
-      <label class="chk"><input type="checkbox" checked={prefs.settingsAutosave} onchange={(e) => setAutosave(e.currentTarget.checked)} />{t('Impostazioni: salva ogni modifica subito')}</label>
-      <p class="hint sub">{t('Spento: le modifiche aspettano «Salva» (Ctrl S) e il proiettore le mostra solo dopo.')}</p>
-      <label class="chk"><input type="checkbox" checked={prefs.songAutosave} onchange={(e) => setPref('songAutosave', e.currentTarget.checked)} />{t('Canti: salva da solo mentre scrivi')}</label>
-      <p class="hint sub">{t('Salva un paio di secondi dopo che smetti di scrivere. Ogni salvataggio è una versione nella cronologia del canto.')}</p>
-      <h3>{t('Aggiornamenti')}</h3>
-      <p class="hint">{t('Vale solo per questo PC.')}</p>
-      <label class="chk"><input type="checkbox" checked={live.update.auto} onchange={(e) => post('/api/update/auto', { on: e.currentTarget.checked })} />{t('Controlla aggiornamenti')}</label>
-      <p class="hint sub">{t('Quando c’è una versione nuova compare in basso a sinistra. Si installa solo se lo chiedi.')}</p>
-      <div class="actions"><button disabled={checking} onclick={checkUpdate}><Icon name="refresh" />{checking ? t('Controllo in corso…') : t('Controlla ora')}</button></div>
-      {#if checkResult}<p class="hint" role="status">{checkResult}</p>{/if}
-      <h3>{t('Anteprima')}</h3>
-      <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
-      <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
-      <p class="hint sub">{t('Lo vedi nella colonna centrale (sul telefono, nella scheda In onda); lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
-      <h3>{t('Registro')}</h3>
-      <p class="hint">{t('Se qualcosa non va, il programma lo annota in un file su questo PC. Copialo e mandalo a chi se ne occupa.')}</p>
-      <div class="actions"><button onclick={copyLog}><Icon name="copy" />{t('Copia il registro')}</button><button onclick={openLog}><Icon name="folder-open" />{t('Apri la cartella')}</button></div>
-      {#if logMsg}<p class="hint">{logMsg}</p>{/if}
+      <section class="group">
+        <!-- Named in both languages: whoever can't read the current one still finds it. -->
+        <h3><Icon name="languages" /><label for="ui-lang">Lingua · Language</label></h3>
+        <div class="items">
+        <p class="hint">{t('La lingua dei menu su questo PC. Canti e Bibbia restano nella loro lingua.')}</p>
+        <select id="ui-lang" class="lang" value={choice} onchange={async (e) => { const v = e.currentTarget.value; if (!(await saveNow())) return; try { sessionStorage.setItem(REOPEN, tab); } catch {} setLang(v); }}>
+          <option value="">{t('Lingua del sistema')}</option>
+          <option value="it">Italiano</option>
+          <option value="en">English</option>
+        </select>
+        </div>
+      </section>
+      <section class="group">
+        <h3><Icon name="eye" />{t('Anteprima')}</h3>
+        <div class="items">
+        <p class="hint">{t('Vale per questo PC e per i telefoni collegati a lui.')}</p>
+        <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
+        <p class="hint sub">{t('Lo vedi nella colonna centrale (sul telefono, nella scheda In onda); lo mandi in onda con un clic su una diapositiva o con Invio. Esc lo chiude.')}</p>
+        </div>
+      </section>
+      <section class="group">
+        <h3><Icon name="save" />{t('Salvataggio automatico')}</h3>
+        <div class="items">
+        <p class="hint">{t('Vale solo per questo PC.')}</p>
+        <label class="chk"><input type="checkbox" checked={prefs.settingsAutosave} onchange={(e) => setAutosave(e.currentTarget.checked)} />{t('Impostazioni: salva ogni modifica subito')}</label>
+        <p class="hint sub">{t('Spento: le modifiche aspettano «Salva» (Ctrl S) e il proiettore le mostra solo dopo.')}</p>
+        <label class="chk"><input type="checkbox" checked={prefs.songAutosave} onchange={(e) => setPref('songAutosave', e.currentTarget.checked)} />{t('Canti: salva da solo mentre scrivi')}</label>
+        <p class="hint sub">{t('Salva un paio di secondi dopo che smetti di scrivere. Ogni salvataggio è una versione nella cronologia del canto.')}</p>
+        </div>
+      </section>
+      <section class="group">
+        <h3><Icon name="download" />{t('Aggiornamenti')}</h3>
+        <div class="items">
+        <p class="hint">{t('Vale solo per questo PC.')}</p>
+        <label class="chk"><input type="checkbox" checked={live.update.auto} onchange={(e) => post('/api/update/auto', { on: e.currentTarget.checked })} />{t('Controlla aggiornamenti')}</label>
+        <p class="hint sub">{t('Quando c’è una versione nuova compare in basso a sinistra. Si installa solo se lo chiedi.')}</p>
+        <div class="actions"><button disabled={checking} onclick={checkUpdate}><Icon name="refresh" />{checking ? t('Controllo in corso…') : t('Controlla ora')}</button></div>
+        {#if checkResult}<p class="hint" role="status">{checkResult}</p>{/if}
+        </div>
+      </section>
+      <section class="group">
+        <h3><Icon name="log" />{t('Registro')}</h3>
+        <div class="items">
+        <p class="hint">{t('Se qualcosa non va, il programma lo annota in un file su questo PC. Copialo e mandalo a chi se ne occupa.')}</p>
+        <div class="actions"><button onclick={copyLog}><Icon name="copy" />{t('Copia il registro')}</button><button onclick={openLog}><Icon name="folder-open" />{t('Apri la cartella')}</button></div>
+        {#if logMsg}<p class="hint">{logMsg}</p>{/if}
+        </div>
+      </section>
     </div>
   {:else if tab === 'import'}
     <!-- Import is below, always mounted: picked files and a running download survive a tab change. -->
   {:else if tab === 'backups'}
     <div class="page">
+      <h3 class="first">{t('Backup')}</h3>
       <p class="hint">{t('Una copia della libreria su questo PC (canti, temi, Bibbie), fatta da sola una volta al giorno prima di tutto il resto, anche senza sincronizzazione. Se il backup non riesce, la sincronizzazione non parte. Le copie restano solo qui, mai nella cartella condivisa.')}</p>
       <div class="grid">
         <span>{t('Cartella')}</span>
@@ -777,6 +799,7 @@
     </div>
   {:else if tab === 'sync'}
     <div class="page">
+      <h3 class="first">{t('Sincronizza')}</h3>
       <p class="hint">
         {t('Canti, Bibbia e temi passano da una cartella condivisa che un altro programma tiene allineata tra i PC (Google Drive per desktop, un NAS, Dropbox, Syncthing…). Scegli la stessa cartella su ogni PC. Lo schermo del proiettore resta una scelta di ogni PC.')}
       </p>
@@ -1006,6 +1029,17 @@
   .path { overflow-wrap: anywhere; }
   h3 { margin: 28px 0 4px; }
   h3.first { margin-top: 0; }
+  /* Generale, like a songbook in the song list: icon + title, its settings hanging from a grey line under it.
+     One column; no boxes, tint or blue (user's call). */
+  .group + .group { margin-top: 28px; }
+  .group h3 { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .group h3 > :global(.icon) { color: var(--muted); }
+  .group h3 label { font-weight: inherit; }
+  .items { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 0 10px; padding: 6px 0 4px 14px; border-left: 2px solid var(--border); }
+  .items .hint { margin: 0; }
+  .items .chk + .hint.sub { margin: -8px 0 4px 32px; }
+  .items .actions { margin-top: 6px; }
+  .items > select { align-self: flex-start; }
   .h3row h3 { margin: 0; }
   .spin :global(.icon) { animation: spin .6s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
