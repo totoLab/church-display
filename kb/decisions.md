@@ -2,6 +2,7 @@
 
 Newest first. One line of decision, one line of why.
 
+- 2026-12-22: The AppImage bundles GStreamer and its plugins (`bundleMediaFramework`). Why: without them a video aborted WebKit; relying on the host's plugins can't work, their version differs from the bundled libraries.
 - 2026-12-12: The PC's windows (operator, projector) send their errors to the core's log; phones don't. Why: the log is PC only (a phone can't write to it, no PIN), and the PC's windows are where an unseen failure hurts a service.
 - 2026-12-12: Standing rule (CLAUDE.md): every operation that can fail and whose cause matters later logs it with `log::error!/warn!`; no `eprintln!`. Why: user's call; a failure on the church PC must leave a trace to read afterwards.
 - 2026-12-06: Local log file (`tauri-plugin-log`) + «Copia il registro» button, no remote logging: needs a server, privacy issues, and the app has no cloud of its own.

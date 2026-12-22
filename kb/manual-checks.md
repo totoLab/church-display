@@ -31,7 +31,7 @@ Rule: whenever we find something a script can't verify, add it here.
 
 ## Linux (WebKitGTK)
 - [ ] PDF draws in the packaged app (AppImage or `tools/wk-shot.py`).
-- [ ] Video plays (needs the GStreamer plugins).
+- [ ] Video (MP4 H.264 and WebM) plays with sound in the **released AppImage**, not only in a dev build.
 - [ ] The projector window lands on the right monitor (see linux-wayland-output.md).
 - [ ] Settings → Registro «Apri la cartella» opens the log folder in the file manager (`xdg-open`).
 
