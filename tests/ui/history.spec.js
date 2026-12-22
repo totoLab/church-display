@@ -2,13 +2,14 @@
 import { test, expect } from '@playwright/test';
 import { api, setSettings, songId } from './core.js';
 
-const BOOK = 'Raccolta cronologia';
-let before;
+// New names for every test: the page also lists what earlier tests (or the other browser) did to theirs.
+let BOOK, SONG, before;
+test.beforeEach(() => ([BOOK, SONG] = ['Raccolta', 'Canto'].map((x) => `${x} cronologia ${Date.now()}`)));
 test.beforeAll(async () => (before = (await api('/api/settings')).settings));
-test.afterAll(async () => {
-  await setSettings(() => ({ book_colors: before.book_colors, logos: before.logos }));
+test.afterEach(async () => {
   for (const s of await api(`/api/songs?book=${encodeURIComponent(BOOK)}`)) await api(`/api/songs/${s.id}/delete`, {});
 });
+test.afterAll(() => setSettings(() => ({ book_colors: before.book_colors, logos: before.logos })));
 
 async function open(page) {
   await page.goto('/#/operator');
@@ -37,17 +38,17 @@ test('a songbook colour: goes back, «Annulla» brings the change back, filters 
 });
 
 test('a new song: going back deletes it, so it asks first', async ({ page }) => {
-  await api('/api/songs', { id: '', title: 'Canto cronologia', book: BOOK, number: 1, sections: [{ label: 'S1', text: 'testo' }] });
+  await api('/api/songs', { id: '', title: SONG, book: BOOK, number: 1, sections: [{ label: 'S1', text: 'testo' }] });
   await open(page);
-  const r = row(page, 'Canto cronologia');
+  const r = row(page, SONG);
   await expect(r).toContainText('Canto nuovo');
   await undo(r).click();
-  await expect(r).toContainText('Eliminare «1. Canto cronologia');
+  await expect(r).toContainText(`Eliminare «1. ${SONG}`);
   await r.getByRole('button', { name: 'No', exact: true }).click();
-  expect(await songId('Canto cronologia')).toBeTruthy();
+  expect(await songId(SONG)).toBeTruthy();
   await undo(r).click();
   await r.getByRole('button', { name: 'Sì, elimina' }).click();
-  await expect.poll(() => songId('Canto cronologia')).toBeFalsy();
+  await expect.poll(() => songId(SONG)).toBeFalsy();
   await expect(r).toContainText('Canto eliminato');
 });
 
@@ -95,8 +96,8 @@ test('changes from other PCs name the PC; an import is one row without a button;
   await expect(page.locator('.changes h4')).toHaveText(['Oggi', 'Ieri']);
   await expect(row(page, 'Bibbia')).toContainText('PC abcd');
   await expect(row(page, 'Bibbia')).toContainText('Come il predefinito');
-  await expect(row(page, '1300 canti nuovi')).toHaveCount(1);
-  await expect(undo(row(page, '1300 canti nuovi'))).toHaveCount(0);
+  await expect(row(page, /1\.?300 canti nuovi/)).toHaveCount(1);
+  await expect(undo(row(page, /1\.?300 canti nuovi/))).toHaveCount(0);
   await undo(row(page, 'Stemma')).click();
   await expect(page.locator('.page .error')).toContainText('modificato nel frattempo');
 });
