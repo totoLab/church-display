@@ -838,6 +838,7 @@
 
       <h3>{t('Registro')}</h3>
       <p class="hint">{t('Le ultime sincronizzazioni che hanno inviato o ricevuto qualcosa, la più recente in alto.')}</p>
+      <div class="row tohistory"><button class="plain" onclick={() => (tab = 'history')}><Icon name="history" />{t('Vedi e annulla in Cronologia')}</button></div>
       {#each log as r (r.at)}
         <div class="round">
           <div class="round-head"><b>{new Date(r.at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' })}</b><span>{r.error ? t('Errore') : summary(r)}</span></div>
@@ -1056,6 +1057,7 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin :global(.icon) { animation-duration: 2s; } }
   .id { color: var(--muted); font-family: ui-monospace, monospace; }
+  .tohistory { margin: -6px 0 8px -14px; }
   .round { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .round-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
   .round-head span { color: var(--muted); }

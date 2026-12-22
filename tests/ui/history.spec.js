@@ -67,3 +67,11 @@ test('changes from other PCs name the PC; an import is one row without a button;
   await undo(row(page, 'Stemma')).click();
   await expect(page.locator('.page .error')).toContainText('modificato nel frattempo');
 });
+
+test('Sincronizza leads to Cronologia', async ({ page }) => {
+  await page.goto('/#/operator');
+  await page.keyboard.press('Alt+,');
+  await page.keyboard.press('Alt+6');
+  await page.getByRole('button', { name: 'Vedi e annulla in Cronologia' }).click();
+  await expect(page.locator('nav button.cur')).toContainText('Cronologia');
+});
