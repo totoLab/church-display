@@ -1,7 +1,7 @@
 // Preferences of this PC only (localStorage), never synced: each operator machine keeps its own.
 const KEY = 'churchdisplay-prefs';
 const DEFAULTS = {
-  settingsAutosave: true, // Settings save each change at once; off = they wait for Salva (Ctrl S)
+  settingsAutosave: true, // Settings save each change at once; off = they wait for Salva (Alt S)
   songAutosave: false, // the song editor saves by itself a moment after typing stops
   railSide: 'left', // phone/tablet held sideways: where the tab rail goes (left | right)
   controlsSide: 'right', // …and the live controls column

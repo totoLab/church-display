@@ -96,7 +96,7 @@ A copy of this PC's library, so a bad sync or a mistaken bulk edit can be undone
   vanno in cronologia e arrivano anche agli altri PC.").
 - **API:** `GET /api/backups` → `{keep, dir, list: [{name, at, size, kind: auto|manual|restore}]}`, `POST /api/backups`
   (manual), `POST /api/backups/keep {n}` (the webview's CORS allows only GET and POST), `POST /api/backups/{name}/restore` → counts `{songs, themes, bibles}`.
-- **UI:** Settings tab «Backup» (Ctrl 7): list (date, size, kind) with «Ripristina» per row, «Fai un backup ora»,
+- **UI:** Settings tab «Backup» (Alt 7): list (date, size, kind) with «Ripristina» per row, «Fai un backup ora»,
   «Quanti tenerne», the folder path. No keyboard shortcut beyond the tab: not used live.
 - **Tests (`backup.rs`):** three backups with keep = 2 leaves the newest two; a second daily backup the same day is
   skipped; restore of a backup brings back an edited song, deletes a song added later, brings back a deleted theme,
@@ -161,7 +161,7 @@ A PDF is one more kind of live content: one slide per page, so Next/Prev/Goto, t
   one row of Adatta/Riempi/Larghezza + Margini; drag on the preview pans (grab cursor only when there is something to
   move), wheel zooms. No hint text.
 - **Keys:** ←/→ PgUp/PgDn pages (presenter clickers send these); `+`/`-` zoom; `0` back to 1×; `F` cycles the fit mode;
-  Shift+arrows pan when zoomed; Ctrl+O opens a PDF.
+  Shift+arrows pan when zoomed; Alt+O opens a PDF.
 - **Phone:** File tab (recent list, tap = on air), next/prev, one row of −/%/+ (% = whole page) and the fit mode. The live screen shows the page
   thumbnails (from the core, never the PDF itself) in place of the lyrics/verses list, page on air highlighted and followed.
 - **Video (M3)**: see the next section. No PowerPoint (dropped 2026-12-04): export it to PDF.

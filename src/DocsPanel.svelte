@@ -33,7 +33,7 @@
     onshown();
   }
 
-  /** Open the system file picker (the header's "Apri file…" button and Ctrl O). */
+  /** Open the system file picker (the header's "Apri file…" button and Alt O). */
   export async function pick() {
     add(await post('/api/docs/pick', {}));
   }

@@ -43,7 +43,7 @@ test('live keys: Home, End, R (next chorus), Pag↓ Pag↑, ↓ ↑, .', async (
 
 // Every on-air, PDF and video key the help sheet lists is driven by a check (here, operator.spec.js or docs.spec.js),
 // and every key those checks drive is listed. A key added to one side only fails here.
-const DRIVEN = ['→', '↓', 'Pag↓', 'Spazio', '←', '↑', 'Pag↑', 'Inizio', 'Fine', '1', '9', 'R', 'B', '.', 'L', 'Esc', '+', '-', '0', 'F', 'M', 'Maiusc + frecce', 'Ctrl O'];
+const DRIVEN = ['→', '↓', 'Pag↓', 'Spazio', '←', '↑', 'Pag↑', 'Inizio', 'Fine', '1', '9', 'R', 'B', '.', 'L', 'Esc', '+', '-', '0', 'F', 'M', 'Maiusc + frecce', 'Alt O'];
 test('the help sheet lists exactly the live keys the checks drive', async ({ page }) => {
   await page.keyboard.press('?');
   const listed = new Set();
@@ -55,7 +55,7 @@ test('the help sheet lists exactly the live keys the checks drive', async ({ pag
 });
 
 test('Bible: a typed reference, typed words and the book → chapter → verse pickers put verses on air', async ({ page }) => {
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Alt+2');
   const box = page.locator('#bible-ref');
   await box.fill('giovani 3 16'); // typo in the book name
   await expect(page.locator('.resolved')).toHaveText('→ Giovanni 3:16');
@@ -175,7 +175,7 @@ test('song editor: a change made elsewhere reloads the song; with unsaved edits 
   try {
     await send({ cmd: 'show_song', id: song.id });
     await expect(page.locator('.mid h1')).toContainText('Canto in modifica');
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('Alt+e');
     const ed = page.locator('.ed');
     await expect(ed.getByLabel('Testo della diapositiva 1')).toHaveValue('versione vecchia');
     await api('/api/songs', text('versione nuova')); // sync, a restore…
@@ -193,7 +193,7 @@ test('song editor: a song deleted elsewhere shows as deleted, ready to be restor
   const song = await api('/api/songs', { id: '', title: 'Canto da togliere', book: 'Raccolta UI', number: 92, sections: [{ label: 'S1', text: 'riga' }] });
   await send({ cmd: 'show_song', id: song.id });
   await expect(page.locator('.mid h1')).toContainText('Canto da togliere');
-  await page.keyboard.press('Control+e');
+  await page.keyboard.press('Alt+e');
   await expect(page.getByPlaceholder('Titolo del canto')).toHaveValue('Canto da togliere');
   await api(`/api/songs/${song.id}/delete`, {});
   await expect(page.locator('.ed .banner')).toContainText('eliminato');

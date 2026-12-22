@@ -1,4 +1,4 @@
-// Autosave, per PC (Settings → Generale): Settings on by default (off = Salva / Ctrl S, asks before leaving);
+// Autosave, per PC (Settings → Generale): Settings on by default (off = Salva / Alt S, asks before leaving);
 // the song editor off by default (on = saves ~2 s after typing stops).
 import { test, expect } from '@playwright/test';
 import { api, send, setSettings, songId } from './core.js';
@@ -27,13 +27,13 @@ test.describe('Settings, autosave on (default)', () => {
 test.describe('Settings, autosave off', () => {
   test.beforeEach(prefs({ settingsAutosave: false }));
 
-  test('a change waits for Ctrl S', async ({ page }) => {
+  test('a change waits for Alt S', async ({ page }) => {
     const box = await openGeneral(page);
     await box.check();
     await expect(page.locator('.overlay header').getByText('Modifiche non salvate.')).toBeVisible();
     await page.waitForTimeout(800);
     expect(await previewSetting()).toBe(false);
-    await page.keyboard.press('Control+s');
+    await page.keyboard.press('Alt+s');
     await expect.poll(previewSetting).toBe(true);
   });
 
@@ -54,7 +54,7 @@ test.describe('Settings, autosave off', () => {
 async function editSong(page, title) {
   await send({ cmd: 'show_song', id: await songId(title) });
   await page.goto('/#/operator');
-  await page.keyboard.press('Control+e');
+  await page.keyboard.press('Alt+e');
   const area = page.getByLabel('Testo della diapositiva 1');
   await expect(area).toBeVisible();
   return area;
@@ -68,7 +68,7 @@ test.describe('Song editor, autosave off (default)', () => {
     await area.fill(before + ' modifica a mano');
     await page.waitForTimeout(3000);
     expect(await firstText('Terzo canto')).toBe(before);
-    await page.keyboard.press('Control+s');
+    await page.keyboard.press('Alt+s');
     await expect.poll(() => firstText('Terzo canto')).toBe(before + ' modifica a mano');
   });
 });

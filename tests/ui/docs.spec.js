@@ -12,7 +12,7 @@ test('«Apri file…» measures a PDF and a video and lists them', async ({ page
   await openFiles(page, [makePdf(), VIDEO]);
   pdf = await docHash('fogli');
   vid = await docHash('clip');
-  await page.keyboard.press('Control+3');
+  await page.keyboard.press('Alt+3');
   await expect(page.locator('.left').getByText('fogli').first()).toBeVisible();
   await expect(page.locator('.left').getByText('clip').first()).toBeVisible();
 });

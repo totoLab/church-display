@@ -4,7 +4,7 @@
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
   import { tick, untrack } from 'svelte';
-  import { live, send, assetUrl, api, post, liveKey, awayPrompt, loadPreview, reloadPreview, leftPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
+  import { live, send, assetUrl, api, post, liveKey, isMod, awayPrompt, loadPreview, reloadPreview, leftPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import { panned } from './pdfmath.js';
   import DocsPanel from './DocsPanel.svelte';
@@ -173,7 +173,7 @@
     el.focus();
     el.select();
     el.classList.remove('flash');
-    void el.offsetWidth; // restart the animation on a second Ctrl K
+    void el.offsetWidth; // restart the animation on a second Alt K
     el.classList.add('flash');
     el.addEventListener('animationend', () => el.classList.remove('flash'), { once: true });
   }
@@ -190,20 +190,20 @@
       if (e.key === 'Escape' || e.key === '?') (help = false), e.preventDefault(); // before the editor sees Esc
       return;
     }
-    const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && e.key === ',') return e.preventDefault(), (settingsOpen = true);
-    if (ctrl && e.key.toLowerCase() === 'k') return e.preventDefault(), focusSearch();
-    if (ctrl && ['1', '2', '3'].includes(e.key)) return e.preventDefault(), showTab(TABS[e.key - 1]);
-    if (ctrl && e.key.toLowerCase() === 'o') return e.preventDefault(), (tab = 'docs'), docsPanel?.pick();
-    // Ctrl ← / → : previous / next tab. Not in the editor's fields, where Ctrl ← → jumps by word.
+    const mod = isMod(e);
+    if (mod && e.key === ',') return e.preventDefault(), (settingsOpen = true);
+    if (mod && e.key.toLowerCase() === 'k') return e.preventDefault(), focusSearch();
+    if (mod && ['1', '2', '3'].includes(e.key)) return e.preventDefault(), showTab(TABS[e.key - 1]);
+    if (mod && e.key.toLowerCase() === 'o') return e.preventDefault(), (tab = 'docs'), docsPanel?.pick();
+    // Alt ← / → : previous / next tab. Not in the editor's fields (Option ← → jumps by word on a Mac).
     const typing = ['TEXTAREA', 'SELECT'].includes(e.target.tagName) || (e.target.tagName === 'INPUT' && !e.target.matches('[data-search]'));
-    if (ctrl && !typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    if (mod && !typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       const i = TABS.indexOf(tab) + (e.key === 'ArrowLeft' ? -1 : 1);
       return showTab(TABS[Math.min(TABS.length - 1, Math.max(0, i))]);
     }
     const editId = preview ? preview.song_id : live.kind === 'song' && live.song_id;
-    if (ctrl && e.key.toLowerCase() === 'e' && editId) {
+    if (mod && e.key.toLowerCase() === 'e' && editId) {
       e.preventDefault();
       if (tab !== 'songs') tab = 'songs';
       return edit(editId);
@@ -213,7 +213,7 @@
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
     if (e.key === '?' || e.key === 'F1') return e.preventDefault(), (help = true);
     // Preview open (editor closed): Enter puts the picked slide on air, Esc closes it. Not on a focused button, where Enter clicks it.
-    if (preview && !editing && !ctrl && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SUMMARY') {
+    if (preview && !editing && !mod && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SUMMARY') {
       if (e.key === 'Enter') return e.preventDefault(), goLive();
       if (e.key === 'Escape') return e.preventDefault(), closePreview();
     }
@@ -240,7 +240,7 @@
       ['F', t('cambia adattamento: adatta, riempi, larghezza')],
       ['M', t('ritaglia i margini bianchi (di nuovo: li rimette)')],
       [t('Maiusc + frecce'), t('sposta la pagina ingrandita')],
-      ['Ctrl O', t('apri un PDF o un video')],
+      ['Alt O', t('apri un PDF o un video')],
     ]],
     ['Video', [
       [t('Spazio'), t('riproduci / pausa')],
@@ -248,8 +248,8 @@
       [t('Inizio'), t('torna al principio')],
     ]],
     [t('Cercare'), [
-      ['Ctrl K', t('vai alla casella di ricerca')],
-      ['Ctrl ←  /  Ctrl →', t('scheda precedente / successiva: Canti, Bibbia, File (anche Ctrl 1 … 3)')],
+      ['Alt K', t('vai alla casella di ricerca')],
+      ['Alt ←  /  Alt →', t('scheda precedente / successiva: Canti, Bibbia, File (anche Alt 1 … 3)')],
       ['↓  ↑', t('nei risultati: scegli il canto o il versetto')],
       [t('Invio'), t('mostra il canto scelto o il versetto scritto')],
     ]],
@@ -259,11 +259,11 @@
       ['Esc', t('svuota la ricerca ed esci dalla casella')],
     ]],
     [t('Canti'), [
-      ['Ctrl E', t('modifica il canto in onda (o in anteprima)')],
-      ['Ctrl S', t("nell'editor: salva")],
+      ['Alt E', t('modifica il canto in onda (o in anteprima)')],
+      ['Alt S', t("nell'editor: salva")],
       ['Esc', t("nell'editor: chiudi (o «Resta» se chiede conferma)")],
     ]],
-    [t('Altro'), [['Ctrl ,', t('impostazioni (Esc o di nuovo Ctrl , per chiudere)')], ['Ctrl ←  /  Ctrl →', t('nelle impostazioni: scheda precedente / successiva (anche Ctrl 1 … 8)')], ['Ctrl S', t('nelle impostazioni: salva (se il salvataggio automatico è spento)')], [t('?  oppure  F1'), t('questo elenco')]]],
+    [t('Altro'), [['Alt ,', t('impostazioni (Esc o di nuovo Alt , per chiudere)')], ['Alt ←  /  Alt →', t('nelle impostazioni: scheda precedente / successiva (anche Alt 1 … 8)')], ['Alt S', t('nelle impostazioni: salva (se il salvataggio automatico è spento)')], [t('?  oppure  F1'), t('questo elenco')]]],
   ];
 
   // Keys in KEYS are separated by two spaces; these words go between the chips, not in them.
@@ -338,9 +338,9 @@
 <div class="app">
   <header>
     <div class="tabs">
-      <button class:primary={tab === 'songs'} title="Ctrl 1" onclick={() => (tab = 'songs')}><Icon name="music" />{t('Canti')}</button>
-      <button class:primary={tab === 'bible'} title="Ctrl 2" onclick={() => (tab = 'bible')}><Icon name="book" />{t('Bibbia')}</button>
-      <button class:primary={tab === 'docs'} title="Ctrl 3" onclick={() => (tab = 'docs')}><Icon name="file" />{t('File')}</button>
+      <button class:primary={tab === 'songs'} title="Alt 1" onclick={() => (tab = 'songs')}><Icon name="music" />{t('Canti')}</button>
+      <button class:primary={tab === 'bible'} title="Alt 2" onclick={() => (tab = 'bible')}><Icon name="book" />{t('Bibbia')}</button>
+      <button class:primary={tab === 'docs'} title="Alt 3" onclick={() => (tab = 'docs')}><Icon name="file" />{t('File')}</button>
     </div>
     {#if tab === 'songs'}
       <!-- One "Nuovo" menu instead of two header buttons; picking an item closes it. -->
@@ -352,10 +352,10 @@
         </div>
       </details>
     {:else if tab === 'docs'}
-      <button class="open" onclick={() => docsPanel.pick()}><Icon name="folder" />{t('Apri file…')}<small>Ctrl O</small></button>
+      <button class="open" onclick={() => docsPanel.pick()}><Icon name="folder" />{t('Apri file…')}<small>Alt O</small></button>
     {/if}
     <span class="grow"></span>
-    <button class="gear" class:news={!!live.update.version} title={live.update.version ? t('Disponibile la {v}', { v: live.update.version }) : undefined} onclick={() => (settingsOpen = true)}><Icon name="gear" />{t('Impostazioni')}<small>Ctrl ,</small></button>
+    <button class="gear" class:news={!!live.update.version} title={live.update.version ? t('Disponibile la {v}', { v: live.update.version }) : undefined} onclick={() => (settingsOpen = true)}><Icon name="gear" />{t('Impostazioni')}<small>Alt ,</small></button>
     <LiveStatus />
   </header>
 
@@ -398,7 +398,7 @@
               <h1 title={live.title}>{live.title}</h1><span>{live.kind === 'pdf' ? pages(live) : live.subtitle}</span></div>
           {/if}
           {#if preview ? preview.kind === 'song' : live.kind === 'song' && live.song_id}
-            <button class="edit" onclick={() => edit(preview ? preview.song_id : live.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Ctrl E</small></button>
+            <button class="edit" onclick={() => edit(preview ? preview.song_id : live.song_id)}><Icon name="pencil" />{t('Modifica')}<small>Alt E</small></button>
           {/if}
         </div>
         {#if !preview}

@@ -15,7 +15,7 @@ test.afterAll(async () => {
 
 async function open(page, tab) {
   await page.goto('/#/operator');
-  await page.keyboard.press('Control+,');
+  await page.keyboard.press('Alt+,');
   await page.locator('nav button', { hasText: tab }).click();
 }
 
