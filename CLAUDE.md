@@ -83,6 +83,7 @@ Whenever code does something that can fail and the user would want to know why a
 
 ### Remote control
 - Phone browser, no app install, no PIN.
+- Per-PC switch in Settings → Generale (default on): off drops connected phones, refuses anything from the LAN, hides the QR and shows «Telecomando disattivato» (grey) in place of the phone count.
 - Can do: search and show a song, next/previous slide, search and show Bible verses, switch the active Bible, next/previous verse, blank, logo, pick the active logo (a picker in the header replaces the theme picker; the theme of what is on air is changed from the PC).
 - Live screen shows the whole song as a scrollable list (verse on air highlighted, list follows it) so the reader can see every verse. Tapping the «In onda» tab brings the list back to the slide on air.
 - Phone or tablet held sideways: the tabs form a rail and the live controls (previous/next, blank, logo) a vertical column; each can be put on the left or right (both on one side allowed), per device, from a layout menu in the header. Default: tabs left, controls right.

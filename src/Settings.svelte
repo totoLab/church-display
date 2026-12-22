@@ -720,6 +720,13 @@
         </div>
       </section>
       <section class="group">
+        <h3><Icon name="phone" />{t('Telecomando')}<Scope who="pc" /></h3>
+        <div class="items">
+        <label class="chk"><input type="checkbox" bind:checked={s.remote} onchange={save} />{t('I telefoni possono fare da telecomando')}</label>
+        <p class="hint sub">{t('Spento: i telefoni collegati si scollegano e nessuno dalla rete Wi‑Fi può aprire il telecomando.')}</p>
+        </div>
+      </section>
+      <section class="group">
         <h3><Icon name="eye" />{t('Anteprima')}<Scope who="phones" /></h3>
         <div class="items">
         <label class="chk"><input type="checkbox" bind:checked={s.preview} onchange={save} />{t('Un clic su un canto, un versetto o un documento lo apre in anteprima, non in onda')}</label>
@@ -738,7 +745,7 @@
       <section class="group">
         <h3><Icon name="download" />{t('Aggiornamenti')}<Scope who="pc" /></h3>
         <div class="items">
-        <label class="chk"><input type="checkbox" checked={live.update.auto} onchange={(e) => post('/api/update/auto', { on: e.currentTarget.checked })} />{t('Controlla aggiornamenti')}</label>
+        <label class="chk"><input type="checkbox" bind:checked={s.update_auto} onchange={save} />{t('Controlla aggiornamenti')}</label>
         <p class="hint sub">{t('Quando c’è una versione nuova compare in basso a sinistra. Si installa solo se lo chiedi.')}</p>
         <div class="actions"><button disabled={checking} onclick={checkUpdate}><Icon name="refresh" />{checking ? t('Controllo in corso…') : t('Controlla ora')}</button></div>
         {#if checkResult}<p class="hint" role="status">{checkResult}</p>{/if}

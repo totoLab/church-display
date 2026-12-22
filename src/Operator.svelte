@@ -476,6 +476,7 @@
           {/if}
         </div>
       </div>
+      {#if !live.remote_off}
       <div class="remote">
         <div class="qr" role="img" aria-label={t('Codice QR del telecomando')}>{@html qr}</div>
         <div>
@@ -484,6 +485,7 @@
           <code>{#each remoteUrl.split(/(?<=\/)/) as part, i (i)}{part}<wbr />{/each}</code>
         </div>
       </div>
+      {/if}
     </section>
   </div>
 </div>

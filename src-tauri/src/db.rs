@@ -395,6 +395,15 @@ impl Db {
         self.set_meta("update_auto", if on { "1" } else { "0" })
     }
 
+    /// Phones may use this PC as a remote (Settings → Generale, per PC, default on).
+    pub fn remote_on(&self) -> Result<bool> {
+        Ok(self.meta("remote")?.as_deref() != Some("0"))
+    }
+
+    pub fn set_remote_on(&self, on: bool) -> Result<()> {
+        self.set_meta("remote", if on { "1" } else { "0" })
+    }
+
     /// Run `f` as one transaction: all its changes, or none if it fails.
     pub fn atomic<T>(&mut self, f: impl FnOnce(&mut Db) -> std::result::Result<T, String>) -> std::result::Result<T, String> {
         self.conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;
@@ -874,7 +883,10 @@ impl Db {
     /// Saved settings, or the defaults on first run. Unreadable settings (e.g. from a newer version) also fall back.
     pub fn settings(&self) -> Result<Settings> {
         let json: Option<String> = self.conn.query_row("SELECT value FROM meta WHERE key = 'settings'", [], |r| r.get(0)).optional()?;
-        Ok(json.and_then(|j| serde_json::from_str::<Settings>(&j).ok()).and_then(|s| s.validated().ok()).unwrap_or_default())
+        let mut s = json.and_then(|j| serde_json::from_str::<Settings>(&j).ok()).and_then(|s| s.validated().ok()).unwrap_or_default();
+        // Kept under their own keys, so unreadable settings can't switch the remote or the update check back on.
+        (s.remote, s.update_auto) = (self.remote_on()?, self.update_auto()?);
+        Ok(s)
     }
 
     /// Save settings changed on this PC, logging every theme and default that changed so it syncs.
@@ -937,7 +949,8 @@ impl Db {
     fn write_settings(&self, s: &Settings) -> Result<()> {
         let json = serde_json::to_string(s).map_err(json_err)?;
         self.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('settings', ?1)", [json])?;
-        Ok(())
+        self.set_remote_on(s.remote)?;
+        self.set_update_auto(s.update_auto)
     }
 
     // ---- Bibles (verses are read-only; adding, choosing and deleting a Bible is logged) ----

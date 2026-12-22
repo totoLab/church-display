@@ -90,7 +90,7 @@ own; the right column scrolls as a whole when short (QR goes below the fold unde
    Without preview: title + songbook·number (or translation), every slide stacked in
    one column with its label (S1, Rit., 3:16); the one on air has a red border and "IN ONDA"; the list follows it.
    Keyboard hints under it (see "Keyboard shortcuts" below) and a **Tutti i tasti ?** button for the help sheet.
-3. **Right: live.** On-air preview (no next-slide preview: removed 2026-11-28 on request), **Schermo vuoto** and **Logo** buttons, QR code + URL for the phone
+3. **Right: live.** On-air preview (no next-slide preview: removed 2026-11-28 on request), **Schermo vuoto** and **Logo** buttons, QR code + URL for the phone (hidden when the remote is off in Settings → Generale; the header then shows a hollow grey dot and «Telecomando disattivato»)
    (flows straight under the buttons; the URL breaks only after a `/`).
 
 ## Keyboard shortcuts

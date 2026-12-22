@@ -2,7 +2,7 @@
 // getBible list from a recorded copy: no network in the checks).
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
-import { api, send, setSettings, songId } from './core.js';
+import { api, send, setSettings, songId, state } from './core.js';
 import { png } from './fixtures.js';
 
 const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
@@ -34,7 +34,7 @@ test('Generale: one column of groups, icon + plain title, settings hanging from 
   await page.setViewportSize({ width: 1366, height: 768 });
   await open(page, 'Generale');
   const groups = page.locator('.page section.group');
-  await expect(groups).toHaveCount(5);
+  await expect(groups).toHaveCount(6);
   const xs = new Set();
   for (const g of await groups.all()) {
     await expect(g.locator('h3')).toHaveCount(1);
@@ -47,7 +47,7 @@ test('Generale: one column of groups, icon + plain title, settings hanging from 
     xs.add(Math.round((await g.boundingBox()).x));
   }
   expect(xs.size).toBe(1);
-  await expect(page.locator('h3').getByRole('img', { name: 'Solo questo PC' })).toHaveCount(4);
+  await expect(page.locator('h3').getByRole('img', { name: 'Solo questo PC' })).toHaveCount(5);
 });
 
 test('every Settings tab says who its settings apply to, with a scope tag', async ({ page }) => {
@@ -75,6 +75,42 @@ test('every Settings tab says who its settings apply to, with a scope tag', asyn
     // Beside a heading (not a Generale group, a flex row with its own gap) the tag always sits 10px off.
     for (const tag of await page.locator('.content :not(.group) > h3 .scope:visible').all())
       await expect(tag, tab).toHaveCSS('margin-left', '10px');
+  }
+});
+
+test('switching the remote off hides the QR in the operator window, and back on shows it', async ({ page }) => {
+  await open(page, 'Generale');
+  const sw = page.getByLabel('I telefoni possono fare da telecomando');
+  await expect(sw).toBeChecked();
+  try {
+    await sw.uncheck();
+    await expect.poll(async () => (await state()).remote_off).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('img', { name: 'Codice QR del telecomando' })).toHaveCount(0);
+    await expect(page.locator('.status.remote-off')).toHaveText('Telecomando disattivato');
+  } finally {
+    await setSettings(() => ({ remote: true }));
+  }
+  await expect(page.getByRole('img', { name: 'Codice QR del telecomando' })).toBeVisible();
+  await expect(page.locator('.status.remote-off')).toHaveCount(0);
+});
+
+test('with autosave off, the remote and update-check switches wait for «Salva»', async ({ page }) => {
+  await open(page, 'Generale');
+  const saved = async () => (await api('/api/settings')).settings;
+  try {
+    await page.getByLabel('Impostazioni: salva ogni modifica subito').uncheck();
+    await page.getByLabel('I telefoni possono fare da telecomando').uncheck();
+    await page.getByLabel('Controlla aggiornamenti').uncheck();
+    await page.waitForTimeout(600); // past the autosave debounce: nothing may have been sent
+    expect((await saved()).remote).toBe(true);
+    expect((await saved()).update_auto).toBe(true);
+    expect((await state()).remote_off).toBe(false);
+    await page.keyboard.press('Alt+s');
+    await expect.poll(async () => (await state()).remote_off).toBe(true);
+    expect((await saved()).update_auto).toBe(false);
+  } finally {
+    await setSettings(() => ({ remote: true, update_auto: true }));
   }
 });
 

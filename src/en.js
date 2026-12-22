@@ -140,6 +140,8 @@ export const EN = {
   '{n} telefono': '{n} phone',
   '{n} telefoni': '{n} phones',
   'non connesso': 'not connected',
+  'Telecomando disattivato': 'Remote off',
+  'Impostazioni → Generale → Telecomando': 'Settings → General → Remote',
   'Ridimensiona la colonna sinistra': 'Resize the left column',
   'Modifica': 'Edit',
   'diapositiva': 'slide',
@@ -153,6 +155,8 @@ export const EN = {
   'Codice QR del telecomando': 'Remote QR code',
   'Telecomando': 'Remote',
   'Inquadra con il telefono, stessa rete Wi‑Fi': 'Scan with the phone, same Wi‑Fi network',
+  'I telefoni possono fare da telecomando': 'Phones can be used as a remote',
+  'Spento: i telefoni collegati si scollegano e nessuno dalla rete Wi‑Fi può aprire il telecomando.': 'Off: connected phones are disconnected and no one on the Wi‑Fi network can open the remote.',
   'Tasti rapidi': 'Keyboard shortcuts',
   'Chiudi': 'Close',
 
