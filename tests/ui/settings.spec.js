@@ -30,7 +30,7 @@ test('the app version sits in the bottom-left corner, under the tabs', async ({ 
   expect(b.y).toBeGreaterThan(tabs.y);
 });
 
-test('Generale: one column of groups, icon + plain title, settings hanging from a line, no boxes', async ({ page }) => {
+test('Generale: one column of groups, icon + plain title, settings hanging from a line, no boxes, per-PC scope as a tag', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await open(page, 'Generale');
   const groups = page.locator('.page section.group');
@@ -47,6 +47,35 @@ test('Generale: one column of groups, icon + plain title, settings hanging from 
     xs.add(Math.round((await g.boundingBox()).x));
   }
   expect(xs.size).toBe(1);
+  await expect(page.locator('h3').getByRole('img', { name: 'Solo questo PC' })).toHaveCount(4);
+});
+
+test('every Settings tab says who its settings apply to, with a scope tag', async ({ page }) => {
+  const scopes = {
+    Temi: ['Tutti i PC sincronizzati'],
+    'Tema per contenuto': ['Tutti i PC sincronizzati'],
+    Loghi: ['Tutti i PC sincronizzati'],
+    Schermo: ['Solo questo PC', 'Solo questo PC'],
+    Sincronizza: ['Solo questo PC'],
+    Importa: ['Tutti i PC sincronizzati', 'Tutti i PC sincronizzati', 'Tutti i PC sincronizzati'],
+    Backup: ['Solo questo PC'],
+  };
+  await open(page, 'Generale');
+  for (const [tab, want] of Object.entries(scopes)) {
+    await page.locator('nav button', { hasText: tab }).click();
+    // Icons only: the words are the tooltip and the accessible name.
+    const tags = page.locator('.content .scope:visible');
+    await expect(tags, tab).toHaveCount(want.length);
+    for (const [i, label] of want.entries()) {
+      await expect(tags.nth(i), tab).toHaveAccessibleName(label);
+      await expect(tags.nth(i), tab).toHaveAttribute('title', label);
+      await expect(tags.nth(i), tab).toHaveText('');
+      await expect(tags.nth(i).locator('svg.icon'), tab).toHaveCount(1);
+    }
+    // Beside a heading (not a Generale group, a flex row with its own gap) the tag always sits 10px off.
+    for (const tag of await page.locator('.content :not(.group) > h3 .scope:visible').all())
+      await expect(tag, tab).toHaveCSS('margin-left', '10px');
+  }
 });
 
 test('«Controlla ora» asks the core and says what it found', async ({ page }) => {
@@ -294,6 +323,6 @@ test('every Settings tab starts with a title', async ({ page }) => {
   for (const tab of ['Temi', 'Tema per contenuto', 'Loghi', 'Schermo', 'Sincronizza', 'Importa', 'Backup']) {
     await page.locator('nav button', { hasText: tab }).click();
     const first = tab === 'Schermo' ? 'Proiettore' : tab === 'Importa' ? 'Canti da VideoPsalm' : tab;
-    await expect(page.locator('.content h3:visible').first(), tab).toHaveText(first);
+    await expect(page.locator('.content h3:visible').first(), tab).toContainText(first);
   }
 });

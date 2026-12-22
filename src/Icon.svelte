@@ -6,7 +6,7 @@
     RotateCcw, ArrowLeft, ArrowUp, ArrowDown, Copy, Trash2, Scissors, Clipboard, RefreshCw, Check, Play, Palette,
     Download, Folder, Eye, List, CloudSync, CloudCheck, CloudOff, Columns3,
     Archive, Ban, Target, File, ZoomIn, ZoomOut, Maximize, Crop, Pause, Film,
-    Languages, Save, ScrollText,
+    Languages, Save, ScrollText, Cloud, Smartphone,
   } from '@lucide/svelte';
 
   let { name } = $props();
@@ -18,7 +18,7 @@
     scissors: Scissors, clipboard: Clipboard, refresh: RefreshCw, check: Check, play: Play, palette: Palette,
     download: Download, folder: Folder, eye: Eye, list: List, 'cloud-sync': CloudSync, 'cloud-check': CloudCheck, 'cloud-off': CloudOff, columns: Columns3,
     file: File, 'zoom-in': ZoomIn, 'zoom-out': ZoomOut, maximize: Maximize, crop: Crop, pause: Pause, film: Film,
-    languages: Languages, save: Save, log: ScrollText,
+    languages: Languages, save: Save, log: ScrollText, cloud: Cloud, phone: Smartphone,
   };
   const Cmp = $derived(I[name]);
 </script>
