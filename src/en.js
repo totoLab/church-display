@@ -173,6 +173,7 @@ export const EN = {
 
   // Settings
   'Versione ripristinata': 'Version restored',
+  'Questo canto è stato cambiato altrove. Salvando, la tua versione prende il suo posto (quella resta nella cronologia).': 'This song was changed elsewhere: saving puts your version in its place (the other one stays in the history).',
   'Testo di prova sullo schermo\nseconda riga, per vedere il tema': 'Sample text on the screen\nsecond line, to see the theme',
   "Un'altra diapositiva\nper provare la transizione": 'Another slide\nto try the transition',
   '{name} (copia)': '{name} (copy)',

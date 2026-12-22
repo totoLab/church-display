@@ -1,7 +1,8 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { live, send, post, assetUrl, loadPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
+  import { untrack } from 'svelte';
+  import { live, send, post, assetUrl, loadPreview, reloadPreview, leftPreview, showPreview, isOnAir, backText, pdfZoomIn, pdfZoomOut, pdfReset, pdfNextFit, api, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import SongsPanel from './SongsPanel.svelte';
   import BiblePanel from './BiblePanel.svelte';
@@ -42,10 +43,23 @@
   function closePreview() {
     previewSeq++;
     preview = null;
+    leftPreview();
     recenter++;
   }
   $effect(() => {
     if (!live.preview) preview = null;
+  });
+  // The library changed (here, the PC, sync, a restore): a song or chapter in preview follows (another Bible made active, a
+  // song edited) or closes (deleted), so a tap puts on air what is shown. A pick made meanwhile wins.
+  $effect(() => {
+    live.library;
+    untrack(async () => {
+      const p = preview;
+      if (!p) return;
+      const mine = previewSeq;
+      const r = await reloadPreview(p);
+      if (mine === previewSeq && preview === p) preview = r;
+    });
   });
   const FIT_NAMES = { fit: t('Adatta'), fill: t('Riempi'), width: t('Larghezza') };
   let pdf = $derived(live.kind === 'pdf' ? live.pdf : null);
@@ -143,7 +157,7 @@
   {/if}
   <!-- Canti and Bibbia stay mounted, so going back to them finds the search where it was. -->
   <main class="pad" hidden={tab !== 'songs'}><SongsPanel big onshown={() => (tab = 'live')} onpreview={live.preview ? (id) => openPreview({ song: id }) : null} /></main>
-  <main class="pad" hidden={tab !== 'bible'}><BiblePanel compact onshown={() => (tab = 'live')} onpreview={live.preview ? (book, chapter, verse) => openPreview({ book, chapter, verse }) : null} /></main>
+  <main class="pad" hidden={tab !== 'bible'}><BiblePanel compact onshown={() => (tab = 'live')} onpreview={live.preview ? (book, chapter, verse) => openPreview({ book, chapter, verse }) : null} previewing={!!preview} /></main>
   <main class="pad" hidden={tab !== 'docs'}><DocsPanel big onshown={() => (closePreview(), (tab = 'live'))} onpreview={live.preview ? (doc) => openPreview({ doc }) : null} ondocs={(docs) => preview?.hash && !docs.some((d) => d.hash === preview.hash) && closePreview()} /></main>
 
   <nav>

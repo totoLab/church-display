@@ -103,6 +103,10 @@
       if (!s) return;
       const r = await api('/api/settings');
       if (!unsaved() && JSON.stringify(r.settings) !== JSON.stringify(base)) adopt(r.settings);
+      // Lists fetched once would go stale, and «Ripristina» on one restores over what changed meanwhile.
+      if (versions) versions = (await api(`/api/themes/${encodeURIComponent(cur)}/history`)).filter((v) => v.theme);
+      if (deleted) deleted = await api('/api/themes/deleted');
+      books = await api('/api/songbooks');
     });
   });
 
@@ -270,9 +274,10 @@
   let curLogo = $state('');
   let activeLogo = $derived(s?.logos.find((l) => l.id === curLogo) ?? s?.logos[0]);
   let defaultTheme = $derived(s?.themes.find((x) => x.id === s.default_theme));
+  // Never touches the logo in use (picked from the operator or a phone, maybe since this screen opened): deleting it
+  // leaves the Logo button on black or the background until the list has it again, as when sync removes it.
   function removeLogo(id) {
     s.logos = s.logos.filter((l) => l.id !== id);
-    if (s.active_logo === id) s.active_logo = '';
     save();
   }
 
@@ -675,7 +680,7 @@
         {#each s.logos as l (l.id)}
           <button class="card lcard" class:cur={activeLogo?.id === l.id} aria-pressed={activeLogo?.id === l.id} onclick={() => (curLogo = l.id)}>
             <span class="mini"><Screen logo logoArt={l} logoBg={defaultTheme} /></span>
-            <b>{l.name}</b><small>{s.active_logo === l.id ? t('In uso') : '\u00a0'}</small>
+            <b>{l.name}</b><small>{live.active_logo === l.id ? t('In uso') : '\u00a0'}</small>
           </button>
         {/each}
         <label class="card lcard add"><Icon name="plus" />{t('Aggiungi logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={addLogo} /></label>

@@ -3,8 +3,8 @@
   import LiveStatus from './LiveStatus.svelte';
   import { t, plural } from './i18n.js';
   import qrcode from 'qrcode-generator';
-  import { tick } from 'svelte';
-  import { live, send, assetUrl, api, post, liveKey, awayPrompt, loadPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
+  import { tick, untrack } from 'svelte';
+  import { live, send, assetUrl, api, post, liveKey, awayPrompt, loadPreview, reloadPreview, leftPreview, showPreview, isOnAir, backText, livePdf, pdfFrame, pdfPannable, pdfZoom, pdfZoomIn, pdfZoomOut, pdfReset, pdfFit, pdfTrim, progress } from './live.svelte.js';
   import VideoBar from './VideoBar.svelte';
   import { panned } from './pdfmath.js';
   import DocsPanel from './DocsPanel.svelte';
@@ -63,10 +63,9 @@
     preview = null;
     send({ cmd: 'show_verse', book, chapter, verse });
   }
-  /** Back to what is on air (Esc, «… in onda»). A chapter previewed in another translation came from a Bible switch:
-   *  going back undoes it, so the picker shows the translation on air again. */
+  /** Back to what is on air (Esc, «… in onda»); undoes a Bible switch made for the preview. */
   function closePreview() {
-    if (preview?.kind === 'bible' && live.kind === 'bible' && preview.subtitle !== live.subtitle) post('/api/bibles/use', { translation: live.subtitle, keep_air: true });
+    leftPreview();
     preview = null;
   }
   const previewDoc = (hash) => openPreview({ doc: hash });
@@ -90,6 +89,18 @@
   });
   $effect(() => {
     if (!live.preview) preview = null;
+  });
+  // The library changed (here, a phone, sync, a restore): a song or chapter in preview follows (another Bible made active, a
+  // song edited) or closes (deleted), so a click puts on air what is shown. A pick made meanwhile wins.
+  $effect(() => {
+    live.library;
+    untrack(async () => {
+      const p = preview;
+      if (!p) return;
+      const mine = previewSeq;
+      const r = await reloadPreview(p);
+      if (mine === previewSeq && preview === p) preview = r;
+    });
   });
 
   // Themes for the live picker; reloaded when Settings closes and when sync brings in theme changes.
@@ -352,7 +363,7 @@
     <section class="left">
       <!-- Both stay mounted, so switching tab keeps each one's search, picks and scroll. -->
       <div class="pane" hidden={tab !== 'songs'}><SongsPanel onedit={edit} onpick={editing ? (id) => edit(id) : null} onpreview={live.preview ? previewSong : null} onlive={songLive} current={editing?.id ?? preview?.song_id ?? ''} /></div>
-      <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={live.preview ? previewVerse : null} onlive={verseLive} /></div>
+      <div class="pane" hidden={tab !== 'bible'}><BiblePanel onpreview={live.preview ? previewVerse : null} onlive={verseLive} previewing={!!preview} /></div>
       <div class="pane" hidden={tab !== 'docs'}><DocsPanel bind:this={docsPanel} onshown={() => (previewSeq++, (preview = null))} onpreview={live.preview ? previewDoc : null} onlive={docLive} ondocs={docsLoaded} /></div>
     </section>
 

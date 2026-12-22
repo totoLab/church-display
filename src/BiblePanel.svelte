@@ -1,14 +1,15 @@
 <script>
   import Icon from './Icon.svelte';
   import { t } from './i18n.js';
-  import { send, api, post, live } from './live.svelte.js';
+  import { send, api, live, useBible } from './live.svelte.js';
   import { MediaQuery } from 'svelte/reactivity';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
 
   // `compact`: touch layout (big buttons); on a phone the pickers come one at a time (`stepped`), on a tablet side by side. `onshown`: called after a verse is sent live.
   // `onlive(book, chapter, verse)`: double click on a verse with preview on puts it straight on air.
   // `onpreview(book, chapter, verse)`: PC with preview on: the chapter opens in the middle column instead of going on air.
-  let { compact = false, onshown = () => {}, onpreview = null, onlive = null } = $props();
+  // `previewing`: a preview is open; when it closes the pickers go back to the verse on air.
+  let { compact = false, onshown = () => {}, onpreview = null, onlive = null, previewing = false } = $props();
   let translation = $state('');
   let books = $state([]);
   let ref = $state('');
@@ -38,16 +39,31 @@
   // The verse on air follows to the new translation; with preview on it stays as it is and, like picking a chapter,
   // the chapter picked here (or else the one on air) opens in preview in the new translation.
   async function switchTo(translation) {
-    const r = await post('/api/bibles/use', { translation, keep_air: !!onpreview });
+    const r = await useBible(translation, !!onpreview);
     const at = sel.chapter ? sel : r?.air;
     if (onpreview && at) onpreview(at.book, at.chapter, at.verse);
   }
+
+  // Back from a preview: the pickers show the verse on air again, not the chapter that was previewed.
+  let wasPreviewing = false;
+  $effect(() => {
+    const p = previewing;
+    untrack(() => {
+      if (wasPreviewing && !p && live.kind === 'bible' && live.chapter) {
+        const [b, chapter] = live.chapter;
+        sel = { book: b, chapter, verse: live.index + 1 };
+        ot = b <= 39;
+      }
+      wasPreviewing = p;
+    });
+  });
 
   // Typed reference → resolved name, live as you type. The last answer stays on screen until the next one arrives
   // (clearing it on every key made the line blink); `asked` says which text it answers, so Enter never shows a stale one.
   let asked = '';
   $effect(() => {
     const q = ref.trim();
+    live.library; // another Bible made active elsewhere: ask again, in that one
     if (!q) {
       found = null;
       hits = [];

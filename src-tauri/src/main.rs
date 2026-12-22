@@ -106,7 +106,7 @@ struct AwayItem {
 struct Core {
     db: Mutex<Db>,
     /// Lock order: `live` before `bible`. Replaced when sync brings in another Bible.
-    bible: RwLock<Option<BibleIndex>>,
+    bible: RwLock<ActiveBible>,
     /// Wakes the sync thread: `false` = a local change (pushed after a short pause), `true` = sync now.
     kick: mpsc::Sender<bool>,
     live: Mutex<Live>,
@@ -285,12 +285,15 @@ fn sync_loop(core: Shared, rx: mpsc::Receiver<bool>) {
     }
 }
 
-fn open_library(app: &tauri::App) -> Result<(Db, Option<BibleIndex>), Box<dyn std::error::Error>> {
+/// The active Bible, shared with the chapter on air (which keeps its own after a switch).
+type ActiveBible = Option<std::sync::Arc<BibleIndex>>;
+
+fn open_library(app: &tauri::App) -> Result<(Db, ActiveBible), Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("library.sqlite");
     let db = Db::open(&path)?;
-    let bible = db.bible()?.map(BibleIndex::new);
+    let bible = db.bible()?.map(|b| std::sync::Arc::new(BibleIndex::new(b)));
     log::info!("library {path:?}: {} songs, machine {}", db.song_count()?, db.machine());
     Ok((db, bible))
 }

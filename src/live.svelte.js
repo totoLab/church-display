@@ -60,6 +60,15 @@ export async function loadPreview(params) {
   if (r.error) return null;
   return isOnAir(r) ? null : r;
 }
+/**
+ * Preview `p` laid out again after the library changed (a song edited or deleted, another Bible made active), on the
+ * slide picked; null if it is gone or now on air. Documents are not in the library: `p` itself.
+ */
+export async function reloadPreview(p) {
+  if (p.kind === 'pdf' || p.kind === 'video') return p;
+  const r = await loadPreview(p.kind === 'song' ? { song: p.song_id } : { book: p.book, chapter: p.chapter, verse: p.index + 1 });
+  return r && { ...r, index: Math.min(p.index, r.slides.length - 1) };
+}
 /** Whether the song, chapter or PDF of preview `p` is the one on air. */
 export const isOnAir = (p) => live.kind === p.kind && (p.kind === 'song' ? live.song_id === p.song_id : p.kind === 'pdf' || p.kind === 'video' ? (live.pdf ?? live.video)?.hash === p.hash : live.title === p.title && live.subtitle === p.subtitle);
 /** Label of the button that closes a preview, by what is on air. */
@@ -92,7 +101,26 @@ function connect() {
 }
 connect();
 
-export const send = (msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
+export const send = (msg) => {
+  if (msg.cmd?.startsWith('show_')) switchedFrom = null; // something went on air: the switch stands
+  return ws?.readyState === 1 && ws.send(JSON.stringify(msg));
+};
+
+// ---- a Bible switch made on this device with preview on: undone if the preview is left without going on air ----
+// Only this device's own switches: one that came by sync or from another device is never undone (no ping-pong).
+let switchedFrom = null; // translation on air when the first such switch was made
+/** Switch the active Bible; `keep` (preview on): the verse on air keeps its translation until a slide goes on air. */
+export function useBible(translation, keep) {
+  if (keep && live.kind === 'bible') switchedFrom ??= live.subtitle;
+  if (translation === switchedFrom) switchedFrom = null;
+  return post('/api/bibles/use', { translation, keep_air: keep });
+}
+/** The preview was left without going on air (Esc, «… in onda», the In onda tab): undo this device's Bible switch. */
+export function leftPreview() {
+  const back = switchedFrom;
+  switchedFrom = null;
+  if (back && live.kind === 'bible' && live.subtitle === back) post('/api/bibles/use', { translation: back, keep_air: true });
+}
 
 // ---- PDF on air: zoom, pan, layout. The view lives in the core's state, so every screen follows. ----
 // `frame` is what the live view on this device last drew ({ L, W, H }, see pdf.js); without one (a phone) zoom keeps the

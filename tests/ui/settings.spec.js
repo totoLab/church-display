@@ -129,6 +129,22 @@ const CATALOG = {
   ita2: { abbreviation: 'ita2', translation: 'Diodati Prova', lang: 'it', language: 'Italian', distribution_license: 'Public Domain' },
   kjv: { abbreviation: 'kjv', translation: 'King James Prova', lang: 'en', language: 'English', distribution_license: 'Public Domain' },
 };
+test('Importa: the counts follow songs added elsewhere while the file is chosen', async ({ page }) => {
+  const vp = (songs) => `{Text:"Raccolta conta UI",Guid:"bk-conta",Songs:[${songs.join(',')}]}`;
+  const run = Date.now(); // deleted songs still count as present: new ids each run
+  const a = `{Guid:"ui-conta-1-${run}",ID:1,Text:"Conta UI uno",Verses:[{ID:1,Text:"riga"}]}`;
+  const b = `{Guid:"ui-conta-2-${run}",ID:2,Text:"Conta UI due",Verses:[{ID:1,Text:"riga"}]}`;
+  await page.route('https://api.getbible.net/**', (r) => r.fulfill({ json: {} }));
+  await open(page, 'Importa');
+  await page.locator('input[type=file][multiple]').setInputFiles({ name: 'conta.json', mimeType: 'application/json', buffer: Buffer.from(vp([a, b])) });
+  const go = page.getByRole('button', { name: /Importa \d+ cant/ });
+  await expect(go).toHaveText(/Importa 2 canti/);
+  await api('/api/import/songs', { files: [{ text: vp([a]), book: '' }], apply: true }); // another PC (or window) adds one
+  await expect(page.locator('.file', { hasText: 'conta.json' })).toContainText('1 già presente');
+  await expect(go).toHaveText(/Importa 1 canto/);
+  for (const t of ['Conta UI uno', 'Conta UI due']) if (await songId(t)) await api(`/api/songs/${await songId(t)}/delete`, {});
+});
+
 test('Importa: the getBible list is filtered by language, Italian first', async ({ page }) => {
   await page.route('https://api.getbible.net/v2/translations.json', (r) => r.fulfill({ json: CATALOG }));
   await open(page, 'Importa');
@@ -214,4 +230,42 @@ test('Backup: restoring a backup from the page brings the library back', async (
   expect((await api(`/api/songs/${id}`)).song.sections[0].text).toBe('com\'era');
   expect((await api('/api/backups')).list.some((b) => b.kind === 'restore')).toBe(true);
   await api(`/api/songs/${id}/delete`, {});
+});
+
+test('Loghi: «In uso» follows a logo picked elsewhere; deleting a logo never changes the one in use', async ({ page }) => {
+  const image = (await api('/api/assets', png(4, 4, [200, 0, 0]))).hash;
+  const logo = (id, name) => ({ id, name, image, full: false, plain: true });
+  await setSettings((s) => ({ logos: [...s.logos, logo('uso-a', 'Logo uso A'), logo('uso-b', 'Logo uso B')] }));
+  await api('/api/logo', { active: 'uso-a' });
+  const active = async () => (await api('/api/settings')).settings.active_logo;
+  await open(page, 'Loghi');
+  const card = (name) => page.locator('.lcard', { hasText: name });
+  await expect(card('Logo uso A')).toContainText('In uso');
+  await api('/api/logo', { active: 'uso-b' }); // the phone picks another one
+  await expect(card('Logo uso B')).toContainText('In uso');
+  await expect(card('Logo uso A')).not.toContainText('In uso');
+  await card('Logo uso A').click();
+  await page.getByRole('button', { name: 'Elimina', exact: true }).click();
+  await expect.poll(async () => (await api('/api/settings')).settings.logos.some((l) => l.id === 'uso-a')).toBe(false);
+  expect(await active()).toBe('uso-b'); // the phone's pick stays
+  await card('Logo uso B').click();
+  await page.getByRole('button', { name: 'Elimina', exact: true }).click();
+  await expect.poll(async () => (await api('/api/settings')).settings.logos.some((l) => l.id === 'uso-b')).toBe(false);
+  expect(await active()).toBe('uso-b'); // even the one in use: it shows as no logo until the list has it again
+});
+
+test('Temi eliminati follows the library: a theme brought back elsewhere leaves the list, so it can’t be restored over', async ({ page }) => {
+  const gone = { ...before.themes[0], id: 'gone-ui', name: 'Tema sparito UI' };
+  await setSettings((s) => ({ themes: [...s.themes, gone] }));
+  await setSettings((s) => ({ themes: s.themes.filter((t) => t.id !== gone.id) }));
+  await open(page, 'Temi');
+  await page.getByRole('button', { name: 'Temi eliminati' }).click();
+  await expect(page.locator('.card.gone', { hasText: gone.name })).toBeVisible();
+  // Another PC restores it; its sync bumps the library (a song saved here does the same).
+  const { hlc } = (await api('/api/themes/deleted')).find((d) => d.theme.id === gone.id);
+  await api(`/api/themes/${gone.id}/restore`, { hlc });
+  await api('/api/songs', { id: '', title: 'Canto temi UI', book: 'Raccolta UI', number: 91, sections: [{ label: 'S1', text: 'x' }] });
+  await expect(page.locator('.card.gone', { hasText: gone.name })).toHaveCount(0);
+  await api(`/api/songs/${await songId('Canto temi UI')}/delete`, {});
+  await setSettings((s) => ({ themes: s.themes.filter((t) => t.id !== gone.id) }));
 });

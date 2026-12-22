@@ -168,3 +168,33 @@ test('back after a long time offline: the question lists the held edits; «Decid
   await ask.getByRole('button', { name: 'Invia le mie modifiche' }).click();
   await expect.poll(() => answers).toEqual([{ keep: false }, { keep: true }]);
 });
+
+test('song editor: a change made elsewhere reloads the song; with unsaved edits it warns instead', async ({ page }) => {
+  const song = await api('/api/songs', { id: '', title: 'Canto in modifica', book: 'Raccolta UI', number: 91, sections: [{ label: 'S1', text: 'versione vecchia' }] });
+  const text = (t) => ({ ...song, sections: [{ label: 'S1', text: t }] });
+  try {
+    await send({ cmd: 'show_song', id: song.id });
+    await expect(page.locator('.mid h1')).toContainText('Canto in modifica');
+    await page.keyboard.press('Control+e');
+    const ed = page.locator('.ed');
+    await expect(ed.getByLabel('Testo della diapositiva 1')).toHaveValue('versione vecchia');
+    await api('/api/songs', text('versione nuova')); // sync, a restore…
+    await expect(ed.getByLabel('Testo della diapositiva 1')).toHaveValue('versione nuova');
+    await ed.getByPlaceholder('Titolo del canto').fill('Canto in modifica qui');
+    await api('/api/songs', text('versione altrui'));
+    await expect(ed.locator('.status')).toContainText('cambiato altrove');
+    await expect(ed.getByPlaceholder('Titolo del canto')).toHaveValue('Canto in modifica qui'); // the edits being typed stay
+  } finally {
+    await api(`/api/songs/${song.id}/delete`, {});
+  }
+});
+
+test('song editor: a song deleted elsewhere shows as deleted, ready to be restored', async ({ page }) => {
+  const song = await api('/api/songs', { id: '', title: 'Canto da togliere', book: 'Raccolta UI', number: 92, sections: [{ label: 'S1', text: 'riga' }] });
+  await send({ cmd: 'show_song', id: song.id });
+  await expect(page.locator('.mid h1')).toContainText('Canto da togliere');
+  await page.keyboard.press('Control+e');
+  await expect(page.getByPlaceholder('Titolo del canto')).toHaveValue('Canto da togliere');
+  await api(`/api/songs/${song.id}/delete`, {});
+  await expect(page.locator('.ed .banner')).toContainText('eliminato');
+});
