@@ -10,22 +10,44 @@
 
   // A background is drawn once into a picture at the window's size (per window, image and setting), blur, brightness and
   // blur zoom included. WebKitGTK composites on the CPU here: a live CSS filter or a picture of another size is redone on
-  // every frame of a fade (4 and 10 frames per fade, against ~19 on black; kb/performance-audit.md). The blur is done by
+  // every frame of a fade (4 and 10 frames per fade, against ~19 on black; kb/performance.md). The blur is done by
   // hand, as WebKitGTK has no canvas `filter`; a blurred picture has no fine detail, so it is blurred small (≈ 8 px there)
-  // and stretched. Null = keep the image and the CSS filter (it failed to load).
-  const baked = new Map();
+  // and stretched. Null = keep the image and the CSS filter (it failed to load, or it moves).
+  const baked = new Map(); // key → { url: promise, users }, least recently asked for first
+  /** The drawn picture's URL (a promise), kept until `release()` is called and it has grown old. */
   function bake(src, blur, brightness, W, H) {
     const k = `${src} ${blur} ${brightness} ${W}x${H}`;
-    if (baked.has(k)) return baked.get(k);
-    baked.set(k, (async () => {
+    const e = baked.get(k) ?? { url: draw(src, blur, brightness, W, H), users: 0 };
+    baked.delete(k);
+    baked.set(k, e);
+    e.users++;
+    // Screen-sized pictures add up (Settings sliders make one per step): keep the last few, and any still on a screen.
+    for (const [old, o] of baked) {
+      if (baked.size <= 12) break;
+      if (o.users) continue;
+      baked.delete(old);
+      o.url.then((u) => u && URL.revokeObjectURL(u));
+    }
+    return { url: e.url, release: () => e.users-- };
+  }
+  async function draw(src, blur, brightness, W, H) {
+    try {
+      // Its own address: the installed app is another origin than the core, and the copy the <img> cached came without
+      // CORS headers (and is cached as immutable).
+      const res = await fetch(`${src}?bake`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const file = await res.blob();
+      if (await isAnimated(file)) return null;
       const img = new Image();
-      img.crossOrigin = 'anonymous'; // the packaged window is another origin than the core: keep the canvas readable
-      img.src = src;
-      await img.decode();
+      img.src = URL.createObjectURL(file);
+      await img.decode().finally(() => URL.revokeObjectURL(img.src));
       const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) });
+      // Big enough to cover the window (object-fit then only crops). A blurred picture is zoomed to hide its soft edges.
+      const cover = Math.max(W / img.naturalWidth, H / img.naturalHeight), zoom = blur ? 1.06 : 1;
       let from = img;
       if (blur || brightness !== 100) {
-        const h = Math.min(img.naturalHeight, 1080, blur ? Math.max(90, Math.round((1080 * 8) / blur)) : 1080);
+        // Only a blurred picture can be worked on small; a darkened one keeps the screen's detail.
+        const h = Math.min(img.naturalHeight, blur ? Math.min(1080, Math.max(90, Math.round((1080 * 8) / blur))) : Math.ceil(img.naturalHeight * cover));
         from = canvas((img.naturalWidth * h) / img.naturalHeight, h);
         const x = from.getContext('2d', { willReadFrequently: true });
         x.drawImage(img, 0, 0, from.width, h);
@@ -35,22 +57,16 @@
         if (b !== 1) for (let i = 0; i < d.data.length; i += 4) (d.data[i] *= b), (d.data[i + 1] *= b), (d.data[i + 2] *= b);
         x.putImageData(d, 0, 0);
       }
-      // Big enough to cover the window (object-fit then only crops). A blurred picture is zoomed to hide its soft edges.
-      const cover = Math.max(W / img.naturalWidth, H / img.naturalHeight), zoom = blur ? 1.06 : 1;
       const out = canvas(img.naturalWidth * cover, img.naturalHeight * cover);
       const sw = from.width / zoom, sh = from.height / zoom;
       out.getContext('2d').drawImage(from, (from.width - sw) / 2, (from.height - sh) / 2, sw, sh, 0, 0, out.width, out.height);
       const blob = await new Promise((ok) => out.toBlob(ok, 'image/webp', 0.92)); // keeps transparency (PNG if no WebP)
       out.width = out.height = 0;
       return blob && URL.createObjectURL(blob);
-    })().catch((e) => (console.warn('background not drawn ahead:', e?.message ?? e), null)));
-    // Screen-sized pictures add up (Settings sliders make one per step): keep the last few.
-    if (baked.size > 12) {
-      const [old, url] = baked.entries().next().value;
-      baked.delete(old);
-      url.then((u) => u && URL.revokeObjectURL(u));
+    } catch (e) {
+      console.warn('background not drawn ahead:', e?.message ?? e);
+      return null;
     }
-    return baked.get(k);
   }
   /** Three box blurs of radius r (≈ a Gaussian of that sigma), across then down, edges repeated. */
   function boxBlur({ data, width: w, height: h }, r) {
@@ -77,6 +93,7 @@
 
 <script>
   import { assetUrl } from './live.svelte.js';
+  import { isAnimated } from './image.js';
   import PdfPage from './PdfPage.svelte';
   import VideoLayer from './VideoLayer.svelte';
   import { cubicOut } from 'svelte/easing';
@@ -179,10 +196,15 @@
     const [src, blur, br] = [bg, bgT.blur, bgT.brightness], dpr = devicePixelRatio.current ?? 1;
     const [W, H] = [Math.round(innerWidth.current * dpr), Math.round(innerHeight.current * dpr)];
     bakedBg = null;
-    let on = true;
     // The projector fades, so every background is drawn ahead there; previews only need it for blur and brightness.
-    if (src && (filter || animate)) bake(src, blur, br, W, H).then((u) => on && (bakedBg = u));
-    return () => (on = false);
+    if (!src || !(filter || animate)) return;
+    const picture = bake(src, blur, br, W, H);
+    let on = true;
+    picture.url.then((u) => on && (bakedBg = u));
+    return () => {
+      on = false;
+      picture.release();
+    };
   });
 </script>
 

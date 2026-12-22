@@ -41,16 +41,22 @@ export async function docHash(name) {
 /** A solid-colour PNG, w × h (for logos and theme backgrounds), uploaded to the core; returns its asset hash. */
 export const uploadPng = async (w, h, rgb) => (await api('/api/assets', png(w, h, rgb))).hash;
 
-/** The bytes of a solid-colour PNG, w × h. */
-export function png(w, h, [r, g, b]) {
+/** The bytes of a PNG, w × h: solid colour, or `pixel(x)` for each column. `animated` marks it as an APNG. */
+export function png(w, h, rgb, animated) {
   const chunk = (type, data) => {
     const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
     const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from(type), data])));
     return Buffer.concat([len, Buffer.from(type), data, crc]);
   };
+  // One frame declared (acTL) and described (fcTL): enough for the browser and for the app to take it as animated.
+  const apng = (w, h) => {
+    const fc = Buffer.alloc(26);
+    fc.writeUInt32BE(w, 4); fc.writeUInt32BE(h, 8); fc.writeUInt16BE(1, 20); fc.writeUInt16BE(10, 22);
+    return [chunk('acTL', Buffer.from([0, 0, 0, 1, 0, 0, 0, 0])), chunk('fcTL', fc)];
+  };
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2; // 8-bit RGB
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, () => [r, g, b]).flat())]);
-  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, (_, x) => (typeof rgb === 'function' ? rgb(x) : rgb)).flat())]);
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), ...(animated ? apng(w, h) : []), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
   return png;
 }

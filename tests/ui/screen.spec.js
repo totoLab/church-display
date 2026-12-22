@@ -2,7 +2,7 @@
 // the "rise" transition. These look at the page as drawn (computed styles, boxes, loaded images), not at the state.
 import { test, expect } from '@playwright/test';
 import { api, send, setSettings, songId, state } from './core.js';
-import { uploadPng } from './fixtures.js';
+import { png, uploadPng } from './fixtures.js';
 
 let saved; // the default theme and logos as they were, put back at the end
 const theme = (change) => setSettings((s) => ({ themes: s.themes.map((t) => (t.id === s.default_theme ? { ...t, ...change } : t)) }));
@@ -90,6 +90,39 @@ test('a blurred, darkened background is drawn once into a picture, not filtered 
   expect(red).toBeGreaterThan(80);
   expect(red).toBeLessThan(120);
   await theme({ bg_image: '', blur: 0, brightness: 100 });
+});
+
+// In the installed app the core is another origin: a picture the <img> already cached without CORS headers (immutable)
+// can't be read back, so the drawing ahead asks under its own address (kb/performance.md).
+test('the drawing ahead fetches the background under its own address', async ({ page }) => {
+  const hash = await uploadPng(48, 27, [30, 200, 30]);
+  await theme({ transition: 'none', bg_image: hash });
+  const asked = page.waitForRequest((r) => r.url().endsWith(`/api/assets/${hash}?bake`), { timeout: 5000 });
+  await onAir(page);
+  await asked;
+  await theme({ bg_image: '' });
+});
+
+test('an animated background is left as it is, so it keeps moving', async ({ page }) => {
+  const hash = (await api('/api/assets', png(64, 36, [30, 30, 200], true))).hash;
+  await theme({ transition: 'none', bg_image: hash, brightness: 50 });
+  await onAir(page);
+  await page.waitForTimeout(1000); // long enough to have been drawn
+  await expect(page.locator('img.bg')).toHaveAttribute('src', new RegExp(`/api/assets/${hash}$`));
+  await theme({ bg_image: '', brightness: 100 });
+});
+
+test('a darkened, unblurred background keeps the screen’s detail above 1080p', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  const hash = (await api('/api/assets', png(2560, 1440, (x) => (x % 2 ? [200, 200, 200] : [0, 0, 0])))).hash;
+  await theme({ transition: 'none', bg_image: hash, brightness: 50 });
+  await onAir(page);
+  const img = page.locator('img.bg');
+  await expect.poll(() => img.getAttribute('src')).toMatch(/^blob:/);
+  // One-pixel stripes: after a trip through 1080 lines they would be an even grey.
+  const contrast = await img.evaluate(async (el) => { await el.decode(); const c = document.createElement('canvas'); c.width = el.naturalWidth; c.height = el.naturalHeight; const x = c.getContext('2d'); x.drawImage(el, 0, 0); const d = x.getImageData(0, 700, 200, 1).data; let sum = 0; for (let i = 0; i < 199; i++) sum += Math.abs(d[i * 4] - d[i * 4 + 4]); return sum / 199; });
+  expect(contrast).toBeGreaterThan(70);
+  await theme({ bg_image: '', brightness: 100 });
 });
 
 test('reference size follows the theme', async ({ page }) => {

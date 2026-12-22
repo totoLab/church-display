@@ -35,3 +35,11 @@ laptop. See [manual-checks.md](manual-checks.md).
 - **PDF Next ~0.5 s after a page appears** draws the page twice (~250 ms, within limits). Waiting for the drawing ahead
   was tried and gained nothing.
 - WebKitGTK has no canvas `filter`, and `requestVideoFrameCallback` counts nothing.
+
+## Traps in drawing backgrounds ahead
+- **Installed app only**: the page and the core are different origins there. The `<img>` loads a picture without CORS
+  headers and it is cached as `immutable`, so a later CORS read of the same URL fails. The drawing ahead uses
+  `?bake`. The UI checks and the perf runner serve both from one origin and can't see this.
+- A canvas keeps one frame: animated pictures (GIF, APNG, animated WebP) are neither drawn ahead nor scaled on upload.
+- A drawn picture's URL is revoked only when no screen holds it.
+

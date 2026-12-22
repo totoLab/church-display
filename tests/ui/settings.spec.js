@@ -408,3 +408,26 @@ test('Loghi: a picture larger than 4K is scaled down on upload', async ({ page }
   expect(width).toBe(3840);
   await setSettings(() => ({ logos: before }));
 });
+
+test('Loghi: a large animated picture is not scaled down, which would freeze it', async ({ page }) => {
+  await open(page, 'Loghi');
+  const before = (await api('/api/settings')).settings.logos;
+  await page.locator('.lcard.add input[type=file]').setInputFiles({ name: 'mossa.png', mimeType: 'image/png', buffer: png(4000, 100, [1, 2, 3], true) });
+  const added = async () => (await api('/api/settings')).settings.logos.find((l) => l.name === 'mossa');
+  await expect.poll(added).toBeTruthy();
+  const stored = Buffer.from(await (await fetch(`${CORE}/api/assets/${(await added()).image}`)).arrayBuffer());
+  expect(stored.readUInt32BE(16)).toBe(4000);
+  await setSettings(() => ({ logos: before }));
+});
+
+test('Temi: more themes with a background than are kept drawn all still show', async ({ page }) => {
+  const before = (await api('/api/settings')).settings.themes;
+  const many = await Promise.all(Array.from({ length: 16 }, async (_, i) => ({ ...before[0], id: `bg${i}`, name: `Sfondo ${i}`, blur: 10, bg_image: (await api('/api/assets', png(32, 18, [i * 15, 0, 0]))).hash })));
+  await setSettings((s) => ({ themes: [...s.themes, ...many] }));
+  await open(page, 'Temi');
+  const imgs = page.locator('img.bg');
+  await expect.poll(async () => (await imgs.count()) >= 16).toBe(true);
+  await page.waitForTimeout(2000); // every one drawn
+  expect(await imgs.evaluateAll((all) => all.filter((i) => !i.complete || !i.naturalWidth).length)).toBe(0);
+  await setSettings(() => ({ themes: before }));
+});

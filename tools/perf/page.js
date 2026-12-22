@@ -162,6 +162,9 @@
       await check('click', max(clicks), 'click to painted during the service, worst');
       await set({ bg_image: '', blur: 0 });
     }
-  } catch (e) { await out(`${T} ERROR ${e} ${e?.stack ?? ''}`); }
+  } catch (e) {
+    await out(`${T} ERROR ${e} ${e?.stack ?? ''}`);
+    await out(`CHECK finished 0 ${T} crashed`); // the checks it never reached would otherwise just be missing
+  }
   await out('DONE');
 })();
