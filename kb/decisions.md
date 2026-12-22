@@ -215,3 +215,4 @@ Newest first. One line of decision, one line of why.
 - 2026-12-13: Imported songs without their own id get a SHA-256 of format + songbook + title + lyrics. Why: re-importing the same file must show «già presenti», not double the library.
 - 2026-12-22: The `.txt` fallback refuses files whose first line is clearly another format's header. Why: real SongBeamer, CSV and RTF exports came in as songs with their headers as lyrics.
 - 2026-12-13: No deuterocanonical books: Bible imports keep the 66 books and skip the rest with a warning. Why: the user's choice; the model, typing aliases, book order and panel all assume 66.
+- 2026-12-22: No automatic search for other programs' libraries on the PC, for now; files are picked by hand. Why: import happens once per church, so it saves little. If it comes back: check the known data folders (OpenLP, OpenSong, VideoPsalm), never the registry or the whole disk.
