@@ -4,6 +4,8 @@ import { test, expect } from '@playwright/test';
 import { api, send, setSettings, songId, state } from './core.js';
 import { png, uploadPng } from './fixtures.js';
 
+// The pictures are drawn at the screen's real pixels, and these checks count them: one per CSS pixel (CI's WebKit has 2).
+test.use({ deviceScaleFactor: 1 });
 let saved; // the default theme and logos as they were, put back at the end
 const theme = (change) => setSettings((s) => ({ themes: s.themes.map((t) => (t.id === s.default_theme ? { ...t, ...change } : t)) }));
 test.beforeAll(async () => {
