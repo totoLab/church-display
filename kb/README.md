@@ -23,6 +23,7 @@ a debugging trick) goes here in the same session. Prefer updating an existing pa
 | [pdf.md](pdf.md) | PDF display: storage (never synced), live view, drawing with pdf.js, import, gotchas |
 | [updates.md](updates.md) | Auto-update: releasing, signing key, platforms, local testing |
 | [video.md](video.md) | Video playback: live position, how players follow it, codecs, testing |
+| [performance.md](performance.md) | Performance limits, how to check them, what was fixed and what is still slow |
 | [i18n.md](i18n.md) | Italian/English UI: `t()`, the English dictionary, the key check, server errors |
 | [manual-checks.md](manual-checks.md) | Checks only a person can do (real projector, Windows, sound, untrained crew) |
 | [backups.md](backups.md) | Local backups: naming, daily rule, rotation, restore as new edits, the job lock |

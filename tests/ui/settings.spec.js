@@ -2,7 +2,7 @@
 // getBible list from a recorded copy: no network in the checks).
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
-import { api, send, setSettings, songId, state } from './core.js';
+import { CORE, api, send, setSettings, songId, state } from './core.js';
 import { png } from './fixtures.js';
 
 const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
@@ -393,4 +393,41 @@ test('Settings opens on the last tab used on this PC, Generale the first time', 
   await page.reload();
   await page.keyboard.press('Alt+,');
   await expect(page.locator('nav button.cur')).toContainText('Loghi');
+});
+
+// A 6000 px photo would cost memory on every screen and travel through the sync folder for nothing.
+test('Loghi: a picture larger than 4K is scaled down on upload', async ({ page }) => {
+  await open(page, 'Loghi');
+  const before = (await api('/api/settings')).settings.logos;
+  await page.locator('.lcard.add input[type=file]').setInputFiles({ name: 'enorme.png', mimeType: 'image/png', buffer: png(4000, 1000, [10, 20, 30]) });
+  const added = async () => (await api('/api/settings')).settings.logos.find((l) => l.name === 'enorme');
+  await expect.poll(added).toBeTruthy();
+  const { image } = await added();
+  const stored = Buffer.from(await (await fetch(`${CORE}/api/assets/${image}`)).arrayBuffer());
+  const width = stored.readUInt32BE(16); // PNG header
+  expect(width).toBe(3840);
+  await setSettings(() => ({ logos: before }));
+});
+
+test('Loghi: a large animated picture is not scaled down, which would freeze it', async ({ page }) => {
+  await open(page, 'Loghi');
+  const before = (await api('/api/settings')).settings.logos;
+  await page.locator('.lcard.add input[type=file]').setInputFiles({ name: 'mossa.png', mimeType: 'image/png', buffer: png(4000, 100, [1, 2, 3], true) });
+  const added = async () => (await api('/api/settings')).settings.logos.find((l) => l.name === 'mossa');
+  await expect.poll(added).toBeTruthy();
+  const stored = Buffer.from(await (await fetch(`${CORE}/api/assets/${(await added()).image}`)).arrayBuffer());
+  expect(stored.readUInt32BE(16)).toBe(4000);
+  await setSettings(() => ({ logos: before }));
+});
+
+test('Temi: more themes with a background than are kept drawn all still show', async ({ page }) => {
+  const before = (await api('/api/settings')).settings.themes;
+  const many = await Promise.all(Array.from({ length: 16 }, async (_, i) => ({ ...before[0], id: `bg${i}`, name: `Sfondo ${i}`, blur: 10, bg_image: (await api('/api/assets', png(32, 18, [i * 15, 0, 0]))).hash })));
+  await setSettings((s) => ({ themes: [...s.themes, ...many] }));
+  await open(page, 'Temi');
+  const imgs = page.locator('img.bg');
+  await expect.poll(async () => (await imgs.count()) >= 16).toBe(true);
+  await page.waitForTimeout(2000); // every one drawn
+  expect(await imgs.evaluateAll((all) => all.filter((i) => !i.complete || !i.naturalWidth).length)).toBe(0);
+  await setSettings(() => ({ themes: before }));
 });

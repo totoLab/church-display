@@ -81,7 +81,7 @@ pub(crate) struct SongQuery {
 /// Song search (see `Db::search`).
 pub(crate) async fn songs(State(core): State<Shared>, Query(sq): Query<SongQuery>) -> Res<Vec<db::SongRef>> {
     let book = sq.book.filter(|b| !b.is_empty());
-    Ok(Json(core.db.lock().unwrap().search(sq.q.as_deref().unwrap_or(""), book.as_deref(), sq.limit.unwrap_or(100).min(2000))?))
+    Ok(Json(core.reader().search(sq.q.as_deref().unwrap_or(""), book.as_deref(), sq.limit.unwrap_or(100).min(2000))?))
 }
 
 /// A failed request: the status and the message the page shows (`{ "error": … }`). Database, file and JSON errors
@@ -135,7 +135,7 @@ pub(crate) fn ok() -> Res {
 
 /// One song with its whole history (newest first), for the editor. `mine` = changed on this PC.
 pub(crate) async fn song_detail(State(core): State<Shared>, Path(id): Path<String>) -> Res {
-    let db = core.db.lock().unwrap();
+    let db = core.reader();
     let (song, history) = (db.song(&id)?, db.history(&id)?);
     if song.is_none() && history.is_empty() {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "canto non trovato"));

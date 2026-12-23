@@ -259,6 +259,8 @@ impl Core {
     }
 
     pub(crate) fn apply(&self, cmd: Cmd) {
+        // Read the song before taking `live`: a merge can hold `db` for a while, and every screen waits on `live`.
+        let song = if let Cmd::ShowSong { id, .. } = &cmd { self.reader().song(id).ok().flatten() } else { None };
         {
             let mut l = self.live.lock().unwrap();
             // A new page of the same PDF starts from the whole page again (see the end of this block).
@@ -298,7 +300,7 @@ impl Core {
                     l.blank = false;
                     pause_hidden(&mut l);
                 }
-                Cmd::ShowSong { id, keep, index } => match self.db.lock().unwrap().song(&id).ok().flatten() {
+                Cmd::ShowSong { id, keep, index } => match song {
                     Some(s) => {
                         let at = index.unwrap_or(if keep && l.kind == Kind::Song && l.song_id == id { l.index } else { 0 });
                         self.load_song(&mut l, s);
@@ -459,7 +461,35 @@ pub(crate) mod tests {
             app: None,
             job: Mutex::new(()),
             backups: dir.join("backups"),
+            read: None,
         }
+    }
+
+    /// A sync merge holds `db` for its whole run (~0.6 s for 8000 songs): a song picked meanwhile must not wait for it.
+    #[test]
+    fn song_pick_and_search_do_not_wait_for_a_merge() {
+        let mut c = core();
+        let path = std::env::temp_dir().join(format!("cd-live-read-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut db = Db::open(&path).unwrap();
+        db.save_song(&Song { id: "b".into(), title: "Due".into(), book: "Libro".into(), number: 1, sections: vec![Section { label: "S1".into(), text: "x".into() }] }).unwrap();
+        c.db = Mutex::new(db);
+        c.read = Some(Mutex::new(Db::reader(&path).unwrap()));
+        let c = std::sync::Arc::new(c);
+        let held = c.db.lock().unwrap(); // the merge
+        let (tx, rx) = mpsc::channel();
+        let c2 = c.clone();
+        std::thread::spawn(move || {
+            c2.apply(Cmd::ShowSong { id: "b".into(), keep: false, index: None });
+            let q = serde_json::from_value(serde_json::json!({ "q": "due" })).unwrap();
+            let found = tauri::async_runtime::block_on(crate::api::songs(axum::extract::State(c2), axum::extract::Query(q)));
+            assert_eq!(found.map(|j| j.0.len()).ok(), Some(1));
+            tx.send(()).unwrap();
+        });
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(2)).is_ok(), "the pick or the search waited for the merge");
+        drop(held);
+        assert_eq!(at(&c).0, "1. Due");
+        let _ = std::fs::remove_file(&path);
     }
 
     fn at(c: &Core) -> (String, usize) {

@@ -187,6 +187,14 @@ impl Db {
         Self::init(Connection::open(path)?)
     }
 
+    /// A second, read-only connection to the same file. With WAL it reads the last committed state while the main
+    /// connection is inside a write (a sync merge), so songs open and search without waiting for it. Never writes.
+    pub fn reader(path: &Path) -> Result<Self> {
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        Ok(Db { conn, machine: String::new(), clock: (0, 0) })
+    }
+
     #[cfg(test)]
     pub fn memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
@@ -1371,5 +1379,62 @@ mod tests {
         db.delete_song(&id).unwrap();
         let e = db.local_changes("").unwrap().pop().unwrap();
         assert!(e.data.is_none() && db.away_label(&e).unwrap().contains(&title));
+    }
+
+    /// Timings on synthetic data, to compare before and after a change (never part of a normal test run):
+    /// `cargo test --release bench_library -- --ignored --nocapture`. 8000 songs, 10 saved versions each.
+    #[test]
+    #[ignore]
+    fn bench_library() {
+        use std::time::Instant;
+        const SONGS: usize = 8000;
+        const VERSIONS: usize = 10;
+        let words = ["amore", "gloria", "signore", "luce", "cielo", "pace", "grazia", "fede", "vita", "canto", "popolo", "terra"];
+        let text = |i: usize, v: usize| (0..30).map(|w| words[(i * 7 + w * 3 + v) % words.len()]).collect::<Vec<_>>().join(" ");
+        let make = |i: usize, v: usize| Song {
+            id: format!("s{i}"),
+            book: format!("Libro {}", i % 8),
+            number: (i / 8 + 1) as u32,
+            title: format!("Canto {i}"),
+            sections: (0..5).map(|k| Section { label: format!("S{k}"), text: text(i + k, v) }).collect(),
+        };
+        let dir = std::env::temp_dir().join(format!("cd-bench-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut db = Db::open(&dir.join("library.sqlite")).unwrap();
+        let t = Instant::now();
+        db.import_songs(&(0..SONGS).map(|i| make(i, 0)).collect::<Vec<_>>()).unwrap();
+        println!("import {SONGS} songs: {:?}", t.elapsed());
+        let t = Instant::now();
+        for v in 1..VERSIONS {
+            for i in 0..SONGS {
+                db.save_song(&make(i, v)).unwrap();
+            }
+        }
+        println!("{} edits: {:?}", SONGS * (VERSIONS - 1), t.elapsed());
+        let avg = |n: u32, f: &mut dyn FnMut()| {
+            let t = Instant::now();
+            (0..n).for_each(|_| f());
+            format!("{:?}", t.elapsed() / n)
+        };
+        println!("search 'amore' (100 of {SONGS}): {}", avg(20, &mut || drop(db.search("amore", None, 100).unwrap())));
+        println!("search 'gl': {}", avg(20, &mut || drop(db.search("gl", None, 100).unwrap())));
+        println!("search number '57': {}", avg(20, &mut || drop(db.search("57", None, 100).unwrap())));
+        println!("search empty, one songbook: {}", avg(20, &mut || drop(db.search("", Some("Libro 3"), 100).unwrap())));
+        println!("song(): {}", avg(200, &mut || drop(db.song("s4000").unwrap())));
+        println!("history() of one song: {}", avg(200, &mut || drop(db.history("s4000").unwrap())));
+        let t = Instant::now();
+        db.backup_to(&dir.join("backup.sqlite")).unwrap();
+        println!("backup (VACUUM INTO): {:?}", t.elapsed());
+        let size = |n: &str| std::fs::metadata(dir.join(n)).map(|m| m.len() / 1024).unwrap_or(0);
+        println!("library.sqlite {} KiB (+wal {} KiB), backup {} KiB", size("library.sqlite"), size("library.sqlite-wal"), size("backup.sqlite"));
+        // Another PC's edits, all new to this one: what a first sync brings in.
+        let entries: Vec<Entry> = (0..SONGS)
+            .map(|i| Entry { hlc: format!("{:013}.00000.other", now_ms() + 1000 + i as u64), machine: "other".into(), kind: "song".into(), id: format!("n{i}"), data: Some(serde_json::to_value(make(i, 99)).unwrap()) })
+            .collect();
+        let entries: Vec<Entry> = entries.into_iter().map(|mut e| { e.data.as_mut().unwrap()["id"] = e.id.clone().into(); e }).collect();
+        let t = Instant::now();
+        db.merge(&[("other-1.jsonl".into(), entries)]).unwrap();
+        println!("merge of {SONGS} new entries (lock held): {:?}", t.elapsed());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

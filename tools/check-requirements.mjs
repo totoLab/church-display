@@ -385,7 +385,10 @@ try {
   await api(B, '/api/logo', { active: 'logo-prova' });
   await api(B, '/api/songs', { ...(await detail(B, zeta)).song, sections: [{ label: 'S1', text: 'B da scartare' }, { label: 'S2', text: 'seconda strofa' }] });
   await api(A, '/api/songs', { ...(await detail(A, alfa)).song, sections: [{ label: 'S1', text: 'A di nuovo' }] });
+  // Many held edits: clients get the first 30 and the real number (the dialog lists 30).
+  for (let n = 1; n <= 31; n++) await api(B, '/api/songs', { id: '', title: `Da scartare ${n}`, book: 'Raccolta scarti', number: n, sections: [{ label: 'S1', text: 'x' }] });
   await syncUntil(() => wb2.state?.sync?.state === 'away');
+  check('sync: a long list of held edits is sent as its first 30 and a count', wb2.state.sync.away.length === 30 && wb2.state.sync.away_count === 32, `${wb2.state.sync.away.length} listed, count ${wb2.state.sync.away_count}`);
   const dropped = await api(B, '/api/sync/away', { keep: false });
   await syncUntil(async () => (await text(B, zeta)) === 'B tornato' && (await text(B, alfa)) === 'A di nuovo');
   check('sync: «discard»: the held edits go and the library comes back from the folder', dropped.status === 200 && (await text(B, zeta)) === 'B tornato' && (await text(B, alfa)) === 'A di nuovo' && (await text(A, zeta)) === 'B tornato', `${dropped.status} ${await text(B, zeta)} / ${await text(B, alfa)}`);

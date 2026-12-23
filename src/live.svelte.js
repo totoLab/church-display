@@ -32,7 +32,7 @@ export const thumbUrl = (hash, page) => `${base}/api/docs/${hash}/thumb/${page}`
 
 export const live = $state({
   kind: '', title: '', subtitle: '', slides: [], index: 0, blank: false, logo: false, phones: 0, ip: '', remote_off: false, connected: false,
-  theme: null, logos: [], active_logo: '', logo_bg: null, song_id: '', library: 0, docs: 0, pdf: null, video: null, videoAt: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null, busy: '', backup_error: '', away: [] },
+  theme: null, logos: [], active_logo: '', logo_bg: null, song_id: '', library: 0, docs: 0, pdf: null, video: null, videoAt: 0, preview: false, sync: { folder: '', state: 'off', message: '', last: 0, progress: null, busy: '', backup_error: '', away: [], away_count: 0 },
   update: { auto: true, version: '', notes: '', progress: null },
 });
 
@@ -124,6 +124,7 @@ export function showPreview(p, i = p.index) {
 const role = location.hash === '#/remote' ? 'remote' : 'view';
 
 let ws, lostAt = 0;
+const seen = {};
 function connect() {
   ws = new WebSocket(`ws://${CORE}/ws?role=${role}`);
   ws.onopen = () => {
@@ -132,8 +133,15 @@ function connect() {
     if (lostAt) console.warn(`connection to the core back after ${Math.round((performance.now() - lostAt) / 1000)} s`);
     lostAt = 0;
   };
+  // Assign only the fields whose JSON changed: a new object per message would re-run everything that reads `slides` or
+  // `pdf` (and restart the projector's PDF prerender timer) on every sync-progress broadcast.
   ws.onmessage = (e) => {
-    Object.assign(live, JSON.parse(e.data), { videoAt: performance.now() });
+    const m = JSON.parse(e.data);
+    for (const k in m) {
+      const s = JSON.stringify(m[k]);
+      if (seen[k] !== s) ((seen[k] = s), (live[k] = m[k]));
+    }
+    live.videoAt = performance.now();
     showSync(live.sync.progress);
   };
   ws.onclose = () => {
@@ -281,3 +289,6 @@ function pdfKey(e, k) {
   if (k === 'm') return pdfTrim(), true;
   return false;
 }
+
+// Perf runner (tools/perf): a build made with VITE_PERF=1 hands the live state to its test page. Compiled out otherwise.
+if (import.meta.env.VITE_PERF) window.cdPerf = { live, send, api, post };

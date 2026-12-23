@@ -111,6 +111,16 @@ Whenever code does something that can fail and the user would want to know why a
 - A backup can be made by hand from the Backups tab. Backup, restore and sync never run at the same time.
 - A backup can be restored from the Backups tab: songs, themes, defaults and Bibles go back to how they were, as new edits that stay in history. Restore is refused while sync is on (stop syncing first): the restored edits then go to the other PCs when sync is turned back on. Per-PC settings are untouched. A backup of the current state is taken first.
 
+### Performance
+Limits for what the crew and congregation notice; each is a PASS/FAIL line of `node tools/perf/run.mjs` (Linux) or a check in kb/manual-checks.md. Optimise only what misses one.
+- Click or key → the projector starts changing: under 150 ms, long chapters included, also while a sync runs. Phone tap over Wi-Fi: under 300 ms.
+- Search results: under 300 ms after typing stops.
+- Fade (0.4 s): at least 12 frames, no freeze over 100 ms.
+- PDF: first page under 3 s, next page under 1 s.
+- Video up to 1080p: starts within 1 s, plays in real time. 4K is not supported.
+- A two-hour service: no crash or slowdown, the app under 2.5 GB in total.
+- Start to ready: under 10 s.
+
 ### MVP (first Sunday)
 - Songs + one Bible, phone remote, folder sync (tested with Google Drive), VideoPsalm import.
 

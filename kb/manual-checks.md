@@ -21,6 +21,13 @@ Rule: whenever we find something a script can't verify, add it here.
 - [ ] Shortcuts reach the app in WebView2 (Alt 1-3, Alt S, Alt E, ?, B, L, digits); Ctrl C/V/X/Z/A still work in fields.
 - [ ] Closing the window (title bar ×) with unsaved Settings (autosave off): note whether it asks first.
 - [ ] The UI language follows Windows: Italian on an Italian Windows, English on an English one.
+- [ ] Performance limits (CLAUDE.md) on the church PC, with the real library: a click, search, fade, PDF and video feel as listed; app ready within 10 s of launch.
+- [ ] A phone tap reaches the projector within about 0.3 s on the church Wi-Fi.
+- [ ] After a two-hour service the app is as quick as at the start and uses under 2.5 GB (Task Manager).
+- [ ] In the installed build (not `tauri dev`), Windows and Linux: fades over a blurred background photo are as smooth
+      as over black, and the log has no `background not drawn ahead` line.
+- [ ] An animated GIF background keeps moving on the projector.
+- [ ] A theme with a blurred background image looks the same as before on the projector (soft, not blocky) and its fade is smooth; a blurred background picked for the first time appears sharp for a moment, then blurred.
 - [ ] Importing the church's own VideoPsalm songbooks and Bible: counts match VideoPsalm, accents intact, numbers in order.
 - [ ] Downloading a Bible from getBible works through the church's internet connection.
 - [ ] Left on overnight (Saturday to Sunday): the day's backup is taken on the first round of the new day.
