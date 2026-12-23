@@ -74,7 +74,7 @@ test('an image background is drawn, filling the screen', async ({ page }) => {
   await expect(img).toHaveCount(0);
 });
 
-// A live CSS blur is redrawn on every frame of a fade, and stutters on a CPU-composited projector (kb/performance-audit.md).
+// A live CSS blur is redrawn on every frame of a fade, and stutters on a CPU-composited projector (kb/performance.md).
 test('a blurred, darkened background is drawn once into a picture, not filtered live', async ({ page }) => {
   const hash = await uploadPng(320, 180, [200, 30, 30]);
   await theme({ transition: 'none', bg_image: hash, blur: 40, brightness: 50 });

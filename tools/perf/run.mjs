@@ -1,4 +1,4 @@
-// Performance run on this PC, synthetic data only: `node tools/perf/run.mjs` (see kb/perf-handoff.md). Linux only.
+// Performance run on this PC, synthetic data only: `node tools/perf/run.mjs` (see kb/performance.md). Linux only.
 // Never touches the real library: a throwaway core on :7790 with its own data folder.
 import { spawn, spawnSync, execSync } from 'node:child_process';
 import fs from 'node:fs';

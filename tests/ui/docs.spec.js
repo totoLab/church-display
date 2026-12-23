@@ -52,7 +52,7 @@ test('PDF: the projector draws the page; fit, width, zoom and trim change what i
 });
 
 // A canvas off the page keeps its pixels until garbage collection; with GPU compositing on an integrated GPU that was
-// enough to run a 7 GB laptop out of memory (kb/performance-audit.md). Left: the page on screen and the ones drawn ahead.
+// enough to run a 7 GB laptop out of memory (kb/performance.md). Left: the page on screen and the ones drawn ahead.
 test('PDF: pages that left the screen give their pixels back at once', async ({ page }) => {
   await page.addInitScript(() => {
     const make = document.createElement.bind(document);
