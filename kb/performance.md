@@ -2,6 +2,8 @@
 
 The limits are in CLAUDE.md (Requirements → Performance). Method: measure against them, and optimise only what fails.
 
+Checking on another PC, step by step: [perf-laptop-check.md](perf-laptop-check.md).
+
 ## Running the checks (Linux, Wayland)
 `node tools/perf/run.mjs` — synthetic data and a throwaway core; the real library is not touched. One PASS/FAIL line per
 limit, exit code 1 on any FAIL, report in `tools/perf/report-<host>.txt` (gitignored). `PERF_TESTS=fade,pdf` runs a
